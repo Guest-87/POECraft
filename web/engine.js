@@ -16,7 +16,7 @@ function label(f){
  if(f.id==='ReducedAilmentDuration')return (/Chill/.test(f.name)?'冰緩':/Freeze/.test(f.name)?'冰凍':'感電')+'持續時間降低'
  return labels[f.id]||f.name+'（待核對）'
 }
-function ranges(t){return Array.isArray(t.valueRange[0])?t.valueRange:[t.valueRange]}
+function ranges(t){return !t.valueRange?.length?[]:Array.isArray(t.valueRange[0])?t.valueRange:[t.valueRange]}
 function describe(f,values){
  const pct=/[%]/.test(f.tiers[0].statText)
  return label(f)+'  '+values.map((v,i)=>v+(pct&&!i?'%':'')).join(' / ')
@@ -122,10 +122,10 @@ function roll(i,a,options=outcomes(i,a),rng=Math.random){
  if(o.f){
   const {f,t}=o
   const vals=ranges(t).map(([lo,hi])=>{
-   const scale=f.id==='LifeRegeneration'?10:1
+   const scale=f.id==='LifeRegeneration'||f.id==='DodgeRoll'?10:1
    return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
   })
-  mods.push({text:describe(f,vals),value:vals[0],tier:t.displayTier,key:f.key,id:f.id,side:f.side})
+  mods.push({text:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,tier:t.displayTier,key:f.key,id:f.id,side:f.side})
  }
  return {...i,mods,rarity:a===0?1:a===2?2:i.rarity}
 }

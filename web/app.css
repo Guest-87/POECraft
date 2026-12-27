@@ -73,3 +73,11 @@ details .line{font-size:13px;background:#0e151a}
 .target-values #tier{flex:2 1 201px}
 .target-values #min{flex:1 1 103px}
 .target-values:has(#tier.wide) #tier{flex-basis:100%}
+#guideSteps button,#offers button{width:100%;text-align:left;margin:4px 0;line-height:1.6}
+#guideSteps button small{display:block;color:var(--sea)}
+#guideSteps ol{padding-left:22px;font-size:14px}
+#guideSteps li{margin:6px 0}
+#guideSteps p{margin:7px 0}
+#legacy{margin-top:12px}
+#legacy[hidden]{display:none}
+#well{width:540px}

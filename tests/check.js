@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
-for(const name of ['data','bases','engine','planner'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
+for(const name of ['data','bases','engine','planner','abyss'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
 initPools()
 const base=create('鐵鍛脛甲',82)
 assert.throws(()=>parse('私人文字'))
@@ -50,3 +50,28 @@ const dailyHTML='TW Realm Economy 24h volume traded <tr><td>2 蛻變石</td><td>
 assert.equal(daily(dailyHTML,{C:{v:28}})['蛻變石'],0.5)
 assert.deepEqual(daily(dailyHTML,{}),{})
 console.log('PASS import, weights, '+Object.keys(baseMap).length+' bases, 4 levels, 6 currencies, planning and prices')
+const boots=parse(item+'+145 最大生命\n+43% 火焰抗性\n+42% 冰冷抗性')
+const movement={key:POOLS.Boots_str.find(f=>f.id==='MovementVelocity').key,min:35,tier:1}
+const advice=blocking(boots,movement,[movement],0)
+assert(advice.direct>0&&advice.aimed>advice.direct)
+assert(advice.plans.some(x=>x.side==='suffix'&&Math.abs(x.p-advice.aimed)<1e-8))
+assert(advice.plans.some(x=>x.side==='prefix'&&x.p>advice.aimed))
+assert(advice.plans.every(x=>x.blocker.id!=='MovementVelocity'))
+assert.equal(removal(boots,'suffix',[boots.mods[1]]),null)
+assert.equal(ribPool(base,'prefix').length,0)
+for(const k of Object.keys(ABYSS)){
+ const i={...create(BASES[k][0],82),rarity:2}
+ assert(ABYSS[k].every(f=>specialNames[f.name]))
+ for(const side of ['prefix','suffix']){
+  const offers=reveal(i,side,false,()=>.71)
+  assert.equal(new Set(offers.map(x=>x.id)).size,3)
+  assert(offers.every(x=>x.side===side&&x.desecrated))
+  assert.equal(ribPool({...i,mods:[offers[0]]},opposite(side)).length,0)
+  assert(Math.abs(ribPool(i,side).reduce((v,x)=>v+x.p,0)-1)<1e-8)
+ }
+}
+const withBlock={...boots,mods:boots.mods.concat(reveal(boots,'suffix',false,()=>.34)[0])}
+assert.equal(count(withBlock,'suffix'),3)
+assert(directed(withBlock,0).every(o=>o.f.side==='prefix'))
+assert.equal(ribPool(withBlock,'prefix').length,0)
+console.log('PASS directional omens, blocker groups, reveal pools, slot limits, locked removals')

@@ -1,0 +1,156 @@
+'use strict'
+let steps=[]
+function expense(items){
+ const missing=items.filter(n=>!prices[names.indexOf(n)])
+ if(missing.length)return '缺價 · '+missing.join('、')
+ const value=items.reduce((s,n)=>s+prices[names.indexOf(n)],0)
+ return money(value)+(value>budget?'（超過預算）':'')
+}
+function stepButton(title,items,fn){
+ const index=steps.push(fn)-1
+ return '<button data-step="'+index+'">'+esc(title)+'<small>'+esc(items.join(' ＋ '))+' · '+esc(expense(items))+'</small></button>'
+}
+function commitStep(next,items){
+ if(items.some(n=>!names.includes(n)))throw Error('查無工藝材料')
+ if(locked.some(m=>!next.mods.includes(m)))throw Error('無法保留指定詞綴')
+ historyItems.push(next)
+ log.push(items.map(n=>names.indexOf(n)))
+ render()
+ msg('已模擬 '+items.join(' ＋ '))
+ showGuide()
+}
+function wellStep(i,side,ancient,reason){
+ const items=count(i,opposite(side))===3?[]:[omen(side,'死靈術')]
+ items.push(ribs[+ancient])
+ return stepButton(reason,items,()=>{
+  let rerolled=false
+  const draw=()=>{
+   const picks=reveal(i,side,ancient)
+   if(!picks.length)throw Error('沒有合法的褻瀆候選')
+   $('offers').replaceChildren()
+   for(const mod of picks){
+    const b=document.createElement('button')
+    const next={...i,mods:[...i.mods,mod]}
+    const hit=goals.some(g=>matches(next,g)&&!matches(i,g))
+    b.textContent=mod.text+(hit?'　✓ 命中目標':'')
+    for(const g of goals.filter(g=>!matches(next,g))){
+     const before=targetChance(directed(i,grade),g)
+     const after=targetChance(directed(next,grade),g)
+     if(before>0)b.textContent+='　／　下一顆崇高石 · '+g.title+' '+pct(before)+' → '+pct(after)
+    }
+    b.onclick=safe(()=>{$('well').close();commitStep(next,items)})
+    $('offers').append(b)
+   }
+  }
+  $('again').disabled=false
+  $('again').textContent=echo+' · 重骰一次（'+expense([echo])+'）'
+  $('again').onclick=safe(()=>{
+   if(rerolled)return
+   rerolled=true
+   $('again').disabled=true
+   items.push(echo)
+   draw()
+  })
+  draw()
+  $('well').showModal()
+ })
+}
+function showGuide(){
+ const i=current(),box=$('guideSteps')
+ steps=[]
+ box.replaceChildren()
+ const say=(s,warning=false)=>{
+  const p=document.createElement('p')
+  p.textContent=s
+  if(warning)p.className='warn'
+  box.append(p)
+ }
+ const add=html=>box.insertAdjacentHTML('beforeend',html)
+ const bone=i.mods.find(m=>m.desecrated)
+ const done=goals.length&&achieved(i,goals,need)
+ if(i.block)return say(i.block,true)
+ if(!goals.length)return say('請先新增目標詞綴。要找深淵專屬詞，請選清單下方「褻瀆」項目。')
+ if(!(budget>0))return say('請設定預算。')
+ add('<h3>前綴 '+count(i,'prefix')+'/3　後綴 '+count(i,'suffix')+'/3 <small>稀有裝備上限</small></h3>')
+ if(bone){
+  say('目前褻瀆詞綴　'+bone.text+'。再次褻瀆前，先決定是否保留。')
+  if(!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g))){
+   add(stepButton('移除暫用詞，保留其他詞綴',cleanup,()=>commitStep({...i,mods:i.mods.filter(m=>m!==bone)},cleanup)))
+  }else say('褻瀆詞綴已達成目標或已鎖定，不建議移除。')
+ }
+ if(done)return say('已達標，停止追加通貨。')
+ const pending=goals.filter(g=>!matches(i,g))
+ const must=need-goals.filter(g=>matches(i,g)).length
+ if(pending.filter(g=>rows().find(f=>f.key===g.key)?.abyss).length>pending.length-must+1)
+  return say('一般褻瀆只允許一條褻瀆詞綴。請減少必要目標。',true)
+ if(i.rarity<2){
+  const a=i.rarity===0?0:2,items=[names[coinIndex(a)]]
+  say('肋骨需要稀有護甲。升級後重新檢查前後綴，先留空位給褻瀆。')
+  add(stepButton('模擬升級至'+rarities[i.rarity+1],items,()=>commitStep(roll(i,a,outcomes(i,a,grade)),items)))
+  return
+ }
+ if(i.mods.length===6)say('六詞已滿。直接褻瀆可能移除現有詞綴，先評估騰出空位。',true)
+ if(pending.length>1)say('以下分別比較剩餘目標的下一步，還需達成 '+must+' 項。每一步都會重算。')
+ for(const g of pending){
+  const f=rows().find(x=>x.key===g.key),s=f.side,other=opposite(s)
+  const existing=i.mods.find(m=>m.id===f.id)
+  add('<h3>'+esc(g.title)+'<small>'+sideName[s]+'</small></h3>')
+  if(!f.tiers.some(t=>t.ilvlReq<=i.level&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)){
+   say('物品等級或數值限制使此目標無法達成。',true);continue
+  }
+  if(existing||count(i,s)===3){
+   say(existing?'同組已被「'+existing.text+'」占用，不能再新增。請先核對現有階級。':sideName[s]+'已滿，必須先騰出位置。',true)
+   const rem=removal(i,s,locked,existing)
+   if(!rem){say('此側有必留詞，排除隨機移除。');continue}
+   if(bone?.side===s){say('先處理上方褻瀆詞綴。');continue}
+   const items=[omen(s,'廢止'),'無效石']
+   say('隨機移除其中一條　'+rem.candidates.map(m=>m.text).join('、')+(existing?'。移除同組詞的估計機率 '+pct(rem.p):''),true)
+   add(stepButton('模擬移除一條'+sideName[s],items,()=>{
+    const m=rem.candidates[Math.floor(Math.random()*rem.candidates.length)]
+    commitStep({...i,mods:i.mods.filter(x=>x!==m)},items)
+   }))
+   continue
+  }
+  const {direct,aimed,plans}=blocking(i,g,goals,grade)
+  const ex=names[coinIndex(3)]
+  if(!f.abyss){
+   const fill=plans.find(p=>p.side===other)
+   const block=plans.find(p=>p.side===s)
+   if(fill||block){
+    const tips=[]
+    if(fill)tips.push('卡滿'+sideName[other]+' → '+pct(fill.p))
+    if(block)tips.push('暫卡「'+block.blocker.title+'」'+(block.aim?'再指定'+sideName[s]:'')+' → '+pct(block.p))
+    add('<div class="card"><b>卡詞後的崇高石命中率</b><br>'+tips.map(esc).join('<br>')+'<br><small>僅計卡詞成功後的下一顆，不含揭露及重試。下方可模擬三選一。</small></div>')
+   }
+   if(count(i,other)===3)say(sideName[other]+'已卡滿，崇高石只能新增'+sideName[s]+'，省下'+omen(s,'提升')+'。')
+   const choices=[{p:direct,items:[ex],side:null}]
+   if(aimed>direct+1e-10)choices.push({p:aimed,items:[omen(s,'提升'),ex],side:s})
+   const cost=c=>c.items.reduce((v,n)=>v+(prices[names.indexOf(n)]||Infinity),0)
+   choices.sort((a,b)=>preference===0?cost(a)/a.p-cost(b)/b.p:preference===2?Number(cost(a)>budget)-Number(cost(b)>budget)||b.p-a.p:b.p-a.p)
+   for(const c of choices)if(c.p>0)add(stepButton((c.side?'指定'+sideName[s]:'直接新增')+' · 單步命中 '+pct(c.p),c.items,()=>commitStep(roll(i,3,directed(i,grade,c.side)),c.items)))
+  }
+  if(bone){if(f.abyss)say('褻瀆位置已占用，目前無法再揭露。');continue}
+  add('<h3>深淵褻瀆 · 靈魂之井</h3>')
+  if($('guide').checked)say('三選一先找目標。沒有合適選項時，可用深淵迴響之兆重骰一次。揭露權重為經驗估計。')
+  if(!f.abyss&&goals.some(x=>rows().find(k=>k.key===x.key)?.abyss))say('另有褻瀆專屬目標。暫用詞會占用唯一褻瀆位置，後續需移除。',true)
+  for(const side of [other,s]){
+   const best=plans.find(p=>p.side===side)
+   if(!best)continue
+   const filler=side===other
+   const items=[...(count(i,opposite(side))===3?[]:[omen(side,'死靈術')]),ribs[0],...(best.aim?[omen(s,'提升')]:[]),ex,...cleanup]
+   const title=filler?'卡滿'+sideName[side]:'卡同組詞 · '+best.blocker.title
+   add('<div class="card"><b>'+esc(title)+'</b><ol><li>褻瀆'+sideName[side]+'，'+(filler?'選一條暫用詞，避開其餘目標群組。':'若有「'+esc(best.blocker.title)+'」可暫選，排除同組。')+'</li><li>'+(best.aim?omen(s,'提升')+' ＋ ':'')+ex+'。卡詞後單步 '+pct(best.aim?aimed:direct)+' → '+pct(best.p)+'。</li><li>若要騰回位置，用光明之兆 ＋ 無效石。若新增錯詞，這一步不會移除該錯詞。</li></ol><small>含移除、未含重骰 · '+esc(expense(items))+'</small></div>')
+   if(filler)add(wellStep(i,side,false,'模擬卡滿'+sideName[side]))
+  }
+  if(f.abyss)say('褻瀆專屬目標。崇高石無法新增此詞綴。若兩次揭露都未命中，可用光明之兆與無效石移除後再試，移除費用 '+expense(cleanup)+'。')
+  if(!plans.length&&!f.abyss)say('沒有能提高下一步命中率的安全卡位。可直接揭露目標。')
+  if(ribPool(i,s).length){
+   add(wellStep(i,s,false,'揭露'+sideName[s]+' · 找目標或暫用詞'))
+   if(i.level>=40)add(wellStep(i,s,true,'古老的肋骨 · 詞綴等級下限 40'))
+  }
+ }
+}
+$('guideSteps').onclick=safe(e=>{
+ const button=e.target.closest('[data-step]')
+ if(button)steps[button.dataset.step]()
+})

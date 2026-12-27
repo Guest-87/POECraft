@@ -11,23 +11,25 @@ const defaultUnit=units.findIndex(u=>u.symbol==='Ex')
 $('units').innerHTML=units.map((u,n)=>'<button class="'+(n===defaultUnit?'active':'')+'">'+u.symbol+'</button>').join('')
 const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
+names.push(...materials)
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,budget=150,preference=0,restart=false
 const current=()=>historyItems.at(-1)
 const rate=()=>prices[units[unit].price]
 const money=v=>num(v/rate())+' '+units[unit].symbol
-const rows=()=>POOLS[baseMap[current().base]]||[]
+const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
-function invalidate(){$('routes').replaceChildren();$('batchResult').textContent=''}
+function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent=''}
 function loadItem(item){
  historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
- $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+esc(f.title)+'</option>').join('')
+ $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+(f.abyss?'褻瀆 · ':'')+esc(f.title)+'</option>').join('')
  tiers();render()
  msg(item.block||'已載入 '+item.base)
 }
 function tierRange(t){
  const lines=t.statText.split('\n')
+ if(!ranges(t).length)return '固定效果'
  return ranges(t).map(([lo,hi],n)=>{
   const value=lo===hi?String(lo):lo+'～'+hi
   return value+(lines[n]?.includes('%')?'%':'')
@@ -58,7 +60,7 @@ function render(){
  if(i.mods.some(m=>!m.tier))html+='<p>階級待核對，請用 Ctrl+Alt+C 複製進階說明。</p>'
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
- $('past').textContent=log.length?'紀錄　'+log.map(a=>names[a]).join(' → '):''
+ $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')).join(' → '):''
  $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+(n===4?'':grades[grade])+c+'</button>').join('')
  $('hint').textContent=($('guide').checked?hints[action]||'':'')+(action>=4?' 可能失去原有詞綴。':'')
  if(grade&&action!=null&&$('guide').checked)$('hint').textContent+=' 詞綴等級下限 '+floorFor(action,grade)+'，不足時保留該類最高可用階級。'
@@ -81,8 +83,8 @@ function render(){
  $('goals').innerHTML=goals.map((g,n)=>'<div class="line"><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows().length
- const missing=log.filter(a=>!prices[a])
- $('total').innerHTML='已模擬 '+log.length+' 步<b>'+money(log.reduce((v,a)=>v+(prices[a]||0),0))+'</b>'+(missing.length?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
+ const missing=log.flat().filter(a=>!prices[a])
+ $('total').innerHTML='已模擬 '+log.length+' 步<b>'+money(log.flat().reduce((v,a)=>v+(prices[a]||0),0))+'</b>'+(missing.length?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
 }
 $('gear').onclick=e=>{
  const m=current().mods[e.target.dataset.lock]
@@ -100,6 +102,7 @@ $('undo').onclick=()=>rewind(log.length-1)
 $('reset').onclick=()=>rewind(0)
 $('batch').onclick=safe(()=>{
  if(!goals.length)throw Error('請先在右側新增目標')
+ if(goals.some(g=>rows().find(f=>f.key===g.key)?.abyss))throw Error('褻瀆專屬目標請使用路線規劃的靈魂之井')
  let hits=0
  for(let n=0;n<10000;n++)if(achieved(roll(current(),action,options),goals,need))hits++
  $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'
@@ -135,6 +138,10 @@ choose('units',n=>{
 })
 $('budget').oninput=()=>{budget=+$('budget').value*rate();invalidate()}
 $('calc').onclick=safe(()=>{
+ invalidate()
+ showGuide()
+ if(!goals.length||current().block||goals.some(g=>rows().find(f=>f.key===g.key)?.abyss)||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
+ $('legacy').hidden=false
  const table=coins.map((_,a)=>prices[coinIndex(a)])
  const results=compareRoutes(current(),goals,need,locked,table,budget,restart,preference,Math.random,grade)
  $('routes').innerHTML='<p>通貨選擇　'+(grades[grade]||'一般')+'。每條路線 600 次，每次最多 36 步。每次達標成本為總花費除以成功次數，僅供比較。損失指移除至少一條原詞綴。</p>'+results.map(r=>
