@@ -57,7 +57,7 @@ function parse(raw){
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
  const rows=POOLS[baseMap[base]]||[]
  if(!rows.length||item.rarity<0||item.rarity>2||/符鍛/.test(last))item.block='此基底或稀有度目前只供檢視'
- if(/已[汙污]染|Corrupted|未鑑定|Unidentified|破裂|褻瀆|fractured|desecrated|已鏡像|Mirrored/i.test(raw))item.block='特殊狀態裝備只供檢視'
+ if(/已[汙污]染|Corrupted|未鑑定|Unidentified|褻瀆|desecrated|已鏡像|Mirrored/i.test(raw))item.block='特殊狀態裝備只供檢視'
  let meta='',group
  for(const line of lines.slice(li+1)){
   if(/^-{4,}$/.test(line)){meta='';group=null;continue}
@@ -75,9 +75,12 @@ function parse(raw){
   const value=Number(values[0])
   const choices=f?.tiers.filter(t=>t.ilvlReq<=item.level&&ranges(t).length===1&&value>=t.valueRange[0]&&value<=t.valueRange[1])||[]
   if((tier&&!choices.some(t=>t.displayTier===tier))||!choices.length||values.length!==1||item.mods.some(m=>m.id===id)||/元素傷害|偏斜|複合/.test(line))item.block||='含未辨識或複合詞綴，暫停試算'
-  group={text:line,id,key:f?.key,tier,side:side||f?.side,value}
+  group={text:line,id,key:f?.key,tier,side:side||f?.side,value,
+   fractured:/破裂|fractured/i.test(meta),crafted:/工藝|crafted/i.test(meta),desecrated:/褻瀆|desecrated/i.test(meta)}
   item.mods.push(group)
  }
+ if(/破裂|fractured/i.test(raw)&&item.mods.filter(m=>m.fractured).length!==1)item.block||='無法確認破裂詞綴位置，請使用進階複製'
+ if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
  if(item.mods.length>item.rarity*2+(item.rarity===2?2:0)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?3:item.rarity)))item.block||='詞綴位置異常，請用進階複製'
  return item
 }
@@ -85,8 +88,9 @@ const count=(item,s)=>item.mods.filter(m=>m.side===s).length
 function actions(i){
  if(i.block)return []
  if(i.rarity===0)return [0]
- if(i.rarity===1)return [...(i.mods.length<2?[1]:[]),2,...(i.mods.length?[4]:[])]
- return [...(i.mods.length<6?[3]:[]),...(i.mods.length?[4,5]:[])]
+ const removable=i.mods.some(m=>!m.fractured)
+ if(i.rarity===1)return [...(i.mods.length<2?[1]:[]),2,...(removable?[4]:[])]
+ return [...(i.mods.length<6?[3]:[]),...(removable?[4,5]:[])]
 }
 const grades=['','高階','完美']
 function floorFor(a,grade){
@@ -108,10 +112,11 @@ function outcomes(i,a,grade=0){
  const floor=floorFor(a,grade)
  if(!actions(i).includes(a))return []
  if(a<=3)return pool(i,a<2?1:3,floor)
- return i.mods.flatMap((m,n)=>{
-  if(a===4)return [{remove:n,p:1/i.mods.length}]
+ const removable=i.mods.map((m,n)=>({m,n})).filter(x=>!x.m.fractured)
+ return removable.flatMap(({m,n})=>{
+  if(a===4)return [{remove:n,p:1/removable.length}]
   const copy={...i,mods:i.mods.filter(x=>x!==m)}
-  return pool(copy,3,floor).map(o=>({...o,remove:n,p:o.p/i.mods.length}))
+  return pool(copy,3,floor).map(o=>({...o,remove:n,p:o.p/removable.length}))
  })
 }
 function roll(i,a,options=outcomes(i,a),rng=Math.random){

@@ -42,8 +42,10 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
     if(cost+prices[a]>limit+1e-8)break
     let next=i
     if(a===5){
-     const idx=Math.floor(random()*i.mods.length)
-     next={...i,mods:i.mods.filter((_,k)=>k!==idx)}
+     const removable=i.mods.filter(m=>!m.fractured)
+     if(!removable.length)break
+     const removed=removable[Math.floor(random()*removable.length)]
+     next={...i,mods:i.mods.filter(m=>m!==removed)}
     }
     const choices=pool(next,a<2?1:3,floorFor(a,grade))
     if(!choices.length)break

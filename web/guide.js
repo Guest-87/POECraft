@@ -12,7 +12,9 @@ function stepButton(title,items,fn){
 }
 function commitStep(next,items){
  if(items.some(n=>!names.includes(n)))throw Error('查無工藝材料')
- if(locked.some(m=>!next.mods.includes(m)))throw Error('無法保留指定詞綴')
+ const kept=locked.map(m=>next.mods.find(x=>x===m||x.original===m))
+ if(kept.some(m=>!m))throw Error('無法保留指定詞綴')
+ locked=kept
  historyItems.push(next)
  log.push(items.map(n=>names.indexOf(n)))
  render()
@@ -72,6 +74,38 @@ function showGuide(){
  if(!goals.length)return say('請先新增目標詞綴。要找深淵專屬詞，請選清單下方「褻瀆」項目。')
  if(!(budget>0))return say('請設定預算。')
  add('<h3>前綴 '+count(i,'prefix')+'/3　後綴 '+count(i,'suffix')+'/3 <small>稀有裝備上限</small></h3>')
+ const priceMap=Object.fromEntries(names.map((name,n)=>[name,prices[n]]))
+ const input=$('rebuild')
+ const rebuild=!restart||locked.length?null:i.rarity===0?0:input.value&&input.validity.valid?+input.value:null
+ const advanced=advancedPlan(i,goals,need,locked,priceMap,budget,restart,grade,rebuild)
+ const fracture=fractureAnalysis(i)
+ say('破裂準備 · 先做好目標詞，再補至四條可破裂詞，建議在褻瀆前破裂。可破裂 '+fracture.eligible.length+' 條，褻瀆 '+i.mods.filter(m=>m.desecrated).length+' 條。'+(fracture.reason||'命中後再做其他詞，失敗無法復原。'))
+ if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart&&!locked.length?'請換底重做。':'保留原裝備，不能重試。'),true)
+ if(!done){
+  const result=mixedSearch(i,goals,need,locked,priceMap,budget,rebuild)
+  say('各階混合搜尋 · 最多四步，僅沿指定命中繼續。'+(result.truncated?'已截斷候選。':'')+(rebuild==null?'保留原裝備、鎖詞或缺重建費時，失敗即停。':'失敗換底，每輪重建 '+money(rebuild)+'。'))
+  for(const empirical of [false,true]){
+   const candidates=result.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)
+   if(preference===2)candidates.sort((a,b)=>(b.within??-1)-(a.within??-1))
+   if(preference===1)candidates.sort((a,b)=>b.p-a.p)
+   const best=candidates[0]
+   if(!best)continue
+   const heading=empirical?'深淵經驗模型（另列）':preference===2?'預算內成功率優先':preference===1?'單輪成功率優先':best.expected==null?'單輪候選':'已比較路線最低期望'
+   add('<div class="card"><b>'+heading+'</b><br>'+esc(best.path.map(x=>x.title+' ('+pct(x.p)+')').join(' → '))+'<br>單輪平均 '+money(best.spent)+' · '+(best.expected==null?'失敗停損':'不限預算期望 '+money(best.expected))+' · 預算內達標 '+(best.within==null?'超出計算限制':pct(best.within))+'</div>')
+  }
+  if(!result.paths.length)say('預算內沒有完整且已計價的候選。')
+  if(result.missing.length)say('混合搜尋缺價 · '+result.missing.join('、'))
+ }
+ say('以下為單項操作。移除與破裂按等機率估算，未經實測。')
+ add('<div class="card"><b>混合工藝有限搜尋</b><br>'+esc(advanced.message)+'<br><small>'+esc(advanced.version)+'。深淵揭露機率未驗證，不列入最低成本結論。</small></div>')
+ for(const route of advanced.routes){
+  const estimate=route.expected!=null?'期望 '+money(route.expected):route.cost!=null?'單次 '+money(route.cost):'缺少行情'
+  add('<div class="card"><b>'+esc(route.title)+'</b><br>目前分支成功率 '+(route.p==null?'待資料':pct(route.p))+'　'+esc(estimate)+(route.within!=null?'　預算內 '+pct(route.within):'')+(route.risk?'　保留詞移除風險 '+pct(route.risk):'')+(route.stop?'<br><small>'+esc(route.stop)+'</small>':'')+'</div>')
+  if(route.kind==='fracture')say('未命中 '+pct(1-route.p)+'。破裂到其他詞綴時不可再破裂。')
+  if(route.cost>budget){say('超過預算，停止。',true);continue}
+  if(route.kind==='essence'&&!route.risk)add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyEssence(i,route.rule,route.side,locked),route.materials)))
+  if(route.kind==='fracture')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyFracture(i,route.target),route.materials)))
+ }
  if(bone){
   say('目前褻瀆詞綴　'+bone.text+'。再次褻瀆前，先決定是否保留。')
   if(!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g))){

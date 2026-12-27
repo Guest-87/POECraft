@@ -12,6 +12,7 @@ $('units').innerHTML=units.map((u,n)=>'<button class="'+(n===defaultUnit?'active
 const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 names.push(...materials)
+names.push(...advancedMaterials.filter(x=>!names.includes(x)))
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,budget=150,preference=0,restart=false
@@ -22,6 +23,7 @@ const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
 function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent=''}
 function loadItem(item){
+ $('rebuild').value=''
  historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
  $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+(f.abyss?'褻瀆 · ':'')+esc(f.title)+'</option>').join('')
  tiers();render()
@@ -42,6 +44,8 @@ function tiers(){
 }
 $('family').onchange=tiers
 function render(){
+ if($('rebuild').dataset.step!==String(log.length))$('rebuild').value=''
+ $('rebuild').dataset.step=log.length
  invalidate()
  const i=current(),valid=actions(i).filter(a=>a!==4||!grade)
  if(!valid.includes(action))action=valid[0]
@@ -53,11 +57,11 @@ function render(){
   if(!mods.length&&!cap)continue
   if(!side&&!mods.length)continue
   html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap&&side?' / '+cap:'')+'</small></h3>'
-  for(const m of mods)html+='<div class="line '+side+'"><em>'+(m.tier?'T'+m.tier:'待核')+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
+  for(const m of mods)html+='<div class="line '+side+'"><em>'+(m.fractured?'破裂':m.crafted?'工藝':m.desecrated?'褻瀆':m.tier?'T'+m.tier:'待核')+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
- if(i.mods.some(m=>!m.tier))html+='<p>階級待核對，請用 Ctrl+Alt+C 複製進階說明。</p>'
+ if(i.mods.some(m=>!m.tier&&!m.crafted))html+='<p>階級待核對，請用 Ctrl+Alt+C 複製進階說明。</p>'
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
  $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')).join(' → '):''
@@ -97,7 +101,7 @@ $('apply').onclick=safe(()=>{
  historyItems.push(roll(current(),action,options));log.push(coinIndex(action));msg('已模擬使用'+names[coinIndex(action)]);render()
 })
 function rewind(n){
- historyItems.length=n+1;log.length=n;locked=locked.filter(m=>current().mods.includes(m));render();msg('已復原')
+ historyItems.length=n+1;log.length=n;locked=locked.map(m=>current().mods.includes(m)?m:m.original).filter(m=>current().mods.includes(m));render();msg('已復原')
 }
 $('undo').onclick=()=>rewind(log.length-1)
 $('reset').onclick=()=>rewind(0)
@@ -138,6 +142,7 @@ choose('units',n=>{
  if(!prices[units[n].price]){$('config').showModal();throw Error('請先設定該通貨匯率')}
  unit=n;$('budget').value=num(budget/rate());render()
 })
+$('rebuild').oninput=invalidate
 $('budget').oninput=()=>{budget=+$('budget').value*rate();invalidate()}
 $('calc').onclick=safe(()=>{
  invalidate()

@@ -107,7 +107,7 @@ dialog{width:500px;max-height:90vh;color:#e9ddca;padding:19px;border-color:#8967
 dialog h2{margin:-19px -19px 14px}
 dialog::backdrop{background:#000b}
 #past{margin-bottom:14px}
-#config{width:620px}
+#config{width:620px;overflow:auto}
 #prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
 #prices label{margin:2px 0;font-size:14px}
 #prices input{max-width:48%;padding:6px}
