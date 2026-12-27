@@ -10,9 +10,9 @@
 <section id="planner" hidden><h2>路線比較</h2><div class="row" id="preference"><button class="active">最低平均花費</button><button>降低損失風險</button><button>預算內成功率</button></div>
 <div class="row" id="restart"><button class="active">保留原裝備</button><button>可更換基底</button></div><p><b id="planGrade"></b><br>可更換時從同等級普通基底重做，基底價格按零計。</p>
 <button class="gold" id="calc">試算路線</button><div id="routes"></div></section>
-<section><h2>目標詞綴</h2><div id="goals"></div><select id="family"></select><div class="row"><select id="tier"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
+<section><h2>目標詞綴</h2><div id="goals"></div><select id="family"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
 <button id="add">＋ 新增目標</button><label>至少達成 <select id="need"></select> 項</label>
-<h3>通貨預算</h3><div class="row" id="units"><button class="active">EX</button><button>DIV</button><button>C</button></div>
+<h3>通貨預算</h3><div class="row" id="units"></div>
 <label>上限 <input id="budget" type="number" min="0" step="any" value="150"></label>
 <div id="total"></div><button id="goPlan">比較製作路線　→</button>
 <p>只計通貨消耗。鎖定代表規劃時必須保留，遊戲內仍可能被移除。</p></section>

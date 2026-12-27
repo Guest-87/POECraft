@@ -2,6 +2,20 @@
  try{
   function check(v,msg){if(!v)throw Error(msg)}
   check($('odds').children.length===19,'pool')
+  const buttons=[...$('units').children]
+  check(buttons.map(b=>b.textContent).join(',')==='D,C,Ex','currency order')
+  check(buttons[2].classList.contains('active')&&money(150)==='150 Ex','default Ex')
+  function selectTier(id){
+   $('family').value=rows().findIndex(f=>f.id===id)
+   $('family').dispatchEvent(new Event('change'))
+   $('tier').value='1'
+   return $('tier').selectedOptions[0].textContent
+  }
+  check(selectTier('MovementVelocity')==='T1 以上（35%）','fixed')
+  check(selectTier('DefencesPercentAndStunThreshold').includes('39～42% / 95～136'),'hybrid')
+  check(selectTier('ColdResistance').includes('41～45%'),'percentage')
+  check(selectTier('IncreasedLife')==='T1 以上（140～159）','life range')
+  $('tier').value='0'
   $('apply').click()
   check(current().rarity===1,'transmute')
   $('undo').click()
@@ -28,9 +42,20 @@
   $('price5').value=25
   $('price5').dispatchEvent(new Event('input',{bubbles:true}))
   $('config').close()
-  $('units').children[2].click()
+  $('price6').value=750
+  $('price6').dispatchEvent(new Event('input',{bubbles:true}))
+  buttons[0].click()
+  check(+$('budget').value===0.2&&money(750)==='1 D','divine rate')
+  buttons[1].click()
   check(+$('budget').value===6,'currency')
+  buttons[2].click()
+  check(+$('budget').value===150,'round trip')
+  buttons[0].click()
+  $('price6').value=''
+  $('price6').dispatchEvent(new Event('input',{bubbles:true}))
+  check(buttons[2].classList.contains('active')&&money(150)==='150 Ex','fallback')
   $('sim').click()
+  selectTier('IncreasedLife')
   $('settings').click()
   $('fetch').click()
   for(let k=0;k<170&&$('source').textContent.startsWith('正在');k++)await new Promise(resolve=>setTimeout(resolve,200))

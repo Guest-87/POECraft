@@ -69,3 +69,7 @@ details .line{font-size:13px;background:#0e151a}
  #total{margin:6px 0;padding:6px 12px}
 }
 @media(max-width:1120px){#tools button{font-size:13px}}
+.target-values{flex-wrap:wrap}
+.target-values #tier{flex:2 1 201px}
+.target-values #min{flex:1 1 103px}
+.target-values:has(#tier.wide) #tier{flex-basis:100%}

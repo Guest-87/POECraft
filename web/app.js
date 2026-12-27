@@ -6,14 +6,17 @@ const pct=x=>(100*x).toFixed(2)+'%'
 const num=x=>Number(x.toFixed(5))
 const msg=s=>$('status').textContent=s
 const hints=['將普通裝備升級為魔法並新增一條詞綴。','為魔法裝備補上一條詞綴。','將魔法裝備升級為稀有，新增一條詞綴。','為稀有裝備新增一條詞綴。','隨機移除一條詞綴。','隨機移除一條詞綴，再新增一條。']
-const symbols=['EX','DIV','C'],prices=[null,null,null,1,null,null,null]
+const units=[{symbol:'D',price:6},{symbol:'C',price:5},{symbol:'Ex',price:3}]
+const defaultUnit=units.findIndex(u=>u.symbol==='Ex')
+$('units').innerHTML=units.map((u,n)=>'<button class="'+(n===defaultUnit?'active':'')+'">'+u.symbol+'</button>').join('')
+const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
-let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=0,budget=150,preference=0,restart=false
+let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,budget=150,preference=0,restart=false
 const current=()=>historyItems.at(-1)
-const rate=()=>prices[[3,6,5][unit]]
-const money=v=>num(v/rate())+' '+symbols[unit]
+const rate=()=>prices[units[unit].price]
+const money=v=>num(v/rate())+' '+units[unit].symbol
 const rows=()=>POOLS[baseMap[current().base]]||[]
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
 function invalidate(){$('routes').replaceChildren();$('batchResult').textContent=''}
@@ -23,9 +26,17 @@ function loadItem(item){
  tiers();render()
  msg(item.block||'已載入 '+item.base)
 }
+function tierRange(t){
+ const lines=t.statText.split('\n')
+ return ranges(t).map(([lo,hi],n)=>{
+  const value=lo===hi?String(lo):lo+'～'+hi
+  return value+(lines[n]?.includes('%')?'%':'')
+ }).join(' / ')
+}
 function tiers(){
  const f=rows()[$('family').value]
- $('tier').innerHTML='<option value="0">不限階級</option>'+(f?.tiers.map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上</option>').join('')||'')
+ $('tier').classList.toggle('wide',!!f?.tiers.some(t=>ranges(t).length>1))
+ $('tier').innerHTML='<option value="0">不限階級</option>'+(f?.tiers.map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）</option>').join('')||'')
 }
 $('family').onchange=tiers
 const emblem='<svg viewBox="0 0 100 92" aria-hidden="true"><defs><linearGradient id="metal"><stop stop-color="#77512a"/><stop offset=".45" stop-color="#f3d58f"/><stop offset="1" stop-color="#80542b"/></linearGradient></defs><g fill="#202a33" stroke="url(#metal)" stroke-width="2"><path d="M26 8L67 14 56 56 80 68 86 80 20 80 16 68 28 52Z"/><path d="M20 6L74 10 65 25 22 19Z M24 23L63 29 57 54 39 62 24 51Z M19 65L38 70 57 57 74 64 60 77 17 77Z"/><path d="M33 30L53 33 42 52Z M15 78H87V84H15Z" fill="url(#metal)"/></g></svg>'
@@ -58,7 +69,7 @@ function render(){
   if(!groups.has(key))groups.set(key,{p:0,tiers:new Map()})
   const g=groups.get(key);g.p+=o.p
   if(o.t){
-   const t='T'+o.t.displayTier+'　'+ranges(o.t).map(r=>r.join('～')).join(' / ')+'　需求 '+o.t.ilvlReq
+   const t='T'+o.t.displayTier+'　'+tierRange(o.t)+'　需求 '+o.t.ilvlReq
    g.tiers.set(t,(g.tiers.get(t)||0)+o.p)
   }
  }
@@ -119,7 +130,7 @@ choose('grades',n=>{grade=n;render()})
 choose('preference',n=>preference=n)
 choose('restart',n=>restart=!!n)
 choose('units',n=>{
- if(!prices[[3,6,5][n]]){$('config').showModal();throw Error('請先設定該通貨匯率')}
+ if(!prices[units[n].price]){$('config').showModal();throw Error('請先設定該通貨匯率')}
  unit=n;$('budget').value=num(budget/rate());render()
 })
 $('budget').oninput=()=>{budget=+$('budget').value*rate();invalidate()}
@@ -145,7 +156,7 @@ $('prices').oninput=e=>{
  refreshPrices()
 }
 function refreshPrices(){
- if(!rate())$('units').children[0].click()
+ if(!rate())$('units').children[defaultUnit].click()
  $('budget').value=num(budget/rate());render()
 }
 const bridge=window.chrome?.webview
