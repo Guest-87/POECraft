@@ -1,23 +1,44 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"><title>POECraft</title><link rel="stylesheet" href="app.css"></head>
 <body>
-<header><strong><span>⚒</span> POECraft</strong><button id="sim" class="active">做裝模擬</button><button id="plan">路線規劃</button><i></i><small>台服　／　1.0.0 詞綴資料</small><button id="settings">⚙　設定與行情</button></header>
-<nav><button id="paste">貼上裝備　<kbd>Ctrl V</kbd></button><button id="newBase">＋ 選擇基底</button><small>遊戲內匯入　<kbd>Ctrl N</kbd></small><i></i><span id="status" role="status"></span></nav>
+<header>
+ <button id="sim" class="active">⚒　做裝模擬</button><button id="plan">◇　路線規劃</button>
+ <i></i><span id="status" role="status"></span><button id="paste" title="遊戲內快速匯入 Ctrl+N">貼上裝備　<kbd>Ctrl V</kbd></button>
+ <button id="history">↶　歷史</button><button id="settings">⚙　設定與行情</button>
+</header>
 <main>
-<section><h2>目前裝備</h2><div id="gear"></div><div class="row"><button id="undo">↶ 復原</button><button id="reset">重置</button></div><div id="past"></div></section>
-<section id="bench"><h2>選擇工藝</h2><div class="row" id="grades"><button class="active">一般</button><button>高階</button><button>完美</button></div><div id="tools"></div><p id="hint"></p><h3>下一步可能詞綴 <small id="sum"></small></h3>
-<div id="odds"></div><div class="row"><button id="batch">試算 10,000 次</button><button class="gold" id="apply">模擬一次</button></div><p id="batchResult"></p></section>
+<section id="library">
+ <h2>基底 <button id="newBase">＋ 自選基底</button></h2>
+ <div class="filters"><label>鞋子 <small id="baseCount"></small></label>
+ <select id="defence" aria-label="防禦類型"><option value="">所有防禦類型</option></select>
+ <input type="search" id="lookup" placeholder="搜尋基底…" aria-label="搜尋基底"></div>
+ <div id="baseList"></div>
+ <footer><label>物品等級 <input type="number" id="baseLevel" min="1" max="100" value="82"></label>
+ <button id="startBase" class="gold">建立基底</button><small>遊戲內匯入　<kbd>Ctrl N</kbd></small></footer>
+</section>
+<section id="work"><h2>裝備 <small id="stepCount"></small></h2>
+ <div id="gear"></div>
+ <div id="craft"><div class="row" id="grades"><button class="active">一般</button><button>高階</button><button>完美</button></div>
+ <div id="tools"></div><button class="gold" id="apply">模擬一次</button></div>
+ <div id="commands"><button id="undo">↶ 復原</button><button id="reset">重置</button><button id="switchGoals">☆ 設定目標</button></div>
+</section>
+<section id="bench"><h2>下一步 <small id="sum"></small></h2>
+ <div id="preview"></div><p id="hint"></p>
+ <input id="findMod" type="search" placeholder="搜尋可能詞綴…" aria-label="搜尋可能詞綴">
+ <div id="odds"></div><small id="noMatch" hidden>查無符合的詞綴</small>
+ <footer id="bill"><div id="total"></div></footer>
+</section>
 <section id="planner" hidden><h2>路線比較</h2><div class="row" id="preference"><button class="active">最低平均花費</button><button>降低損失風險</button><button>預算內成功率</button></div>
 <div class="row" id="restart"><button class="active">保留原裝備</button><button>可更換基底</button></div><p><b id="planGrade"></b><br>可更換時從同等級普通基底重做，基底價格按零計。</p>
 <button class="gold" id="calc">規劃製作步驟</button><div id="guideSteps"></div><details id="legacy"><summary>一般通貨批次比較</summary><div id="routes"></div></details></section>
-<section><h2>目標詞綴</h2><div id="goals"></div><select id="family"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
+<section id="targets" hidden><h2>目標詞綴 <button id="backOdds">返回預覽</button></h2><div class="inside"><div id="goals"></div><select id="family"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
 <button id="add">＋ 新增目標</button><label>至少達成 <select id="need"></select> 項</label>
 <h3>通貨預算</h3><div class="row" id="units"></div>
 <label>上限 <input id="budget" type="number" min="0" step="any" value="150"></label>
-<div id="total"></div><button id="goPlan">比較製作路線　→</button>
-<p>只計通貨消耗。鎖定代表規劃時必須保留，遊戲內仍可能被移除。</p></section>
+<div id="planBill"></div><div class="row"><button id="batch">試算 10,000 次</button><button id="goPlan">比較製作路線</button></div><p id="batchResult"></p>
+<p>只計通貨消耗。鎖定代表規劃時必須保留，遊戲內仍可能被移除。</p></div></section>
 </main>
-<dialog id="well"><h2>靈魂之井</h2><p>模擬三選一。以經驗權重按詞綴群組抽樣，遊戲實際揭露機率未知。</p><div id="offers"></div><div class="row"><button id="again">深淵迴響之兆 · 重骰一次</button><button class="close">取消試算</button></div></dialog>
+<dialog id="record"><h2>模擬歷史</h2><div id="past"></div><button class="close">關閉</button></dialog><dialog id="well"><h2>靈魂之井</h2><p>模擬三選一。以經驗權重按詞綴群組抽樣，遊戲實際揭露機率未知。</p><div id="offers"></div><div class="row"><button id="again">深淵迴響之兆 · 重骰一次</button><button class="close">取消試算</button></div></dialog>
 <dialog id="baseDialog"><h2>選擇基底</h2><p>此版本開放鞋子的一般詞綴池。</p><select id="base"></select><label>物品等級 <input id="level" type="number" min="1" max="100" value="82"></label><div class="row"><button class="close">取消</button><button class="gold" id="make">建立普通裝備</button></div></dialog>
 <dialog id="config"><h2>設定與行情</h2><label><input id="guide" type="checkbox" checked> 顯示工藝說明</label><h3>每顆通貨折合崇高石 EX</h3><div id="prices"></div><p id="source">手動輸入，空白表示未知。台服當季普通聯盟的 DIV、C 採分時成交，其餘採 24 小時成交。</p><div class="row"><button id="fetch">更新台服行情</button><button class="close gold">完成</button></div></dialog>
-<script src="data.js"></script><script src="bases.js"></script><script src="engine.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="app.js"></script><script src="guide.js"></script></body></html>
+<script src="data.js"></script><script src="bases.js"></script><script src="engine.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="icons.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="layout.js"></script></body></html>

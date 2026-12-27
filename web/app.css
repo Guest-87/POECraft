@@ -1,83 +1,124 @@
-*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#685438 #11161a}
-:root{color-scheme:dark;--gold:#ecc780;--edge:#665334;--sea:#75e5d0}
-body{margin:0;color:#ebe7dc;font:15px/1.55 "Microsoft JhengHei UI",sans-serif;background:radial-gradient(ellipse at 40% 0,#213038,transparent 70%),#0a0e11;min-height:100vh}
-header,nav,.row,label,h3,.line{display:flex;align-items:center;gap:9px}
-header,nav{padding:12px 2vw;border-bottom:1px solid #71572f;background:#0b1015}
-header strong{font: bold 30px Georgia;color:var(--gold);margin-right:2vw}
-header strong span{color:#edae4f}
-nav{background:#11191ecc}
-i{flex:1}
-button,input,select{font:inherit;color:inherit;background:#10171c;border:1px solid var(--edge);border-radius:5px;padding:8px 11px;min-width:0}
-button{cursor:pointer;color:#f6d89e;transition:.15s}
-button:hover:not(:disabled),summary:hover{background:#283133;border-color:#eac279}
-button.active{color:#ffe6a3;background:linear-gradient(#523b18,#2d210f);border-color:#ebb851;box-shadow:inset 0 0 10px #d4922826}
-button.gold{background:linear-gradient(#ffdc88,#cf9138);color:#241804;font-weight:700;border-color:#ffc85d}
-button.gold:hover:not(:disabled){background:#ffe1a1}
-button:disabled{opacity:.42;cursor:default}
-small,kbd,p,#past{font-size:13px;color:#adb7bb}
-kbd{font-family:inherit;border:1px solid #495257;border-radius:4px;padding:1px 5px}
-#status{color:var(--sea);font-size:14px;max-width:46%}
-main{display:grid;grid-template-columns:1fr 1.28fr 1fr;gap:14px;padding:18px 2vw;align-items:start}
-section,dialog{min-width:0;padding:17px;border:1px solid #80683e;outline:1px solid #3a3226;outline-offset:-5px;border-radius:7px;background:linear-gradient(145deg,#1b242b,#10151a 65%);box-shadow:0 8px 28px #0005}
-dialog{width:450px;max-height:92vh;padding:24px}
-dialog::backdrop{background:#030608b8}
-h2,h3{color:var(--gold);font-family:"Microsoft JhengHei",serif;margin:0 0 12px}
-h2{font-size:21px;letter-spacing:2px;border-bottom:1px solid var(--edge);padding:0 0 10px}
-h3{font-size:16px;border-top:1px solid #51432f;padding-top:13px;margin-top:17px;justify-content:space-between}
-.row,label{margin:10px 0;justify-content:space-between}
-.row>*,label input:not([type=checkbox]){flex:1;width:0}
-label input:not([type=checkbox]){max-width:60%;color:var(--sea)}
-label:has(input[type=checkbox]){justify-content:flex-start}
-input[type=checkbox]{accent-color:var(--sea)}
-#tools{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
-#tools button{padding:12px 0}
-#gear .item{text-align:center;background:radial-gradient(ellipse,#4b382355,transparent 75%);padding:10px 0}
-.item b{display:block;font-size:21px;color:var(--gold)}
-.item svg{width:94px;height:80px;display:block;margin:auto}
-.line,summary,.card{border-bottom:1px solid #354147;padding:9px 4px;overflow-wrap:anywhere}
-.line span{flex:1}
-.line button{font-size:12px;padding:3px 6px}
-em{font-style:normal;font-size:12px;border:1px solid #7b6541;color:var(--gold);padding:1px 6px;border-radius:4px}
-.ok,b{color:var(--sea)}
-.warn{color:#ffbb8f}
-#odds{overflow:auto;max-height:clamp(180px,36vh,520px);padding-right:5px}
-summary{cursor:pointer;font-size:14px;background:linear-gradient(90deg,#24756d4d var(--p),transparent var(--p))}
-summary b{float:right}
-details .line{font-size:13px;background:#0e151a}
-#family,#base,#add,#goPlan,#calc{width:100%}
-#add{border-style:dashed}
-#total,.card{background:#0d171c;padding:12px;margin:12px 0;border:1px solid #375653;border-radius:5px}
-#total b{display:block;font-size:22px}
-#preference button{padding:8px 2px;font-size:14px}
-@media(max-width:1120px){main{gap:8px;padding:10px;grid-template-columns:1fr 1.35fr 1fr}section{padding:12px}body{font-size:14px}header strong{font-size:24px}nav small{display:none}}
-#prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
-#prices label{margin:2px 0;font-size:14px}
-#prices input{max-width:48%;padding:6px}
-#config{width:620px}
-#tools button{font-size:14px}
-@media(max-height:930px){
- header,nav{padding:7px 2vw}
- main{padding-top:12px}
- h2{margin-bottom:8px;padding-bottom:6px}
- h3{margin:10px 0 6px;padding-top:8px}
- button,input,select{padding:6px 8px}
- #tools button{padding:7px 0}
- #odds{max-height:clamp(130px,calc(100vh - 515px),360px)}
- #hint{margin:8px 0}
- .row,label{margin:7px 0}
- .item svg{height:65px}
- #total{margin:6px 0;padding:6px 12px}
-}
-@media(max-width:1120px){#tools button{font-size:13px}}
-.target-values{flex-wrap:wrap}
-.target-values #tier{flex:2 1 201px}
-.target-values #min{flex:1 1 103px}
-.target-values:has(#tier.wide) #tier{flex-basis:100%}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#49443d #0b0a09}
+:root{color-scheme:dark;--gold:#e3bc7c;--edge:#44331e;--ink:#090908;--muted:#afa592;--mod:#b2b4ee}
+body{margin:0;background:linear-gradient(45deg,#08070699,#221d1780),repeating-linear-gradient(135deg,#171511 0 2px,#0e0d0b 3px 52px,#27211b 54px,#090806 56px);color:#e6dfd1;font:15px/1.5 "Microsoft JhengHei UI",sans-serif;height:100vh;padding:12px;display:flex;flex-direction:column;gap:5px}
+[hidden]{display:none!important}
+button,input,select{font:inherit;min-width:0;border:1px solid transparent;border-radius:0;color:#eee6da;background:#211f1c;padding:8px 10px}
+button{color:var(--gold);background:#141310;border-color:#493820;cursor:pointer}
+button:hover:not(:disabled),summary:hover{background-color:#2b2418;color:#ffe0a3;border-color:#a37c3c}
+button.active,button.gold{background:#392913;color:#ffdfaa;border-color:#a67a30}
+button.gold:hover:not(:disabled){background:#543a19}
+button:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:1px solid #dfae59;outline-offset:-2px}
+header,.row,label,h2,h3,.line,#commands,#total,#planBill{display:flex;align-items:center;gap:8px}
+header{background:#060605;min-height:45px;border-bottom:1px solid #594021}
+header button,#commands button,h2 button{height:100%;background:transparent;border-color:transparent}
+header button{padding:7px 16px;font-size:16px}
+header button.active{border:0;border-top:2px solid #bc8d3b}
+header i{flex:1}
+#status{color:#c2b6a3;font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
+header button{flex-shrink:0}
+kbd,small,p,#past{color:var(--muted);font:13px/1.6 "Microsoft JhengHei UI",sans-serif}
+kbd{color:#d9b379}
+main{min-height:0;flex:1;display:grid;gap:5px;grid-template-columns:22fr 44fr 34fr;grid-template-rows:minmax(0,1fr)}
+main.planning{grid-template-columns:28fr 42fr 30fr}
+section,dialog{background:var(--ink);border:1px solid var(--edge);min-width:0;min-height:0;overflow:auto}
+section{display:flex;flex-direction:column}
+h2,h3{color:var(--gold);font-weight:500;justify-content:space-between;margin:0}
+h2{font-size:18px;background:linear-gradient(115deg,#151412,#0d0d0c);border-bottom:1px solid var(--edge);padding:7px 12px;min-height:42px;flex:none}
+h2 button{font-size:13px;padding:2px}
+h3{font-size:15px;padding:12px 0 7px;border-top:1px solid #372a19;margin-top:12px}
+label,.row{margin:9px 0;justify-content:space-between}
+.row>*{flex:1;width:0}
+label input:not([type=checkbox]){max-width:66%}
+input[type=checkbox]{accent-color:#c99a52}
+.filters,footer,#craft,.inside{padding:10px}
+.filters{padding-bottom:4px}
+.filters>*{display:block;width:100%;margin:0 0 6px}
+.filters label{display:flex;background:#211f1c;padding:8px 11px}
+#baseList,#gear,#odds{flex:1;min-height:0;overflow:auto}
+#baseList{margin:0 4px 0 9px}
+#baseList button{background:transparent;border:1px solid transparent;display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:6px 10px;color:#e3cda6}
+#baseList button.active{background:#241e14;border-left:2px solid #c49950;color:#ffe6b4}
+#baseList button:hover{background:#1d1912}
+.art{width:35px;height:35px;object-fit:contain;vertical-align:middle;filter:drop-shadow(1px 3px 3px #000)}
+.art *{pointer-events:none}
+footer,#craft,#commands{border-top:1px solid #392d1b;background:#100f0d}
+footer label{margin-top:0;color:var(--gold)}
+footer small{display:block;margin-top:6px;text-align:center}
+#startBase,#apply,#add,#family,#calc,#base{width:100%}
+#gear{text-align:center;padding:12px 7%;background:radial-gradient(ellipse 55% 35% at center 12%,#211c13a6,transparent)}
+.item .art{display:block;width:112px;height:99px;margin:4px auto 12px}
+.item b,.band{display:flex;align-items:center;justify-content:space-between;min-height:38px;font:500 19px/1.45 "Microsoft JhengHei",serif;border-block:3px double #776747;background:linear-gradient(90deg,#2a2315,#15130e 20% 80%,#2a2315);color:#e8c690;margin:4px 0 10px}
+.band:before,.band:after,.item b:before,.item b:after{content:"◇";font-size:24px;color:#b1925a;padding:0 7px}
+#gear[data-rarity="1"] .item b{border-color:#736d88;color:#cac1fb;background:linear-gradient(90deg,#292330,#141216 20% 80%,#292330)}
+#gear[data-rarity="2"] .item b{color:#ffdc73;border-color:#a48343}
+.item small{font-size:15px}
+#gear h3{justify-content:center;font-size:14px;padding:6px 0 3px;margin-top:10px;border-image:linear-gradient(90deg,transparent,#846435,transparent) 1}
+#gear .line{padding:4px 0}
+.line span{flex:1;color:var(--mod);overflow-wrap:anywhere}
+.line button{font-size:12px;padding:2px 6px;background:transparent}
+.line em{color:#de8a68;font-size:13px;font-style:normal;min-width:40px}
+.line.suffix em{color:#9da9d8}
+#craft{background:#100f0e;padding:9px 12px 0}
+#grades{margin:0 0 7px;gap:4px}
+#grades button{padding:5px}
+#tools{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-bottom:9px}
+#tools button{font-size:13px;padding:5px 1px;border-color:#2d2821}
+#tools button.active{border-color:#caa559;background:#282012}
+#tools .art{display:block;margin:auto auto 3px;width:39px;height:39px}
+#apply{font-size:16px;padding:9px}
+#commands{border:0;justify-content:center}
+#commands button{padding:6px 12px;font-size:14px}
+#preview{text-align:center;padding:10px 14px 0}
+#preview .art{width:58px;height:58px;margin:0 0 6px}
+.band{font-size:18px}
+#hint{color:#e6c991;text-align:center;margin:4px 20px 14px;font-size:14px}
+#findMod{margin:0 12px 9px}
+#odds{padding:0 12px}
+summary{cursor:pointer;color:var(--gold);padding:8px 5px}
+#odds summary{display:grid;grid-template-columns:62px 16% 1fr 12px;align-items:center;gap:9px;padding:6px 2px;color:var(--mod);list-style:none}
+#odds summary:after{content:"⌄";color:#a89270}
+#odds details[open] summary:after{content:"⌃"}
+#odds b{color:#ecd1a1;font-size:14px;font-variant-numeric:tabular-nums;font-weight:400;text-align:right}
+#odds u{height:6px;background:linear-gradient(to right,#bb964f min(100%,calc(var(--p)*6)),#28251e 0)}
+#odds .line{font-size:13px;padding:5px;background:#171512}
+#noMatch{padding:9px 12px}
+#total,#planBill{flex-wrap:wrap;color:#c8a971;font-size:14px}
+#total b,#planBill b,.card b,.ok{color:#f4dfaf;font-size:17px}
+#bill{padding:12px 16px}
+#planner{display:block;padding:0 14px 12px}
+#planner h2{margin:0 -14px}
+#planner button{font-size:14px}
 #guideSteps button,#offers button{width:100%;text-align:left;margin:4px 0;line-height:1.6}
-#guideSteps button small{display:block;color:var(--sea)}
+#guideSteps button small{display:block}
 #guideSteps ol{padding-left:22px;font-size:14px}
 #guideSteps li{margin:6px 0}
 #guideSteps p{margin:7px 0}
 #legacy{margin-top:12px}
-#legacy[hidden]{display:none}
-#well{width:540px}
+.card{border:1px solid var(--edge);background:#18150f;margin:10px 0;padding:11px}
+.warn{color:#f2a27b}
+#goals .line{padding:6px 0}
+.target-values{flex-wrap:wrap}
+.target-values #tier{flex:2 1 201px}
+.target-values #min{flex:1 1 103px}
+.target-values:has(#tier.wide) #tier{flex-basis:100%}
+#add{border-style:dashed}
+dialog{width:500px;max-height:90vh;color:#e9ddca;padding:19px;border-color:#896735}
+dialog h2{margin:-19px -19px 14px}
+dialog::backdrop{background:#000b}
+#past{margin-bottom:14px}
+#config{width:620px}
+#prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+#prices label{margin:2px 0;font-size:14px}
+#prices input{max-width:48%;padding:6px}
+@media(max-width:1100px){
+ body{padding:5px;font-size:14px}
+ header button{padding:6px 9px;font-size:14px}
+ #tools{grid-template-columns:repeat(3,1fr)}
+ #tools .art{display:inline;width:22px;height:22px;margin:0 3px}
+ #gear{padding:7px 4%}
+ #odds summary{grid-template-columns:49px 12% 1fr 9px;gap:5px}
+ #preference button{padding:6px 1px}
+ #baseList button{padding:4px;gap:6px}
+ .item .art{width:84px;height:69px}
+}

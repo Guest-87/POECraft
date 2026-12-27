@@ -83,6 +83,23 @@
   $('reset').click()
   $('calc').click()
   check(guide.textContent.includes('卡同組詞'),'block family')
+  $('sim').click()
+  check(!$('library').hidden&&$('baseList').children.length===87,'base library')
+  $('lookup').value='優雅'
+  $('lookup').dispatchEvent(new Event('input'))
+  $('baseList').querySelector('button').click()
+  check(selectedBase==='優雅脛甲'&&current().base==='鐵鍛脛甲','preview without resetting')
+  $('lookup').value=''
+  syncBase(current())
+  $('switchGoals').click()
+  check(!$('targets').hidden&&$('bench').hidden,'target view')
+  $('backOdds').click()
+  $('findMod').value='移動速度'
+  $('findMod').dispatchEvent(new Event('input'))
+  check($('odds').querySelectorAll('details:not([hidden])').length===1,'mod filter')
+  $('findMod').value=''
+  filterMods()
+  check($('tools').querySelectorAll('svg').length===6&&$('preview').querySelector('svg'),'icons')
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}
 })()
