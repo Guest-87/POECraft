@@ -1,0 +1,160 @@
+'use strict'
+const rarities=['普通','魔法','稀有','傳奇']
+const coins=['蛻變石','增幅石','富豪石','崇高石','無效石','混沌石']
+const labels={
+ IncreasedLife:'最大生命',IncreasedMana:'最大魔力',StunThreshold:'暈眩門檻',
+ ColdResistance:'冰冷抗性',FireResistance:'火焰抗性',LightningResistance:'閃電抗性',ChaosResistance:'混沌抗性',
+ LifeRegeneration:'每秒回復生命',Strength:'力量',Dexterity:'敏捷',Intelligence:'智慧',
+ MovementVelocity:'移動速度',LocalAttributeRequirements:'能力值需求降低',ItemFoundRarityIncrease:'物品稀有度',
+ ArmourAppliesToElementalDamage:'護甲套用至元素傷害',EvasionAppliesToDeflection:'閃避值轉為偏斜值',
+ EnergyShieldRegeneration:'能量護盾充能速度'
+}
+function label(f){
+ const def=[...f.tiers[0].statText.matchAll(/Armour|Evasion|Energy Shield/g)].map(m=>({Armour:'護甲',Evasion:'閃避值','Energy Shield':'能量護盾'})[m[0]]).join('及')
+ if(f.id==='BaseLocalDefences')return def
+ if(f.id.startsWith('DefencesPercent'))return def+'增加'+(f.id.includes('Stun')?'／暈眩門檻':'')
+ if(f.id==='ReducedAilmentDuration')return (/Chill/.test(f.name)?'冰緩':/Freeze/.test(f.name)?'冰凍':'感電')+'持續時間降低'
+ return labels[f.id]||f.name+'（待核對）'
+}
+function ranges(t){return Array.isArray(t.valueRange[0])?t.valueRange:[t.valueRange]}
+function describe(f,values){
+ const pct=/[%]/.test(f.tiers[0].statText)
+ return label(f)+'  '+values.map((v,i)=>v+(pct&&!i?'%':'')).join(' / ')
+}
+const baseMap={}
+function initPools(){
+ for(const [k,rows] of Object.entries(POOLS)){
+  for(const f of rows){f.key=f.id+'|'+f.name; f.title=label(f)}
+  for(const name of BASES[k])baseMap[name]=k
+ }
+}
+function create(base,level){
+ if(!Number.isInteger(level)||level<1||level>100)throw Error('物品等級須為 1～100')
+ return {base,level,rarity:0,mods:[],extra:[],block:''}
+}
+const patterns=[
+ [/移動速度|movement speed/i,'MovementVelocity'],[/最大生命|maximum life/i,'IncreasedLife'],[/最大魔力|maximum mana/i,'IncreasedMana'],
+ [/火焰抗性|fire resistance/i,'FireResistance'],[/冰冷抗性|cold resistance/i,'ColdResistance'],
+ [/閃電抗性|lightning resistance/i,'LightningResistance'],[/混沌抗性|chaos resistance/i,'ChaosResistance'],
+ [/每秒.*(?:生命|回復)|life regeneration/i,'LifeRegeneration'],[/暈眩門檻|stun threshold/i,'StunThreshold'],
+ [/力量|strength/i,'Strength'],[/智慧|intelligence/i,'Intelligence'],[/敏捷|dexterity/i,'Dexterity'],
+ [/物品.*稀有度|rarity of items/i,'ItemFoundRarityIncrease'],[/能力值需求|attribute requirements/i,'LocalAttributeRequirements'],
+ [/能量護盾充能|shield recharge/i,'EnergyShieldRegeneration'],
+ [/護甲|閃避值|能量護盾|armour|evasion rating|energy shield/i,'BaseLocalDefences']
+]
+function parse(raw){
+ if(raw.length>32000)throw Error('裝備文字過長')
+ const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim()).filter(Boolean)
+ const ri=lines.findIndex(x=>/^(稀有度|Rarity)\s*[:：]/i.test(x))
+ const li=lines.findIndex(x=>/^(物品等級|Item Level)\s*[:：]/i.test(x))
+ const sep=lines.findIndex(x=>/^-{4,}$/.test(x))
+ if(ri<0||sep<=ri+1||li<=sep)throw Error('無法辨識裝備，請在物品上按 Ctrl+Alt+C 後貼上')
+ const head=lines.slice(ri+1,sep),last=head.at(-1)
+ const base=Object.keys(baseMap).find(x=>last===x||last.includes(x))||last
+ const item=create(base,Number(lines[li].split(/[:：]/)[1]))
+ item.name=head[0]
+ const r=lines[ri].split(/[:：]/)[1].trim()
+ item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
+ const rows=POOLS[baseMap[base]]||[]
+ if(!rows.length||item.rarity<0||item.rarity>2||/符鍛/.test(last))item.block='此基底或稀有度目前只供檢視'
+ if(/已[汙污]染|Corrupted|未鑑定|Unidentified|破裂|褻瀆|fractured|desecrated|已鏡像|Mirrored/i.test(raw))item.block='特殊狀態裝備只供檢視'
+ let meta='',group
+ for(const line of lines.slice(li+1)){
+  if(/^-{4,}$/.test(line)){meta='';group=null;continue}
+  if(line.startsWith('{')){meta=line;group=null;continue}
+  if(/implicit|固定|基礎詞綴|附魔|enchant|符文|rune|插槽|品質|需求|天賦|^[(（]/i.test(meta+' '+line)){item.extra.push(line);continue}
+  if(meta&&group){group.text+=' ／ '+line;item.block='複合詞綴需進一步核對';continue}
+  const clean=line.replace(/[（(]\s*\d+(?:\.\d+)?\s*[-–—~至]\s*\d+(?:\.\d+)?\s*[)）]/g,'')
+  const values=clean.match(/\d+(?:\.\d+)?/g)||[]
+  let id=patterns.find(([p])=>p.test(clean))?.[1]
+  if(id==='BaseLocalDefences'&&clean.includes('%'))id='DefencesPercent'
+  const side=/前綴|prefix/i.test(meta)?'prefix':/後綴|suffix/i.test(meta)?'suffix':''
+  const f=rows.find(x=>x.id===id&&(!side||side===x.side))
+  if(!side&&id==='StunThreshold'&&item.mods.some(m=>m.id==='DefencesPercent'))item.block||='無法判定複合詞綴，請改用進階複製'
+  const tier=Number(meta.match(/(?:階級|階層|等級|Tier|T)\s*[:：]?\s*(\d+)/i)?.[1])||null
+  const value=Number(values[0])
+  const choices=f?.tiers.filter(t=>t.ilvlReq<=item.level&&ranges(t).length===1&&value>=t.valueRange[0]&&value<=t.valueRange[1])||[]
+  if((tier&&!choices.some(t=>t.displayTier===tier))||!choices.length||values.length!==1||item.mods.some(m=>m.id===id)||/元素傷害|偏斜|複合/.test(line))item.block||='含未辨識或複合詞綴，暫停試算'
+  group={text:line,id,key:f?.key,tier,side:side||f?.side,value}
+  item.mods.push(group)
+ }
+ if(item.mods.length>item.rarity*2+(item.rarity===2?2:0)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?3:item.rarity)))item.block||='詞綴位置異常，請用進階複製'
+ return item
+}
+const count=(item,s)=>item.mods.filter(m=>m.side===s).length
+function actions(i){
+ if(i.block)return []
+ if(i.rarity===0)return [0]
+ if(i.rarity===1)return [...(i.mods.length<2?[1]:[]),2,...(i.mods.length?[4]:[])]
+ return [...(i.mods.length<6?[3]:[]),...(i.mods.length?[4,5]:[])]
+}
+const grades=['','高階','完美']
+function floorFor(a,grade){
+ return a===4?0:(a<2?[0,44,70]:[0,35,50])[grade]
+}
+function pool(i,cap,floor=0){
+ const rows=[]
+ let total=0
+ for(const f of POOLS[baseMap[i.base]]){
+  if(count(i,f.side)>=cap||i.mods.some(m=>m.id===f.id))continue
+  const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
+  const min=Math.min(floor,Math.max(...eligible.map(t=>t.ilvlReq)))
+  for(const t of eligible)if(t.ilvlReq>=min){rows.push({f,t,p:t.weight});total+=t.weight}
+ }
+ for(const row of rows)row.p/=total
+ return rows
+}
+function outcomes(i,a,grade=0){
+ const floor=floorFor(a,grade)
+ if(!actions(i).includes(a))return []
+ if(a<=3)return pool(i,a<2?1:3,floor)
+ return i.mods.flatMap((m,n)=>{
+  if(a===4)return [{remove:n,p:1/i.mods.length}]
+  const copy={...i,mods:i.mods.filter(x=>x!==m)}
+  return pool(copy,3,floor).map(o=>({...o,remove:n,p:o.p/i.mods.length}))
+ })
+}
+function roll(i,a,options=outcomes(i,a),rng=Math.random){
+ if(!options.length)throw Error('無可用結果')
+ let x=rng()
+ const o=options.find(k=>(x-=k.p)<=0)||options.at(-1)
+ const mods=i.mods.filter((m,n)=>n!==o.remove)
+ if(o.f){
+  const {f,t}=o
+  const vals=ranges(t).map(([lo,hi])=>{
+   const scale=f.id==='LifeRegeneration'?10:1
+   return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
+  })
+  mods.push({text:describe(f,vals),value:vals[0],tier:t.displayTier,key:f.key,id:f.id,side:f.side})
+ }
+ return {...i,mods,rarity:a===0?1:a===2?2:i.rarity}
+}
+function daily(html,quotes){
+ const result={}
+ if(!Object.keys(quotes).length||!html.includes('TW Realm Economy')||!html.includes('24h volume traded'))return result
+ for(const [row] of html.matchAll(/<tr>[^]*?<\/tr>/g)){
+  const fields=row.replace(/<[^>]*>/g,' ').trim().split(/\s+/)
+  if(fields.length!==5||fields[3]!=='崇高石')continue
+  const [qty,name,ex,,vol]=fields
+  if(Number(vol.replaceAll(',',''))>0&&Number(qty)>0&&Number(ex)>0&&Number.isFinite(ex/qty))
+   result[name]=ex/qty
+ }
+ return result
+}
+function rates(html,now=Date.now()){
+ const result={}
+ for(const match of html.matchAll(/\.setOption\((\{[^\n]{1,64000}?\})\);/g)){
+  let c
+  try{c=JSON.parse(match[1])}catch{continue}
+  const unit={'崇高石 <-> 神聖石 hour':'DIV','崇高石 <-> 混沌石 hour':'C'}[c.title?.text]
+  if(!unit||c.series?.[0]?.name!=='rate'||c.series[1]?.name!=='volume traded')continue
+  const dates=c.xAxis?.[0]?.data
+  if(!Array.isArray(dates)||JSON.stringify(dates)!==JSON.stringify(c.xAxis[1]?.data)||c.series.some(s=>s.data.length!==dates.length))continue
+  dates.forEach((d,n)=>{
+   if(!/^\d{4}-\d\d-\d\d \d\d:00:00 GMT\+8$/.test(d))return
+   const time=Date.parse(d.slice(0,19).replace(' ','T')+'+08:00'),age=(now-time)/36e5,v=Number(c.series[0].data[n])
+   if(age>=1&&age<3&&v>0&&v<1e9&&Number(c.series[1].data[n])>0&&time>(result[unit]?.time||0))result[unit]={time,v}
+  })
+ }
+ return result
+}

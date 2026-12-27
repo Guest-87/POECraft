@@ -1,0 +1,71 @@
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#685438 #11161a}
+:root{color-scheme:dark;--gold:#ecc780;--edge:#665334;--sea:#75e5d0}
+body{margin:0;color:#ebe7dc;font:15px/1.55 "Microsoft JhengHei UI",sans-serif;background:radial-gradient(ellipse at 40% 0,#213038,transparent 70%),#0a0e11;min-height:100vh}
+header,nav,.row,label,h3,.line{display:flex;align-items:center;gap:9px}
+header,nav{padding:12px 2vw;border-bottom:1px solid #71572f;background:#0b1015}
+header strong{font: bold 30px Georgia;color:var(--gold);margin-right:2vw}
+header strong span{color:#edae4f}
+nav{background:#11191ecc}
+i{flex:1}
+button,input,select{font:inherit;color:inherit;background:#10171c;border:1px solid var(--edge);border-radius:5px;padding:8px 11px;min-width:0}
+button{cursor:pointer;color:#f6d89e;transition:.15s}
+button:hover:not(:disabled),summary:hover{background:#283133;border-color:#eac279}
+button.active{color:#ffe6a3;background:linear-gradient(#523b18,#2d210f);border-color:#ebb851;box-shadow:inset 0 0 10px #d4922826}
+button.gold{background:linear-gradient(#ffdc88,#cf9138);color:#241804;font-weight:700;border-color:#ffc85d}
+button.gold:hover:not(:disabled){background:#ffe1a1}
+button:disabled{opacity:.42;cursor:default}
+small,kbd,p,#past{font-size:13px;color:#adb7bb}
+kbd{font-family:inherit;border:1px solid #495257;border-radius:4px;padding:1px 5px}
+#status{color:var(--sea);font-size:14px;max-width:46%}
+main{display:grid;grid-template-columns:1fr 1.28fr 1fr;gap:14px;padding:18px 2vw;align-items:start}
+section,dialog{min-width:0;padding:17px;border:1px solid #80683e;outline:1px solid #3a3226;outline-offset:-5px;border-radius:7px;background:linear-gradient(145deg,#1b242b,#10151a 65%);box-shadow:0 8px 28px #0005}
+dialog{width:450px;max-height:92vh;padding:24px}
+dialog::backdrop{background:#030608b8}
+h2,h3{color:var(--gold);font-family:"Microsoft JhengHei",serif;margin:0 0 12px}
+h2{font-size:21px;letter-spacing:2px;border-bottom:1px solid var(--edge);padding:0 0 10px}
+h3{font-size:16px;border-top:1px solid #51432f;padding-top:13px;margin-top:17px;justify-content:space-between}
+.row,label{margin:10px 0;justify-content:space-between}
+.row>*,label input:not([type=checkbox]){flex:1;width:0}
+label input:not([type=checkbox]){max-width:60%;color:var(--sea)}
+label:has(input[type=checkbox]){justify-content:flex-start}
+input[type=checkbox]{accent-color:var(--sea)}
+#tools{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#tools button{padding:12px 0}
+#gear .item{text-align:center;background:radial-gradient(ellipse,#4b382355,transparent 75%);padding:10px 0}
+.item b{display:block;font-size:21px;color:var(--gold)}
+.item svg{width:94px;height:80px;display:block;margin:auto}
+.line,summary,.card{border-bottom:1px solid #354147;padding:9px 4px;overflow-wrap:anywhere}
+.line span{flex:1}
+.line button{font-size:12px;padding:3px 6px}
+em{font-style:normal;font-size:12px;border:1px solid #7b6541;color:var(--gold);padding:1px 6px;border-radius:4px}
+.ok,b{color:var(--sea)}
+.warn{color:#ffbb8f}
+#odds{overflow:auto;max-height:clamp(180px,36vh,520px);padding-right:5px}
+summary{cursor:pointer;font-size:14px;background:linear-gradient(90deg,#24756d4d var(--p),transparent var(--p))}
+summary b{float:right}
+details .line{font-size:13px;background:#0e151a}
+#family,#base,#add,#goPlan,#calc{width:100%}
+#add{border-style:dashed}
+#total,.card{background:#0d171c;padding:12px;margin:12px 0;border:1px solid #375653;border-radius:5px}
+#total b{display:block;font-size:22px}
+#preference button{padding:8px 2px;font-size:14px}
+@media(max-width:1120px){main{gap:8px;padding:10px;grid-template-columns:1fr 1.35fr 1fr}section{padding:12px}body{font-size:14px}header strong{font-size:24px}nav small{display:none}}
+#prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+#prices label{margin:2px 0;font-size:14px}
+#prices input{max-width:48%;padding:6px}
+#config{width:620px}
+#tools button{font-size:14px}
+@media(max-height:930px){
+ header,nav{padding:7px 2vw}
+ main{padding-top:12px}
+ h2{margin-bottom:8px;padding-bottom:6px}
+ h3{margin:10px 0 6px;padding-top:8px}
+ button,input,select{padding:6px 8px}
+ #tools button{padding:7px 0}
+ #odds{max-height:clamp(130px,calc(100vh - 515px),360px)}
+ #hint{margin:8px 0}
+ .row,label{margin:7px 0}
+ .item svg{height:65px}
+ #total{margin:6px 0;padding:6px 12px}
+}
+@media(max-width:1120px){#tools button{font-size:13px}}

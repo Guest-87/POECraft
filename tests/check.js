@@ -1,0 +1,52 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+for(const name of ['data','bases','engine','planner'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
+initPools()
+const base=create('鐵鍛脛甲',82)
+assert.throws(()=>parse('私人文字'))
+assert.throws(()=>create('鐵鍛脛甲',101))
+const item='物品種類: 鞋子\n稀有度: 稀有\n風暴 足跡\n鐵鍛脛甲\n--------\n物品等級: 82\n--------\n'
+const rare=parse(item+'{ 前綴詞綴 (階級: 1) }\n+150(140-159) 最大生命\n{ 後綴詞綴 (階級: 1) }\n+43(41-45)% 火焰抗性')
+assert.equal(rare.block,'')
+assert.equal(rare.mods[0].tier,1)
+assert.equal(parse(item+'+150 最大生命').mods[0].tier,null)
+assert.equal(actions(parse(item+'已汙染')).length,0)
+assert.equal(actions(parse(item.replace('鐵鍛脛甲','未知武器')+'+120 最大生命')).length,0)
+assert.equal(actions(parse(item+'無法辨識')).length,0)
+assert.equal(outcomes(base,0).reduce((a,b)=>a+b.t.weight,0),113550)
+assert.equal(outcomes(rare,3).reduce((a,b)=>a+b.t.weight,0),96550)
+for(const name of Object.keys(baseMap)){
+ for(const lvl of [1,60,82,100]){
+  let i=create(name,lvl)
+  for(const a of [0,1,2,3,3,3,5,4]){
+   const o=outcomes(i,a)
+   assert.ok(Math.abs(o.reduce((n,v)=>n+v.p,0)-1)<1e-8,name+' '+lvl+' '+a)
+   assert(o.every(r=>!r.t||r.t.ilvlReq<=lvl))
+   i=roll(i,a,o,()=>.421)
+   assert(count(i,'prefix')<=3&&count(i,'suffix')<=3)
+   assert.equal(i.mods.length,new Set(i.mods.map(m=>m.id)).size)
+  }
+ }
+}
+for(const [grade,weight] of [[1,50000],[2,20100]]){
+ assert.equal(outcomes(base,0,grade).reduce((s,k)=>s+k.t.weight,0),weight)
+}
+assert.equal(outcomes(create('鐵鍛脛甲',45),0,2).reduce((s,k)=>s+k.t.weight,0),16300)
+assert.equal(pool(base,3,35).reduce((s,k)=>s+k.t.weight,0),62050)
+assert.equal(pool(base,3,50).reduce((s,k)=>s+k.t.weight,0),36450)
+const goal={key:POOLS.Boots_str.find(f=>f.id==='MovementVelocity').key,min:35}
+const results=compareRoutes(rare,[goal],1,[rare.mods[0]],[1,1,1,1,1,1],3,true,0,()=>.6)
+assert.equal(results.length,1)
+assert.equal(results[0].loss,0)
+assert(results[0].cost<=3)
+assert.throws(()=>compareRoutes(base,[{...goal,min:40}],1,[],[],100,false,0))
+const stamps=['2026-12-27 10:00:00 GMT+8']
+const chart={title:{text:'崇高石 <-> 混沌石 hour'},xAxis:[{data:stamps},{data:stamps}],series:[{name:'rate',data:[23]},{name:'volume traded',data:['200']}]}
+const html='.setOption('+JSON.stringify(chart)+');'
+const t=Date.parse('2026-12-27T10:00:00+08:00')
+assert.equal(rates(html,t+36e5).C.v,23)
+assert.deepEqual(rates(html,t),{})
+assert.deepEqual(rates(html,t+108e5),{})
+const dailyHTML='TW Realm Economy 24h volume traded <tr><td>2 蛻變石</td><td>1 崇高石</td><td>1,000</td></tr>'
+assert.equal(daily(dailyHTML,{C:{v:28}})['蛻變石'],0.5)
+assert.deepEqual(daily(dailyHTML,{}),{})
+console.log('PASS import, weights, '+Object.keys(baseMap).length+' bases, 4 levels, 6 currencies, planning and prices')

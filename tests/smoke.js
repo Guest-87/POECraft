@@ -1,0 +1,40 @@
+(async()=>{
+ try{
+  function check(v,msg){if(!v)throw Error(msg)}
+  check($('odds').children.length===19,'pool')
+  $('apply').click()
+  check(current().rarity===1,'transmute')
+  $('undo').click()
+  check(current().rarity===0,'undo')
+  $('add').click()
+  $('batch').click()
+  check($('batchResult').textContent.includes('10,000'),'batch')
+  $('newBase').click()
+  $('base').value='優雅脛甲'
+  $('make').click()
+  check(current().base==='優雅脛甲','new base')
+  $('grades').children[2].click()
+  $('apply').click()
+  check($('past').textContent.includes('完美蛻變石'),'premium')
+  $('grades').children[0].click()
+  receive('稀有度：稀有\n雷霆\n鐵鍛脛甲\n--------\n物品等級：82\n--------\n+145 最大生命')
+  check(current().mods.length===1&&!current().block,'parse')
+  $('family').value='3'
+  $('add').click()
+  $('goPlan').click()
+  $('calc').click()
+  check($('routes').children.length>1,'routes')
+  $('settings').click()
+  $('price5').value=25
+  $('price5').dispatchEvent(new Event('input',{bubbles:true}))
+  $('config').close()
+  $('units').children[2].click()
+  check(+$('budget').value===6,'currency')
+  $('sim').click()
+  $('settings').click()
+  $('fetch').click()
+  for(let k=0;k<170&&$('source').textContent.startsWith('正在');k++)await new Promise(resolve=>setTimeout(resolve,200))
+  $('config').close()
+  window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
+ }catch(e){window.chrome.webview.postMessage('test:'+e.message)}
+})()
