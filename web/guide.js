@@ -72,6 +72,15 @@ function showGuide(){
  if(!goals.length)return say('請先新增目標詞綴。要找深淵專屬詞，請選清單下方「褻瀆」項目。')
  if(!(budget>0))return say('請設定預算。')
  add('<h3>前綴 '+count(i,'prefix')+'/3　後綴 '+count(i,'suffix')+'/3 <small>稀有裝備上限</small></h3>')
+ const priceMap=Object.fromEntries(names.map((name,n)=>[name,prices[n]]))
+ const advanced=advancedPlan(i,goals,need,locked,priceMap,budget,restart,grade)
+ add('<div class="card"><b>混合工藝有限搜尋</b><br>'+esc(advanced.message)+'<br><small>'+esc(advanced.version)+'。深淵揭露機率未驗證，不列入最低成本結論。</small></div>')
+ for(const route of advanced.routes.slice(0,6)){
+  const estimate=route.expected!=null?'期望 '+money(route.expected):route.cost!=null?'單次 '+money(route.cost):'缺少行情'
+  add('<div class="card"><b>'+esc(route.title)+'</b><br>目前分支成功率 '+(route.p==null?'待資料':pct(route.p))+'　'+esc(estimate)+(route.risk?'　保留詞移除風險 '+pct(route.risk):'')+(route.stop?'<br><small>'+esc(route.stop)+'</small>':'')+'</div>')
+  if(route.kind==='essence'&&!route.risk)add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyEssence(i,route.rule,route.side,locked),route.materials)))
+  if(route.kind==='fracture')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyFracture(i,route.target),route.materials)))
+ }
  if(bone){
   say('目前褻瀆詞綴　'+bone.text+'。再次褻瀆前，先決定是否保留。')
   if(!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g))){

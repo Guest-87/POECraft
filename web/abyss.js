@@ -91,7 +91,8 @@ function blocking(i,g,goals,grade){
  return {direct,aimed,plans:plans.sort((a,b)=>b.p-a.p)}
 }
 function removal(i,side,locked,target){
- const candidates=i.mods.filter(m=>m.side===side)
+ const candidates=i.mods.filter(m=>m.side===side&&!m.fractured)
  if(!candidates.length||candidates.some(m=>locked.includes(m)))return null
+ if(target&&!candidates.includes(target))return null
  return {candidates,p:target?1/candidates.length:1}
 }

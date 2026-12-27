@@ -53,7 +53,7 @@ details .line{font-size:13px;background:#0e151a}
 #prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
 #prices label{margin:2px 0;font-size:14px}
 #prices input{max-width:48%;padding:6px}
-#config{width:620px}
+#config{width:620px;overflow:auto}
 #tools button{font-size:14px}
 @media(max-height:930px){
  header,nav{padding:7px 2vw}

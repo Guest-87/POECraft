@@ -12,6 +12,7 @@ $('units').innerHTML=units.map((u,n)=>'<button class="'+(n===defaultUnit?'active
 const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 names.push(...materials)
+names.push(...advancedMaterials.filter(x=>!names.includes(x)))
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,budget=150,preference=0,restart=false
@@ -53,11 +54,11 @@ function render(){
   const mods=i.mods.filter(m=>m.side===side)
   if(!side&&!mods.length)continue
   html+='<h3>'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap&&side?' / '+cap:'')+'</small></h3>'
-  for(const m of mods)html+='<div class="line"><em>'+(m.tier?'T'+m.tier:'待核')+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
+  for(const m of mods)html+='<div class="line"><em>'+(m.fractured?'破裂':m.crafted?'工藝':m.tier?'T'+m.tier:'待核')+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
- if(i.mods.some(m=>!m.tier))html+='<p>階級待核對，請用 Ctrl+Alt+C 複製進階說明。</p>'
+ if(i.mods.some(m=>!m.tier&&!m.crafted))html+='<p>階級待核對，請用 Ctrl+Alt+C 複製進階說明。</p>'
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
  $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')).join(' → '):''
