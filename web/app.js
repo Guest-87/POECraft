@@ -49,7 +49,7 @@ function updateBudgetVisibility(){
 }
 const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
-function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
+function invalidate(){resetRepair();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
  item=inferItemTiers(item)
  $('rebuild').value=''
@@ -88,7 +88,7 @@ function filterFamilies(){
 }
 function tierRange(t){
  const lines=t.statText.split('\n')
- if(!ranges(t).length)return '固定效果'
+ if(!ranges(t).length||!t.statText.match(/\d/) && t.valueRange?.[0]===1&&t.valueRange?.[1]===1)return '固定效果'
  return ranges(t).map(([lo,hi],n)=>{
   const value=lo===hi?String(lo):lo+'～'+hi
   return value+(lines[n]?.includes('%')?'%':'')
@@ -210,7 +210,7 @@ function tab(mode){
  $('planGrade').textContent=(grades[grade]||'一般')+'通貨 · 可在做裝模擬切換'
  $('plannerTitle').textContent=route?'路線規劃':'步驟模擬'
  $('calc').textContent=route?'產生製作路線':'分析下一步工藝'
- $('routeSteps').hidden=!route;$('guideSteps').hidden=route
+ $('repairPanel').hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
  $('legacy').hidden=route||!$('routes').children.length
  $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan&&!route);$('routePlan').classList.toggle('active',route)
  if(route&&!$('routeSteps').children.length)resetRouteView()

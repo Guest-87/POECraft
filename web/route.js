@@ -28,6 +28,11 @@ function routeComparison(before,after,beforeTitle,afterTitle){
  return '<div class="route-comparison">'+routeItemCard(before,beforeTitle)+'<span class="route-arrow" aria-hidden="true">→</span>'+routeItemCard(after,afterTitle,before)+'</div>'
 }
 
+function resetRepair(){
+ $('repairResults').replaceChildren()
+ $('repairResults').onclick=null
+ $('repairResults').onchange=null
+}
 function resetRouteView(){
  routeCandidates=[];selectedRoute=0;routeExclusions=[];routeTruncated=false;routeRebuild=null;routeContext=null
  const box=$('routeSteps')
@@ -133,6 +138,7 @@ function showRoutePlan(){
   return
  }
  renderRoutePlan()
+ if(context.canRestart&&!context.enabled&&need===3&&goals.length===3&&current().rarity===0&&goals.some(g=>g.key.startsWith('blood|')))showRepair()
 }
 
 $('routeSteps').onclick=safe(e=>{
@@ -141,3 +147,57 @@ $('routeSteps').onclick=safe(e=>{
  else if(jump)$('routeSteps').querySelector('[data-route-index="'+jump.dataset.routeJump+'"]').scrollIntoView({block:'start',behavior:'smooth'})
  else if(e.target.closest('#openRouteSimulator')){tab('steps');$('calc').click()}
 })
+
+// Compare a contingent policy separately from the existing linear route cards.
+function showRepair(){
+ resetRepair()
+ const box=$('repairResults'),context=planningContext(),base=current()
+ const note=message=>box.textContent=message
+ if(!context.canRestart)return note('請先選「可更換基底」。此模式以換底作為停損方式。')
+ if(context.enabled)return note('此比較計算不限總預算的期望支出。請關閉通貨預算後試算。')
+ if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
+ if(!$('rebuild').validity.valid||context.rebuildActual==null)return note('請核對換底費用。')
+ const graph=need===3&&repairGraph(base,goals,context.actual)
+ if(!graph)return note('適用於物品等級 65 以上普通純護甲鞋，指定兩個不同的一般前綴與一個血鍛後綴，三項皆須達成。')
+ const solutions=[]
+ for(const bias of [0,0.01,0.1]){
+  const r=solveRepair(graph,context.rebuildActual,bias*prices[6])
+  if(r&&(!solutions.length||r.swaps<solutions.at(-1).swaps-1e-6))solutions.push(r)
+ }
+ if(!solutions.length)return note('未找到可達標的已報價方案。請核對等級、同組衝突及行情。缺價材料　'+graph.missing.join('、'))
+ let selected=0,trail=[]
+ const title=a=>a.items.join(' ＋ ')
+ function draw(){
+  const r=solutions[selected]
+  const h=r.horizon-trail.length,s=trail.at(-1)??0
+  const decision=r.layers[h][s]
+  const next=decision.a.edges.map(([to,p])=>{
+   const follow=to>=0&&r.layers[h-1][to]
+   const label=to===-2?'達成目標':to===-1?'未中或超出搜尋範圍':graph.states[to].label
+   return {to,p,label,follow}
+  }).sort((a,b)=>Number(!!b.follow)-Number(!!a.follow)||b.p-a.p)
+  const variants=solutions.map((v,n)=>'<button data-policy="'+n+'" class="route-choice '+(selected===n?'active':'')+'"><b>'+(n?'少換底 '+n:'最低估計支出')+' · '+divineMoney(v.expected)+'</b><small>換底 '+formatQuantity(v.swaps)+' 次</small><span>工藝 '+formatQuantity(v.operations)+' 次</span></button>').join('')
+  const options=next.map(x=>'<option value="'+x.to+'" '+(x.follow?'':'disabled')+'>'+esc(x.label)+'（'+pct(x.p)+'） → '+esc(x.follow?title(x.follow.a):x.to===-2?'完成':'換底')+'</option>').join('')
+  const stop=next.filter(x=>!x.follow&&x.to!==-2).reduce((a,x)=>a+x.p,0)
+  const previous=trail.length?'<button id="repairPrev">← 上一步</button>':''
+  box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><div class="route-choices">'+variants+'</div>'+
+   '<p>每次換底 '+formatDivineCost(context.rebuildD)+'。平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+
+   '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
+   '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+
+   '<p>此步換底率 '+pct(stop)+'。灰色結果為終點，依標示完成或換底。</p>'+previous+'</div>'+
+   '<details class="planner-notes"><summary>達標前平均用量與搜尋限制</summary>'+routeUsageList(r.usage)+
+   '<p>每輪最多 '+r.horizon+' 步，未達標即換底。只搜尋至三條一般詞綴，第四條須湊齊兩個目標前綴，最多兩條後綴。血鍛最後進行，未中即換底。含基本與進階通貨、方向預兆及單次指定前綴褻瀆。精髓只計保證達標且不限階級者。已破裂裝備無法進行此處的血鍛，故不先破裂。未比較先血鍛及全部工藝順序。</p>'+
+   '<p>本方案排序時每次換底額外計入 '+divineMoney(r.penalty)+'，顯示支出已扣除此偏好權重。工藝次數按每步一次，未計更換基底。</p>'+
+   (graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
+ }
+ box.onclick=e=>{
+  const choice=e.target.closest('[data-policy]')
+  if(choice){selected=+choice.dataset.policy;trail=[];draw()}
+  else if(e.target.id==='repairPrev'){trail.pop();draw()}
+ }
+ box.onchange=e=>{
+  if(e.target.id==='repairOutcome'&&e.target.value!==''){trail.push(+e.target.value);draw()}
+ }
+ draw()
+}
+$('repairRun').onclick=safe(showRepair)

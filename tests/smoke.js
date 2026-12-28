@@ -132,6 +132,25 @@
   check(!$('routeSteps').querySelector('.route-choice').textContent.includes('顆'),'route card D')
   check($('routeSteps').textContent.includes('起始裝備')&&$('routeSteps').textContent.includes('代表達標裝備'),'route snapshots')
   localStorage.removeItem(BOOKMARK_STORAGE)
+  loadItem(create('鐵鍛脛甲',82))
+  for(const id of ['IncreasedLife','MovementVelocity','ImmuneToChill']){
+   selectTier(id)
+   $('add').click()
+  }
+  $('restart').children[1].click()
+  for(const n of ['蛻變石','高階增幅石','高階富豪石','艾爾德拉的血瓶','神聖石']){
+   const idx=names.indexOf(n)
+   if(!prices[idx])prices[idx]=n==='神聖石'?800:1
+  }
+  $('repairRun').click()
+  check($('repairOutcome')&&$('repairResults').textContent.includes('最低估計支出'),'repair cost')
+  const first=[...$('repairOutcome').options].find(o=>o.value&&!o.disabled)
+  $('repairOutcome').value=first.value
+  $('repairOutcome').dispatchEvent(new Event('change',{bubbles:true}))
+  check($('repairPrev')&&$('repairResults').textContent.includes('第 2 步'),'branch')
+  $('repairPrev').click()
+  check(!$('repairPrev'),'back')
+  $('planner').scrollTop=0
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}
 })()
