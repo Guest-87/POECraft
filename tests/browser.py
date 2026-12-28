@@ -30,6 +30,17 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#config .close')
   paste('魔法','+1% 火焰抗性')
   p.click('#plan')
+  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['前綴','後綴']
+  p.fill('#findGoal','移動')
+  assert p.locator('#family option').count()==1
+  assert p.locator('#family option:checked').inner_text()=='【前綴】移動速度'
+  p.fill('#findGoal','火焰 抗性')
+  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['後綴']
+  assert p.locator('#family option:checked').inner_text()=='【後綴】火焰抗性'
+  p.fill('#findGoal','nonexistent-affix')
+  assert p.locator('#add').is_disabled() and p.locator('#tier').is_disabled()
+  p.fill('#findGoal','')
+  assert p.locator('#family optgroup').count()==2 and p.locator('#add').is_enabled()
   goal()
   p.locator('#guideSteps button').filter(has_text='低階肉體精髓').first.click()
   assert '工藝' in p.inner_text('#gear')

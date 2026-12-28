@@ -25,9 +25,35 @@ function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;
 function loadItem(item){
  $('rebuild').value=''
  historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
- $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+esc('【'+(sideName[f.side]||'未分類')+'】'+(f.blood?'血鍛 · ':f.abyss?'褻瀆 · ':'')+f.title)+'</option>').join('')
- tiers();render()
+ $('findGoal').value=''
+ $('family').value=''
+ filterFamilies();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
+}
+function filterFamilies(){
+ const select=$('family'),selected=select.value
+ const terms=$('findGoal').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+ const groups=new Map()
+ rows().forEach((f,n)=>{
+  const side=sideName[f.side]||'未分類'
+  const label='【'+side+'】'+(f.blood?'血鍛 · ':f.abyss?'褻瀆 · ':'')+f.title
+  const search=[label,f.name,f.id,...f.tiers.map(t=>t.statText)].join(' ').toLowerCase()
+  if(!terms.every(term=>search.includes(term)))return
+  if(!groups.has(side))groups.set(side,[])
+  groups.get(side).push(new Option(label,String(n)))
+ })
+ select.replaceChildren()
+ for(const side of ['前綴','後綴','未分類']){
+  if(!groups.has(side))continue
+  const group=document.createElement('optgroup')
+  group.label=side
+  group.append(...groups.get(side))
+  select.append(group)
+ }
+ select.disabled=!select.options.length
+ if(select.disabled)select.add(new Option('沒有符合的詞綴',''))
+ else if([...select.options].some(option=>option.value===selected))select.value=selected
+ tiers()
 }
 function tierRange(t){
  const lines=t.statText.split('\n')
@@ -39,9 +65,11 @@ function tierRange(t){
 }
 function tiers(){
  const f=rows()[$('family').value]
+ $('tier').disabled=$('min').disabled=$('add').disabled=!f
  $('tier').classList.toggle('wide',!!f?.tiers.some(t=>ranges(t).length>1))
  $('tier').innerHTML='<option value="0">不限階級</option>'+(f?.tiers.map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）</option>').join('')||'')
 }
+$('findGoal').oninput=filterFamilies
 $('family').onchange=tiers
 function render(){
  if($('rebuild').dataset.step!==String(log.length))$('rebuild').value=''
@@ -86,7 +114,7 @@ function render(){
  $('apply').disabled=$('batch').disabled=!options.length
  $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
- $('add').disabled=!rows().length
+ $('add').disabled=!rows()[$('family').value]
  const missing=log.flat().filter(a=>!prices[a])
  $('total').innerHTML='已模擬 '+log.length+' 步<b>'+money(log.flat().reduce((v,a)=>v+(prices[a]||0),0))+'</b>'+(missing.length?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
  updatePreview(i)
@@ -114,6 +142,7 @@ $('batch').onclick=safe(()=>{
 })
 $('add').onclick=safe(()=>{
  const f=rows()[$('family').value]
+ if(!f)throw Error('請先選擇目標詞綴')
  if(goals.some(g=>g.key===f.key))throw Error('目標已存在，請移除後重新設定')
  if(!$('min').validity.valid)throw Error('請輸入有效數值')
  goals.push({key:f.key,title:f.title,side:f.side,tier:+$('tier').value,min:+$('min').value})

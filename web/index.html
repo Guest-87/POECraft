@@ -32,7 +32,7 @@
 <div class="row" id="restart"><button class="active">保留原裝備</button><button>可更換基底</button></div><p><b id="planGrade"></b><br>可更換時從同等級普通基底重做，基底價格按零計。</p>
 <label>換底後重建目前裝備的材料費（EX／次）<input id="rebuild" type="number" min="0" step="any" placeholder="未知"></label>
 <button class="gold" id="calc">規劃製作步驟</button><div id="guideSteps"></div><details id="legacy"><summary>一般通貨批次比較</summary><div id="routes"></div></details></section>
-<section id="targets" hidden><h2>目標詞綴 <button id="backOdds">返回預覽</button></h2><div class="inside"><div id="goals"></div><select id="family"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
+<section id="targets" hidden><h2>目標詞綴 <button id="backOdds">返回預覽</button></h2><div class="inside"><div id="goals"></div><input id="findGoal" type="search" placeholder="搜尋目標詞綴…" aria-label="搜尋目標詞綴"><select id="family" aria-label="目標詞綴"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
 <button id="add">＋ 新增目標</button><label>至少達成 <select id="need"></select> 項</label>
 <h3>通貨預算</h3><div class="row" id="units"></div>
 <label>上限 <input id="budget" type="number" min="0" step="any" value="150"></label>
