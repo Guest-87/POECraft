@@ -31,7 +31,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
    const cost=items.reduce((s,n)=>s+priceOf(prices,n),0)
    if(queue.length+paths.length>=800){truncated=true;return}
    if(path.reduce((n,x)=>n+x.cost,0)+cost<=budget+1e-9)
-    queue.push({i:next,path:[...path,{cost,p,empirical,recovery,reroll,forge,recoverP,title:items.join('＋')+' '+label}]})
+    queue.push({i:next,path:[...path,{cost,p,empirical,recovery,reroll,forge,recoverP,items,label,before:i,after:next,title:items.join('＋')+' '+label}]})
   }
   function revealRoute(next,items,rows,g,label){
    const p=revealChance(rows,g)

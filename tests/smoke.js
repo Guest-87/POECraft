@@ -34,7 +34,7 @@
   check(current().mods.length===1&&!current().block,'parse')
   $('family').value='3'
   $('add').click()
-  $('goPlan').click()
+  $('plan').click()
   $('calc').click()
   check($('routes').children.length>1,'routes')
   $('settings').click()
@@ -63,7 +63,7 @@
   check(!current().block,'rare sample')
   selectTier('MovementVelocity')
   $('add').click()
-  $('goPlan').click()
+  $('plan').click()
   $('calc').click()
   const guide=$('guideSteps')
   function take(label){
@@ -113,6 +113,16 @@
   $('browseBookmarks').click()
   $('bookmarkContents').querySelector('[data-entry]').click()
   check(current().base==='壁壘脛甲'&&current().mods.length===2,'bookmark restore')
+  check($('gear').textContent.includes('P1 [140–159]')&&$('gear').textContent.includes('S2 [36–40]'),'tier range preview')
+  receive('稀有度：稀有\n雷霆\n鐵鍛脛甲\n--------\n物品等級：82\n--------\n+145 最大生命')
+  selectTier('FireResistance')
+  $('tier').value='0'
+  $('min').value='1'
+  $('add').click()
+  $('routePlan').click()
+  $('calc').click()
+  check($('routeSteps').querySelectorAll('.route-step').length>0,'route guide')
+  check($('routeSteps').textContent.includes('起始裝備')&&$('routeSteps').textContent.includes('代表達標裝備'),'route snapshots')
   localStorage.removeItem(BOOKMARK_STORAGE)
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}

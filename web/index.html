@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"><title>POECraft</title><link rel="stylesheet" href="app.css"></head>
 <body>
 <header>
- <button id="sim" class="active">⚒　做裝模擬</button><button id="plan">◇　路線規劃</button>
+ <button id="sim" class="active">⚒　做裝模擬</button><button id="plan">◇　步驟模擬</button><button id="routePlan">↗　路線規劃</button>
  <i></i><span id="status" role="status"></span><button id="paste" title="貼上裝備文字並確認匯入">匯入裝備</button>
  <button id="history">↶　歷史</button><button id="settings">⚙　設定與行情</button>
 </header>
@@ -28,10 +28,10 @@
  <div id="odds"></div><small id="noMatch" hidden>查無符合的詞綴</small>
  <footer id="bill"><div id="total"></div></footer>
 </section>
-<section id="planner" hidden><h2>路線比較</h2><div class="row" id="preference"><button class="active">最低平均花費</button><button>降低損失風險</button><button>預算內成功率</button></div>
+<section id="planner" hidden><h2 id="plannerTitle">步驟模擬</h2><div class="row" id="preference"><button class="active">最低平均花費</button><button>降低損失風險</button><button>預算內成功率</button></div>
 <div class="row" id="restart"><button class="active">保留原裝備</button><button>可更換基底</button></div><p><b id="planGrade"></b><br>可更換時從同等級普通基底重做，基底價格按零計。</p>
 <label>換底後重建目前裝備的材料費（EX／次）<input id="rebuild" type="number" min="0" step="any" placeholder="未知"></label>
-<button class="gold" id="calc">規劃製作步驟</button><div id="guideSteps"></div><details id="legacy"><summary>一般通貨批次比較</summary><div id="routes"></div></details></section>
+<button class="gold" id="calc">規劃製作步驟</button><div id="guideSteps"></div><div id="routeSteps" hidden></div><details id="legacy"><summary>一般通貨批次比較</summary><div id="routes"></div></details></section>
 <section id="targets" hidden><h2>目標詞綴 <button id="backOdds">返回預覽</button></h2><div class="inside"><div id="goals"></div><input id="findGoal" type="search" placeholder="搜尋目標詞綴…" aria-label="搜尋目標詞綴"><select id="family" aria-label="目標詞綴"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
 <button id="add">＋ 新增目標</button><label>至少達成 <select id="need"></select> 項</label>
 <h3>通貨預算</h3><div class="row" id="units"></div>
@@ -44,4 +44,4 @@
 <dialog id="bookmarkDialog"><h2>裝備書籤 <button class="close" aria-label="關閉書籤">關閉</button></h2><div class="bookmark-layout"><aside><div class="bookmark-folders" id="bookmarkFolders"></div><div class="bookmark-new-folder"><input id="folderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addFolder">＋ 新增資料夾</button></div></aside><section id="bookmarkContents" aria-label="書籤裝備"></section></div><p id="bookmarkError" class="warn" role="alert" hidden></p></dialog>
 <dialog id="saveBookmarkDialog"><h2>加入我的最愛</h2><p id="bookmarkSummary"></p><label>裝備名稱 <input id="bookmarkName" maxlength="120" placeholder="輸入書籤名稱"></label><label>資料夾 <select id="bookmarkFolder"></select></label><label>部位 <select id="bookmarkSlot"></select></label><div class="row"><input id="saveFolderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addSaveFolder">＋ 新增資料夾</button></div><p id="saveBookmarkError" class="warn" role="alert" hidden></p><div class="row"><button class="close">取消</button><button class="gold" id="confirmBookmark">儲存書籤</button></div></dialog>
 <dialog id="config"><h2>設定與行情</h2><label><input id="guide" type="checkbox" checked> 顯示工藝說明</label><h3>每顆通貨折合崇高石 EX</h3><div id="prices"></div><p id="source">手動輸入，空白表示未知。台服當季普通聯盟的 DIV、C 採分時成交，其餘採 24 小時成交。</p><div class="row"><button id="fetch">更新台服行情</button><button class="close gold">完成</button></div></dialog>
-<script src="data.js"></script><script src="bases.js"></script><script src="engine.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="icons.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="layout.js"></script><script src="bookmarks.js"></script></body></html>
+<script src="data.js"></script><script src="bases.js"></script><script src="engine.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="icons.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="route.js"></script><script src="layout.js"></script><script src="bookmarks.js"></script></body></html>

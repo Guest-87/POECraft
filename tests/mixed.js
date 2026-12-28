@@ -11,6 +11,10 @@ const routes=mixedSearch(magic,[life,fire],2,[],prices,50,3).paths
 // 精髓必出生命，再從四組中抽火抗。富豪石先命中任一目標皆只有 1/5。
 assert.equal(routes[0].expected,19)
 assert.match(routes[0].path[1].title,/完美崇高石/)
+assert.equal(routes[0].path[0].before,magic)
+assert.equal(routes[0].path[0].after,routes[0].path[1].before)
+assert.deepEqual(routes[0].path[0].items,['低階肉體精髓'])
+assert(achieved(routes[0].path.at(-1).after,[life,fire],2))
 assert.equal(mixedSearch(magic,[life,fire],2,[],prices,1,3).paths.length,0)
 assert.equal(mixedSearch(magic,[life,fire],1,[],prices,2,null).paths[0].expected,2)
 const rare={...base,rarity:2,mods:[life,cold,light,mana]}

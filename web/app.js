@@ -16,12 +16,13 @@ names.push(...advancedMaterials.filter(x=>!names.includes(x)))
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,budget=150,preference=0,restart=false
+let plannerMode='sim'
 const current=()=>historyItems.at(-1)
 const rate=()=>prices[units[unit].price]
 const money=v=>num(v/rate())+' '+units[unit].symbol
 const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
-function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent=''}
+function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
  item=inferItemTiers(item)
  $('rebuild').value=''
@@ -72,9 +73,21 @@ function tiers(){
  $('tier').classList.toggle('wide',!!f?.tiers.some(t=>ranges(t).length>1))
  $('tier').innerHTML='<option value="0">不限階級</option>'+(f?.tiers.map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）</option>').join('')||'')
 }
-function modTierLabel(mod){
- const tier=mod.tier?'T'+mod.tier:mod.tierCandidates?.map(t=>'T'+t).join(' / ')||''
+function modTierLabel(mod,item=current()){
+ const prefix=mod.side==='prefix'?'P':mod.side==='suffix'?'S':'T'
+ const family=allFamilies(item).find(f=>f.key===mod.key)
+ function format(tier){
+  const t=family?.tiers.find(t=>t.displayTier===tier)
+  const bounds=t&&!family?.blood?ranges(t):[]
+  const range=bounds.map(([lo,hi])=>lo===hi?String(lo):lo+'–'+hi).join(' / ')
+  return prefix+tier+(range?' ['+range+']':'')
+ }
+ const tier=mod.tier?format(mod.tier):mod.tierCandidates?.map(format).join(' / ')||''
  const marker=mod.fractured?'破裂':mod.crafted?'工藝':mod.desecrated?'褻瀆':''
+ if(mod.crafted){
+  const rule=ESSENCE_RULES.find(r=>r.id===mod.essence)
+  if(rule?.range){const [lo,hi]=rule.range;return marker+' ['+(lo===hi?lo:lo+'–'+hi)+']'}
+ }
  return marker?marker+(tier&&!mod.crafted?' '+tier:''):tier||'待核'
 }
 $('findGoal').oninput=filterFamilies
@@ -161,14 +174,22 @@ $('add').onclick=safe(()=>{
 })
 $('goals').onclick=e=>{if(e.target.dataset.del!=null){goals.splice(+e.target.dataset.del,1);need=Math.min(need,goals.length);render()}}
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
-function tab(plan){
- layout(plan,false)
+function tab(mode){
+ plannerMode=mode
+ const plan=mode!=='sim',route=mode==='route'
+ layout(plan,false,route)
  $('planGrade').textContent=(grades[grade]||'一般')+'通貨 · 可在做裝模擬切換'
- $('planner').hidden=!plan;$('bench').hidden=plan
- $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan)
+ $('plannerTitle').textContent=route?'路線規劃':'步驟模擬'
+ $('calc').textContent=route?'產生製作路線':'分析下一步工藝'
+ $('routeSteps').hidden=!route;$('guideSteps').hidden=route
+ $('legacy').hidden=route||!$('routes').children.length
+ $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan&&!route);$('routePlan').classList.toggle('active',route)
+ if(route&&!$('routeSteps').children.length)resetRouteView()
 }
-$('sim').onclick=()=>tab(false)
-$('plan').onclick=$('goPlan').onclick=()=>tab(true)
+$('sim').onclick=()=>tab('sim')
+$('plan').onclick=()=>tab('steps')
+$('routePlan').onclick=()=>tab('route')
+$('goPlan').onclick=()=>{tab('route');$('calc').click()}
 function choose(id,fn){
  const buttons=[...$(id).children]
  buttons.forEach((b,n)=>b.onclick=safe(()=>{
@@ -186,6 +207,7 @@ $('rebuild').oninput=invalidate
 $('budget').oninput=()=>{budget=+$('budget').value*rate();invalidate()}
 $('calc').onclick=safe(()=>{
  invalidate()
+ if(plannerMode==='route'){showRoutePlan();return}
  showGuide()
  if(!goals.length||current().block||goals.some(g=>rows().find(f=>f.key===g.key)?.abyss)||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
  $('legacy').hidden=false

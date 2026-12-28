@@ -1,8 +1,10 @@
 'use strict'
 let selectedBase=''
-function layout(plan,targets){
+function layout(plan,targets,route=false){
  document.querySelector('main').classList.toggle('planning',plan)
+ document.querySelector('main').classList.toggle('route-planning',route)
  $('library').hidden=plan
+ $('work').hidden=route
  $('craft').hidden=plan
  $('switchGoals').hidden=plan||targets
  $('targets').hidden=!plan&&!targets
