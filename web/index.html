@@ -28,15 +28,13 @@
  <div id="odds"></div><small id="noMatch" hidden>查無符合的詞綴</small>
  <footer id="bill"><div id="total"></div></footer>
 </section>
-<section id="planner" hidden><h2 id="plannerTitle">步驟模擬</h2><div class="row" id="preference"><button class="active">最低平均花費</button><button>降低損失風險</button><button>預算內成功率</button></div>
+<section id="planner" hidden><h2 id="plannerTitle">步驟模擬</h2><div id="budgetPanel"><label class="budget-toggle"><span>通貨預算</span><input id="budgetEnabled" type="checkbox" role="switch" aria-label="啟用通貨預算"></label><div id="budgetFields" hidden><div class="row" id="units"></div><label>預算上限 <input id="budget" type="number" min="0" step="any" value="150"></label></div></div><div class="row" id="preference" hidden><button class="active">最低平均花費</button><button>降低損失風險</button><button>預算內成功率</button></div>
 <div class="row" id="restart"><button class="active">保留原裝備</button><button>可更換基底</button></div><p><b id="planGrade"></b><br>可更換時從同等級普通基底重做，基底價格按零計。</p>
-<label>換底後重建目前裝備的材料費（EX／次）<input id="rebuild" type="number" min="0" step="any" placeholder="未知"></label>
+<label>換底後重建目前裝備的材料費（D／次）<input id="rebuild" type="number" min="0" step="any" placeholder="未知"></label>
 <button class="gold" id="calc">規劃製作步驟</button><div id="guideSteps"></div><div id="routeSteps" hidden></div><details id="legacy"><summary>一般通貨批次比較</summary><div id="routes"></div></details></section>
 <section id="targets" hidden><h2>目標詞綴 <button id="backOdds">返回預覽</button></h2><div class="inside"><div id="goals"></div><input id="findGoal" type="search" placeholder="搜尋目標詞綴…" aria-label="搜尋目標詞綴"><select id="family" aria-label="目標詞綴"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div>
 <button id="add">＋ 新增目標</button><label>至少達成 <select id="need"></select> 項</label>
-<h3>通貨預算</h3><div class="row" id="units"></div>
-<label>上限 <input id="budget" type="number" min="0" step="any" value="150"></label>
-<div id="planBill"></div><div class="row"><button id="batch">試算 10,000 次</button><button id="goPlan">比較製作路線</button></div><p id="batchResult"></p>
+<div id="planBill"></div><div class="row" id="targetActions"><button id="batch">試算 10,000 次</button><button id="goPlan">比較製作路線</button></div><p id="batchResult"></p>
 <p>只計通貨消耗。鎖定代表規劃時必須保留，遊戲內仍可能被移除。</p></div></section>
 </main>
 <dialog id="record"><h2>模擬歷史</h2><div id="past"></div><button class="close">關閉</button></dialog><dialog id="well"><h2>靈魂之井</h2><p>模擬三選一。以經驗權重按詞綴群組抽樣，遊戲實際揭露機率未知。</p><div id="offers"></div><div class="row"><button id="again">深淵迴響之兆 · 重骰一次</button><button class="close">取消試算</button></div></dialog>

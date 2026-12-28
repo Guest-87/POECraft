@@ -266,7 +266,7 @@ function recoverableStats(path,budget,rebuild){
   memo.set(key,result)
   return result
  }
- const within=chance(0,budget,0)
+ const within=Number.isFinite(budget)?chance(0,budget,0):null
  return {expected,within:Number.isFinite(within)?Math.min(1,within):null,spent,p,total}
 }
 function retryStats(path,budget,rebuild){
@@ -298,6 +298,31 @@ function retryStats(path,budget,rebuild){
   memo.set(left,value)
   return value
  }
- const within=chance(budget,0)
+ const within=Number.isFinite(budget)?chance(budget,0):null
  return {expected,within:Number.isFinite(within)?within:null,spent,p,total}
+}
+
+// 依原裝備循環與換底重建機率估算每一步的材料消耗；失敗停損則以單輪期望呈現。
+function routeQuantities(path,rebuild){
+ let reach=1
+ const stages=path.map(step=>{
+  const loop=step.recovery!=null?(1-step.p)*(step.recoverP??1):0
+  const attempts=reach/(1-loop)
+  const arrivals=reach
+  if(!(step.recovery!=null&&(step.recoverP??1)===1))reach*=step.p/(1-loop)
+  return {step,attempts,arrivals}
+ })
+ const complete=reach===1||Number.isFinite(rebuild)&&rebuild>=0
+ const scale=complete?1/reach:1
+ const totals=new Map()
+ const steps=stages.map(({step,attempts,arrivals})=>{
+  const usage=new Map(),add=(items,count)=>{if(count>0)for(const name of items||[])usage.set(name,(usage.get(name)||0)+count)}
+  attempts*=scale;arrivals*=scale
+  add(step.items,attempts)
+  if(step.reroll)add(step.reroll.items||[echo],attempts*(1-step.reroll.firstP))
+  if(step.recovery!=null)add(step.recoveryItems,attempts*(1-step.p))
+  for(const [name,count] of usage)totals.set(name,(totals.get(name)||0)+count)
+  return {attempts,retries:Math.max(0,attempts-arrivals),usage:[...usage]}
+ })
+ return {steps,totals:[...totals],complete,reach,rebuilds:complete&&Number.isFinite(rebuild)?Math.max(0,(1-reach)/reach):0}
 }

@@ -4,7 +4,7 @@
   check($('odds').children.length===19,'pool')
   const buttons=[...$('units').children]
   check(buttons.map(b=>b.textContent).join(',')==='D,C,Ex','currency order')
-  check(buttons[2].classList.contains('active')&&money(150)==='150 Ex','default Ex')
+  check(buttons[0].classList.contains('active')&&$('preference').hidden&&$('budgetFields').hidden,'default D and budget disabled')
   function selectTier(id){
    $('family').value=rows().findIndex(f=>f.id===id)
    $('family').dispatchEvent(new Event('change'))
@@ -35,6 +35,9 @@
   $('family').value='3'
   $('add').click()
   $('plan').click()
+  $('budgetEnabled').checked=true
+  $('budgetEnabled').dispatchEvent(new Event('change'))
+  buttons[2].click()
   $('calc').click()
   check($('routes').children.length>1,'routes')
   $('settings').click()
@@ -52,7 +55,10 @@
   buttons[0].click()
   $('price6').value=''
   $('price6').dispatchEvent(new Event('input',{bubbles:true}))
-  check(buttons[2].classList.contains('active')&&money(150)==='150 Ex','fallback')
+  check(buttons[0].classList.contains('active')&&planningContext().limit==null,'missing D rate')
+  $('budgetEnabled').checked=false
+  $('budgetEnabled').dispatchEvent(new Event('change'))
+  check($('preference').hidden&&planningContext().limit===Infinity,'unpriced planning')
   $('sim').click()
   selectTier('IncreasedLife')
   $('settings').click()

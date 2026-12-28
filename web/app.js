@@ -7,7 +7,7 @@ const num=x=>Number(x.toFixed(5))
 const msg=s=>$('status').textContent=s
 const hints=['將普通裝備升級為魔法並新增一條詞綴。','為魔法裝備補上一條詞綴。','將魔法裝備升級為稀有，新增一條詞綴。','為稀有裝備新增一條詞綴。','隨機移除一條詞綴。','隨機移除一條詞綴，再新增一條。']
 const units=[{symbol:'D',price:6},{symbol:'C',price:5},{symbol:'Ex',price:3}]
-const defaultUnit=units.findIndex(u=>u.symbol==='Ex')
+const defaultUnit=units.findIndex(u=>u.symbol==='D')
 $('units').innerHTML=units.map((u,n)=>'<button class="'+(n===defaultUnit?'active':'')+'">'+u.symbol+'</button>').join('')
 const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
@@ -15,11 +15,38 @@ names.push(...materials)
 names.push(...advancedMaterials.filter(x=>!names.includes(x)))
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
-let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,budget=150,preference=0,restart=false
+let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
 let plannerMode='sim'
 const current=()=>historyItems.at(-1)
 const rate=()=>prices[units[unit].price]
-const money=v=>num(v/rate())+' '+units[unit].symbol
+const money=v=>v===0?'0 '+units[unit].symbol:Number.isFinite(v)&&rate()>0?num(v/rate())+' '+units[unit].symbol:'未計價'
+const divineMoney=v=>v===0?'0 D':Number.isFinite(v)&&prices[6]>0?num(v/prices[6])+' D':null
+function materialPrice(name){const price=prices[names.indexOf(name)];return price>0?divineMoney(price):null}
+function materialLabel(name){const price=materialPrice(name);return name+(price?'（'+price+'）':'')}
+function usageDivineCost(usage,rebuilds=0,rebuildD=null){
+ if(!(prices[6]>0)||rebuilds>0&&rebuildD==null)return null
+ let cost=0
+ for(const [name,count] of usage){const price=prices[names.indexOf(name)];if(!(price>0))return null;cost+=price*count/prices[6]}
+ return Number.isFinite(cost)?cost+rebuilds*(rebuildD||0):null
+}
+function itemListCost(items){return usageDivineCost(items.map(name=>[name,1]))}
+function formatDivineCost(value){return value==null?null:num(value)+' D'}
+function formatQuantity(value){return Number.isFinite(value)?value.toLocaleString('zh-TW',{maximumFractionDigits:value<1?5:2}):'超出計算範圍'}
+function budgetActive(){return $('budgetEnabled').checked}
+function planningContext(){
+ const enabled=budgetActive(),actual=Object.fromEntries(names.map((name,k)=>[name,prices[k]]))
+ const priced=enabled||names.filter(name=>name!=='神聖石').every(name=>priceOf(actual,name))
+ const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
+ const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
+ const input=$('rebuild'),canRestart=restart&&!locked.length
+ const rebuildD=canRestart?(current().rarity===0?0:input.value!==''&&input.validity.valid?+input.value:null):null
+ const rebuildActual=rebuildD===0?0:rebuildD!=null&&prices[6]>0?rebuildD*prices[6]:null
+ const rebuild=!canRestart?null:priced?(rebuildActual??(enabled?null:0)):0
+ return {enabled,priced,actual,priceMap,limit,rebuild,rebuildD,rebuildActual,canRestart,preference:enabled?preference:0}
+}
+function updateBudgetVisibility(){
+ $('budgetFields').hidden=!budgetActive();$('preference').hidden=!budgetActive()
+}
 const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
 function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
@@ -140,7 +167,9 @@ function render(){
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows()[$('family').value]
  const missing=log.flat().filter(a=>!prices[a])
- $('total').innerHTML='已模擬 '+log.length+' 步<b>'+money(log.flat().reduce((v,a)=>v+(prices[a]||0),0))+'</b>'+(missing.length?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
+ const spent=log.flat().reduce((v,a)=>v+(prices[a]||0),0)
+ const total=missing.length&&!spent?null:divineMoney(spent)
+ $('total').innerHTML='已模擬 '+log.length+' 步'+(total?'<b>'+esc(total)+'</b>':'')+(missing.length&&budgetActive()?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
  updatePreview(i)
 }
 $('gear').onclick=e=>{
@@ -200,19 +229,23 @@ choose('grades',n=>{grade=n;render()})
 choose('preference',n=>preference=n)
 choose('restart',n=>restart=!!n)
 choose('units',n=>{
- if(!prices[units[n].price]){$('config').showModal();throw Error('請先設定該通貨匯率')}
- unit=n;$('budget').value=num(budget/rate());render()
+ const from=rate(),to=prices[units[n].price]
+ if(from>0&&to>0&&$('budget').value!=='')$('budget').value=num(+$('budget').value*from/to)
+ unit=n;render()
 })
 $('rebuild').oninput=invalidate
-$('budget').oninput=()=>{budget=+$('budget').value*rate();invalidate()}
+$('budget').oninput=invalidate
+$('budgetEnabled').onchange=()=>{updateBudgetVisibility();render()}
+updateBudgetVisibility()
 $('calc').onclick=safe(()=>{
  invalidate()
  if(plannerMode==='route'){showRoutePlan();return}
  showGuide()
- if(!goals.length||current().block||goals.some(g=>rows().find(f=>f.key===g.key)?.abyss)||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
+ const context=planningContext()
+ if(!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>rows().find(f=>f.key===g.key)?.abyss)||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
  $('legacy').hidden=false
  const table=coins.map((_,a)=>prices[coinIndex(a)])
- const results=compareRoutes(current(),goals,need,locked,table,budget,restart,preference,Math.random,grade)
+ const results=compareRoutes(current(),goals,need,locked,table,context.limit,restart,preference,Math.random,grade)
  $('routes').innerHTML='<p>通貨選擇　'+(grades[grade]||'一般')+'。每條路線 600 次，每次最多 36 步。每次達標成本為總花費除以成功次數，僅供比較。損失指移除至少一條原詞綴。</p>'+results.map(r=>
   '<div class="card"><b>'+r.name+'</b><p>'+r.explain+'</p>'+(r.missing.length?'缺少行情　'+r.missing.map(c=>grades[grade]+c).join('、'):
   '達標 '+pct(r.hits/r.samples)+'　損失 '+pct(r.loss)+'<br>平均支出 '+money(r.cost)+'<br>每次達標成本 '+(r.hits?money(r.perHit):'未觀察到成功')+'<p>'+r.use.map(([c,k])=>grades[grade]+c+' × '+k.toFixed(2)).join(' → ')+'</p>'+(r.capped?'達步數上限 '+r.capped+' 次':''))+'</div>').join('')
@@ -227,10 +260,7 @@ $('prices').oninput=e=>{
  $('source').textContent='手動報價 · 僅本次工作階段'
  refreshPrices()
 }
-function refreshPrices(){
- if(!rate())$('units').children[defaultUnit].click()
- $('budget').value=num(budget/rate());render()
-}
+function refreshPrices(){render()}
 const bridge=window.chrome?.webview
 $('fetch').onclick=()=>{bridge?.postMessage('rates');$('source').textContent='正在讀取流亡2編年史…'}
 $('paste').onclick=()=>{

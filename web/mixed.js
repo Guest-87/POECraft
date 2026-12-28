@@ -13,42 +13,119 @@ function revealChance(rows,g){
  return Math.min(1,result)
 }
 
-// 只沿指定命中的分支前進。相同群組、同樣達標的不同數值不改變後續詞池。
-function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
- const paths=[],missing=new Set(),queue=[{i:start,path:[]}]
+function searchStateKey(item,locked){
+ const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,locked.indexOf(m)]))
+ return item.rarity+'|'+mods.sort().join('|')
+}
+function searchHeap(){
+ const data=[]
+ const less=(a,b)=>a.score<b.score||a.score===b.score&&a.remaining<b.remaining
+ return {get length(){return data.length},push(value){
+  data.push(value)
+  let n=data.length-1
+  while(n>0){const parent=(n-1)>>1;if(!less(data[n],data[parent]))break;[data[n],data[parent]]=[data[parent],data[n]];n=parent}
+ },pop(){
+  const first=data[0],last=data.pop()
+  if(data.length){
+   data[0]=last
+   for(let n=0;;){let child=n*2+1;if(child>=data.length)break;if(child+1<data.length&&less(data[child+1],data[child]))child++;if(!less(data[child],data[n]))break;[data[child],data[n]]=[data[n],data[child]];n=child}
+  }
+  return first
+ }}
+}
+
+// 以成本下界優先展開裝備狀態，而非限制路線長度；保留成本、首次命中率及最低預算的較佳分支。
+function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
+ const paths=[],missing=new Set(),queue=searchHeap(),states=new Map()
+ const reset=locked.length?null:rebuild,resetCost=Number.isFinite(reset)&&reset>=0?reset:0
+ const stateLimit=options.stateLimit??12000
+ const initial={i:start,path:[],score:0,total:0,reach:1,p:1,empirical:false,remaining:need-goals.filter(g=>matches(start,g)).length}
+ queue.push(initial)
+ states.set(searchStateKey(start,locked)+'|false',[initial])
  let truncated=false,expanded=0
  while(queue.length){
-  const {i,path}=queue.shift()
+  const entry=queue.pop()
+  if(entry.discarded)continue
+  const {i,path}=entry
   if(achieved(i,goals,need)){
-   if(path.length)paths.push({path,...retryStats(path,budget,locked.length?null:rebuild)})
+   if(path.length)paths.push({path,...retryStats(path,Infinity,reset),score:entry.score,reach:entry.reach})
    continue
   }
-  if(path.length>=4||++expanded>800){truncated=true;continue}
-  function push(next,items,p,label,empirical=false,recovery=null,reroll=null,forge=null,recoverP=1){
+  if(expanded>=stateLimit){truncated=true;break}
+  expanded++
+  function push(next,items,p,label,empirical=false,recovery=null,reroll=null,forge=null,recoverP=1,recoveryItems=[]){
    if(!(p>0))return
+   p=Math.min(1,p)
    const absent=items.filter(n=>!priceOf(prices,n))
    if(absent.length){absent.forEach(n=>missing.add(n));return}
    const cost=items.reduce((s,n)=>s+priceOf(prices,n),0)
-   if(queue.length+paths.length>=800){truncated=true;return}
-   if(path.reduce((n,x)=>n+x.cost,0)+cost<=budget+1e-9)
-    queue.push({i:next,path:[...path,{cost,p,empirical,recovery,reroll,forge,recoverP,items,label,before:i,after:next,title:items.join('＋')+' '+label}]})
+   const total=entry.total+cost
+   if(total>budget+1e-9)return
+   const loop=recovery==null?0:(1-p)*recoverP,exit=1-loop,advance=recovery!=null&&recoverP===1?1:p/exit
+   const attempt=cost+(reroll?(1-reroll.firstP)*reroll.cost:0)
+   const stageCost=(attempt+(1-p)*(recovery||0))/exit
+   const score=(entry.score+stageCost+(1-advance)*resetCost)/advance
+   if(!Number.isFinite(score))return
+   const step={cost,p,empirical,recovery,recoveryItems,reroll,forge,recoverP,items,label,before:i,after:next,title:items.join('＋')+' '+label}
+   const candidate={i:next,path:[...path,step],score,total,reach:entry.reach*advance,p:entry.p*p,empirical:entry.empirical||empirical,remaining:need-goals.filter(g=>matches(next,g)).length}
+   // 同一狀態不可無限來回；完全達標的候選保留不同補救政策供比較。
+   if(candidate.remaining<=0){queue.push(candidate);return}
+   const key=searchStateKey(next,locked)+'|'+candidate.empirical
+   const labels=states.get(key)||[]
+   const dominates=(a,b)=>a.score<=b.score+1e-9&&a.total<=b.total+1e-9&&a.reach>=b.reach-1e-12&&a.p>=b.p-1e-12
+   if(labels.some(old=>dominates(old,candidate)))return
+   const kept=labels.filter(old=>{if(dominates(candidate,old)){old.discarded=true;return false}return true})
+   if(queue.length>30000){truncated=true;return}
+   kept.push(candidate);states.set(key,kept);queue.push(candidate)
   }
   function revealRoute(next,items,rows,g,label){
    const p=revealChance(rows,g)
    if(!p)return
    const recovery=cleanup.every(n=>priceOf(prices,n))?cleanup.reduce((sum,n)=>sum+priceOf(prices,n),0):null
    push(next,items,p,label,true)
-   if(p<1&&recovery!=null)push(next,items,p,label+'；未中用 '+cleanup.join('＋')+' 後重試',true,recovery)
+   if(p<1&&recovery!=null)push(next,items,p,label+'；未中用 '+cleanup.join('＋')+' 後重試',true,recovery,null,null,1,cleanup)
    if(p>=1)return
    const extra=priceOf(prices,echo)
    if(extra==null){missing.add(echo);return}
-   const reroll={firstP:p,cost:extra}
+   const reroll={firstP:p,cost:extra,items:[echo]}
    const hit=1-(1-p)**2
    const title=label+'；未中用 '+echo+' 重骰一次'
    push(next,items,hit,title,true,null,reroll)
-   if(recovery!=null)push(next,items,hit,title+'；再未中用 '+cleanup.join('＋')+' 後重試',true,recovery,reroll)
+   if(recovery!=null)push(next,items,hit,title+'；再未中用 '+cleanup.join('＋')+' 後重試',true,recovery,reroll,null,1,cleanup)
   }
   const bone=i.mods.find(m=>m.desecrated)
+  const families=allFamilies(i),goalIds=new Set(goals.map(g=>families.find(f=>f.key===g.key)?.id))
+  const pendingFamilies=goals.filter(g=>!matches(i,g)).map(g=>({g,f:families.find(f=>f.key===g.key)})).filter(x=>x.f)
+  const needsBlood=pendingFamilies.some(x=>x.f.blood)
+  // 血鍛必須先有一條可替換後綴；升級稀有度時也允許非目標詞作為後續工藝材料。
+  function filler(action,side=null){
+   const outcomesForAction=outcomes(i,action,0)
+   const rows=side?normalize(outcomesForAction.filter(o=>o.f.side===side)):outcomesForAction
+   const byFamily=new Map()
+   for(const row of rows){
+    if(goalIds.has(row.f.id))continue
+    const previous=byFamily.get(row.f.key)
+    if(previous)previous.p+=row.p
+    else byFamily.set(row.f.key,{...row})
+   }
+   for(const {f,t,p} of byFamily.values()){
+    const value=ranges(t)[0]?.[0]??0
+    const mod={id:f.id,key:f.key,side:f.side,value,tier:t.displayTier,text:f.title+'（暫用詞）'}
+    const next={...i,rarity:action===0?1:action===2?2:i.rarity,mods:[...i.mods,mod]}
+    const materials=side?[omen(side,action===2?'加冕':'提升'),coins[action]]:[coins[action]]
+    push(next,materials,p,'準備暫用'+sideName[f.side]+'：'+f.title)
+   }
+  }
+  const ordinaryPending=pendingFamilies.filter(x=>!x.f.abyss)
+  if(i.rarity<2){
+   const upgrade=i.rarity===0?0:2
+   if(actions(i).includes(upgrade)&&(needsBlood||!ordinaryPending.some(({g})=>targetChance(outcomes(i,upgrade),g)>0)))filler(upgrade)
+  }
+  if(needsBlood&&i.rarity===2&&!i.mods.some(m=>m.fractured)&&count(i,'suffix')<3&&
+     !i.mods.some(m=>m.side==='suffix'&&!m.crafted&&!m.desecrated&&!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))){
+   filler(3,'suffix')
+   if(count(i,'prefix')===3)filler(3)
+  }
   if(bone&&!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g)))
    push({...i,mods:i.mods.filter(m=>m!==bone)},cleanup,1,'移除卡詞')
   if(i.rarity===2&&!i.mods.some(m=>m.fractured)){
@@ -95,7 +172,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
        if(side&&p<1&&!removableMods(i,side).length){
         const recoveryItems=['大幅廢止之兆',omen(side,'廢止'),'無效石']
         const recovery=recoveryItems.reduce((sum,n)=>sum+(priceOf(prices,n)||Infinity),0)
-        if(Number.isFinite(recovery))push(next,items,p,label+'；未中用 '+recoveryItems.join('＋')+' 清除兩詞重試',true,recovery)
+        if(Number.isFinite(recovery))push(next,items,p,label+'；未中用 '+recoveryItems.join('＋')+' 清除兩詞重試',true,recovery,null,null,1,recoveryItems)
         else recoveryItems.filter(n=>!priceOf(prices,n)).forEach(n=>missing.add(n))
        }
       }
@@ -112,9 +189,8 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
     if(a.legal&&a.p)push({...i,mods:i.mods.map(m=>m===target?{...m,fractured:true}:m)},['破裂石'],a.p,'鎖定'+g.title)
     continue
    }
-   // 混沌石各移除結果具有不同詞池，只在本步可完成時合併。
-   if(!f.abyss&&i.rarity===2&&!bone&&
-      goals.filter(t=>matches(i,t)).length===need-1){
+   // 混沌石中間步驟保留每個安全移除結果的實際詞池；終點可合併命中分支。
+   if(!f.abyss&&i.rarity===2&&!bone){
     for(let k=0;k<grades.length;k++){
      const name=grades[k]+coins[5]
      if(!priceOf(prices,name)){missing.add(name);continue}
@@ -124,12 +200,10 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
      const rows=outcomes(i,5,k).filter(o=>candidates.includes(i.mods[o.remove]))
        .map(o=>({...o,p:o.p*removableMods(i).length/candidates.length}))
        .filter(o=>o.f.key===g.key&&!goals.some(t=>matches({mods:[i.mods[o.remove]]},t)))
-     const p=targetChance(rows,g)
-     if(p>0){
-      const mods=i.mods.filter((_,n)=>n!==rows[0].remove)
-      mods.push({id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier})
-      push({...i,mods},side?[omen(side,'抺除'),name]:[name],p,g.title)
-     }
+     const items=side?[omen(side,'抺除'),name]:[name]
+     const after=remove=>({...i,mods:[...i.mods.filter((_,n)=>n!==remove),{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier}]})
+     if(rows.length&&achieved(after(rows[0].remove),goals,need))push(after(rows[0].remove),items,targetChance(rows,g),g.title)
+     else for(const remove of new Set(rows.map(o=>o.remove)))push(after(remove),items,targetChance(rows.filter(o=>o.remove===remove),g),g.title+'（移除 '+(i.mods[remove].text||i.mods[remove].title||i.mods[remove].key)+'）')
      }
     }
    }
@@ -186,10 +260,16 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
         const attemptItems=count(i,opposite(f.side))===3?[name]:materials
         const recoverP=1/(old.length+1)
         const label=g.title+'；未中用 '+cleanupItems.join('＋')+(recoverP===1?' 後重試':'（'+(100*recoverP).toFixed(2)+'% 還原，未還原則停損）')
-        push(next,attemptItems,p,label,false,recovery,null,null,recoverP)
+        push(next,attemptItems,p,label,false,recovery,null,null,recoverP,cleanupItems)
        }
        else cleanupItems.filter(n=>!priceOf(prices,n)).forEach(n=>missing.add(n))
       }
+     }
+     // 魔法裝備只有目標側可新增時，錯詞可由該側無效石清除，保留另一側。
+     if(a===1&&rows.length&&rows.every(o=>o.f.side===f.side)&&count(i,f.side)===0){
+      const p=targetChance(rows,g),cleanupItems=[omen(f.side,'廢止'),'無效石']
+      const recovery=cleanupItems.reduce((sum,n)=>sum+(priceOf(prices,n)||Infinity),0)
+      if(p>0&&p<1&&Number.isFinite(recovery))push(next,[name],p,g.title+'；未中用 '+cleanupItems.join('＋')+' 後重試',false,recovery,null,null,1,cleanupItems)
      }
     }
    }
@@ -199,7 +279,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
     const items=s=>[...(count(i,opposite(s))===3?[]:[omen(s,'死靈術')]),ribs[+ancient]]
     revealRoute(add(2,true),items(f.side),ribPool(i,f.side,ancient),g,g.title)
     const s=opposite(f.side)
-    if(count(i,s)!==2||f.abyss||path.length>=3)continue
+    if(count(i,s)!==2||f.abyss)continue
     // 卡滿另一側後，指定一個非目標群組作為暫用詞。
     const rows=ribPool(i,s,ancient)
     const blocker=rows.find(r=>!goals.some(t=>allFamilies(i).find(x=>x.key===t.key)?.id===r.f.id))?.f
@@ -208,7 +288,22 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild){
    }
   }
  }
- const rank=(a,b)=>(a.expected??Infinity)-(b.expected??Infinity)||b.within-a.within||a.total-b.total
+ const rank=(a,b)=>Number(a.expected==null)-Number(b.expected==null)||(a.expected??a.score)-(b.expected??b.score)||(b.within??-1)-(a.within??-1)||a.total-b.total
+ if(Number.isFinite(budget)){
+  let assessed=paths
+  if(paths.length>500){
+   const retained=new Set()
+   for(const estimate of [false,true]){
+    const group=paths.filter(r=>r.path.some(s=>s.empirical)===estimate)
+    for(const compare of [rank,(a,b)=>a.total-b.total,(a,b)=>b.p-a.p,(a,b)=>b.reach-a.reach]){
+     for(const route of [...group].sort(compare).slice(0,75))retained.add(route)
+    }
+   }
+   assessed=[...retained];truncated=true
+  }
+  for(const route of assessed)Object.assign(route,retryStats(route.path,budget,reset))
+  return {paths:assessed.sort(rank),truncated,expanded,missing:[...missing]}
+ }
  paths.sort(rank)
- return {paths,truncated,missing:[...missing]}
+ return {paths,truncated,expanded,missing:[...missing]}
 }

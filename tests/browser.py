@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#calc')
  try:
   p.click('#settings')
-  for name,value in [('低階肉體精髓','3'),('破裂石','2'),('鮮紅皮革','1'),('艾爾德拉的血瓶','2')]:
+  for name,value in [('低階肉體精髓','3'),('破裂石','2'),('鮮紅皮革','1'),('艾爾德拉的血瓶','2'),('神聖石','1')]:
    p.locator('#prices label').filter(has_text=name).locator('input').fill(value)
   p.click('#config .close')
   before=p.inner_text('#gear')
@@ -71,6 +71,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   paste('魔法','+1% 冰冷抗性')
   p.click('#routePlan')
   assert p.inner_text('#plannerTitle')=='路線規劃' and p.locator('#work').is_hidden()
+  assert p.locator('#preference').is_hidden() and p.locator('#budgetFields').is_hidden()
+  assert p.locator('#units button.active').inner_text()=='D'
   for affix in ['【普通前綴】最大生命','【普通後綴】火焰抗性']:
    p.select_option('#family',label=affix)
    p.fill('#min','1')
@@ -79,18 +81,23 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert p.locator('#routeSteps .route-step').count()>=2
   assert '起始裝備' in p.inner_text('#routeSteps') and '代表達標裝備' in p.inner_text('#routeSteps')
   assert p.locator('#routeSteps .route-material').count()>=2
-  assert '預算內達標率' in p.inner_text('#routeSteps') and '失敗處理' in p.inner_text('#routeSteps')
-  assert p.evaluate('routeAttempts([{p:.5},{p:.5}], 4)')==[4,2]
-  assert p.evaluate('routeAttempts([{p:.5,recovery:1},{p:.5,recovery:1}], 4)')==[2,2]
+  assert '預算內達標率' not in p.inner_text('#routeSteps') and '失敗處理' in p.inner_text('#routeSteps')
+  assert '預估通貨總用量' in p.inner_text('#routeSteps')
+  assert p.evaluate("routeMaterial('崇高石').includes('1 D/顆')")
+  assert not p.evaluate("routeMaterial('左旋提升之兆').includes('D/顆')")
+  assert p.evaluate('routeQuantities([{p:.5},{p:.5}], 0).steps.map(s=>s.attempts)')==[4,2]
+  assert p.evaluate('routeQuantities([{p:.5,recovery:1},{p:.5,recovery:1}], 0).steps.map(s=>s.attempts)')==[2,2]
   p.click('#openRouteSimulator')
   assert p.inner_text('#plannerTitle')=='步驟模擬' and p.locator('#guideSteps').is_visible()
   paste('稀有','+1 最大生命\n+1% 火焰抗性\n+1% 冰冷抗性\n+1 最大魔力')
   p.click('#restart button:last-child')
+  p.check('#budgetEnabled')
+  assert p.locator('#preference').is_visible() and p.locator('#budgetFields').is_visible()
   p.fill('#budget','7')
   p.fill('#rebuild','3')
   goal()
   t=p.inner_text('#guideSteps')
-  assert '17 Ex' in t and '43.75%' in t,t
+  assert '17 D' in t and '43.75%' in t,t
   p.click('[data-lock="0"]')
   p.click('#calc')
   p.evaluate('Math.random=()=>0')

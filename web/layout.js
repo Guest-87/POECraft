@@ -11,6 +11,7 @@ function layout(plan,targets,route=false){
  $('backOdds').hidden=plan
  $('bench').hidden=plan||targets
  $('planner').hidden=!plan
+ $('targetActions').hidden=plan
 }
 $('switchGoals').onclick=()=>layout(false,true)
 $('backOdds').onclick=()=>layout(false,false)
