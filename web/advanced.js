@@ -109,7 +109,7 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  }
  const value=essenceValue(a.rule,rng)
  mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,tier:null,crafted:true,fracturable:!!a.f.tiers?.length,essence:a.rule.id,
-  text:a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'?'%':'')})
+  text:a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }
 

@@ -15,16 +15,19 @@ function commitStep(next,items){
  const kept=locked.map(m=>next.mods.find(x=>x===m||x.original===m))
  if(kept.some(m=>!m))throw Error('無法保留指定詞綴')
  locked=kept
+ clearPick()
  historyItems.push(next)
  log.push(items.map(n=>names.indexOf(n)))
  render()
  msg('已模擬 '+items.join(' ＋ '))
- showGuide()
+ if(plannerMode!=='sim')showGuide()
 }
 function wellStep(i,side,ancient,reason){
  const items=count(i,opposite(side))===3?[]:[omen(side,'死靈術')]
  items.push(ribs[+ancient])
- return stepButton(reason,items,()=>{
+ return stepButton(reason,items,()=>openWell(i,side,ancient,[...items]))
+}
+function openWell(i,side,ancient,items){
   let rerolled=false
   const draw=()=>{
    const picks=reveal(i,side,ancient)
@@ -55,7 +58,6 @@ function wellStep(i,side,ancient,reason){
   })
   draw()
   $('well').showModal()
- })
 }
 function showGuide(){
  const i=current(),box=$('guideSteps')

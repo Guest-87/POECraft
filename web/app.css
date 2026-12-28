@@ -209,3 +209,36 @@ dialog::backdrop{background:#000b}
 #repairResults{color:#cdb690;font-size:14px}
 #repairResults .card{border-left:2px solid var(--gold)}
 #repairResults .route-choice{padding:9px}
+#craftRows{display:grid;gap:3px;margin:6px 0}
+#craftRows button,#pickList button{display:flex;align-items:center;text-align:left;gap:10px;width:100%;background:#201f1d;border-color:#302d27;padding:4px 11px;font-size:14px}
+#craftRows span,#pickList span{flex:1;min-width:0}
+#craftRows span{font-size:13px;color:#c0b4a0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#craftRows svg,#pickList svg{width:23px;height:23px;flex-shrink:0}
+#preview svg:not(.art){width:46px;height:46px}
+#pickPanel{position:fixed;inset:auto;margin:0;border:1px solid #8d7041;background:#0d0c0b;padding:0;box-shadow:0 8px 35px #000e;color:var(--gold)}
+#pickPanel:popover-open{display:flex;flex-direction:column;max-height:460px}
+#pickFind{background:#2a2927;width:100%}
+#pickList{overflow:auto;max-height:395px}
+#pickList button{background:#100f0d;border:1px solid transparent;padding:6px 12px;color:#e6d8bc}
+#pickList h3,#pickList p{padding:6px 12px;background:#1d1912;font-size:13px;margin:0}
+#pickList small{display:block;color:var(--mod)}
+#pickList em{max-width:48%;font:12px/1.4 "Microsoft JhengHei UI";color:#dfb284}
+#pickList button:disabled{opacity:.62}
+#pickList button:hover:enabled,#craftRows button:hover,#pickList button.active,#craftRows button.active{background:#33291a;border-color:#987745}
+#craft{max-height:65%;overflow:auto;flex-shrink:0}
+@media(max-height:900px){
+ .item .art{height:58px;margin:0 auto 3px}
+ #gear h3{margin-top:2px;padding:2px}
+ #gear .line{padding:1px}
+ #gear .line button{padding:2px 6px}
+ #tools .art{height:28px;width:28px}
+ #craftRows button{padding-block:2px}
+ #tools{margin-bottom:3px}
+ #apply{padding:6px}
+}
+@media(max-height:760px){
+ #tools .art{display:none}
+ #craftRows button{font-size:13px}
+ #craftRows svg{height:19px}
+ .item .art{height:36px}
+}

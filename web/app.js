@@ -13,6 +13,7 @@ const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 names.push(...materials)
 names.push(...advancedMaterials.filter(x=>!names.includes(x)))
+names.push(...socketNames)
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
@@ -35,7 +36,7 @@ function formatQuantity(value){return Number.isFinite(value)?value.toLocaleStrin
 function budgetActive(){return $('budgetEnabled').checked}
 function planningContext(){
  const enabled=budgetActive(),actual=Object.fromEntries(names.map((name,k)=>[name,prices[k]]))
- const priced=enabled||names.filter(name=>name!=='神聖石').every(name=>priceOf(actual,name))
+ const priced=enabled||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)).every(name=>priceOf(actual,name))
  const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
  const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
  const input=$('rebuild'),canRestart=restart&&!locked.length
@@ -51,6 +52,7 @@ const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
 function invalidate(){resetRepair();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
+ clearPick()
  item=inferItemTiers(item)
  $('rebuild').value=''
  historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
@@ -147,7 +149,9 @@ function render(){
  $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+orbIcon(n)+(n===4?'':grades[grade])+c+'</button>').join('')
  $('hint').textContent=($('guide').checked?hints[action]||'':'')+(action>=4?' 可能失去原有詞綴。':'')
  if(grade&&action!=null&&$('guide').checked)$('hint').textContent+=' 詞綴等級下限 '+floorFor(action,grade)+'，不足時保留該類最高可用階級。'
- options=outcomes(i,action,grade)
+ $('pickPanel').hidePopover()
+ const preview=workshopPreview(i)
+ options=preview?(preview.rows||[]):outcomes(i,action,grade)
  const groups=new Map()
  for(const o of options){
   const key=o.f?.title||'移除 '+i.mods[o.remove].text
@@ -171,17 +175,20 @@ function render(){
  const total=missing.length&&!spent?null:divineMoney(spent)
  $('total').innerHTML='已模擬 '+log.length+' 步'+(total?'<b>'+esc(total)+'</b>':'')+(missing.length&&budgetActive()?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
  updatePreview(i)
+ drawWorkshop(preview)
 }
 $('gear').onclick=e=>{
  const m=current().mods[e.target.dataset.lock]
  if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];render()}
 }
-$('tools').onclick=e=>{const b=e.target.closest('button[data-action]');if(b&&!b.disabled){action=+b.dataset.action;render()}}
+$('tools').onclick=e=>{const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
+ if(selection)return usePick()
  if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')
  historyItems.push(roll(current(),action,options));log.push(coinIndex(action));msg('已模擬使用'+names[coinIndex(action)]);render()
 })
 function rewind(n){
+ clearPick()
  historyItems.length=n+1;log.length=n;locked=locked.map(m=>current().mods.includes(m)?m:m.original).filter(m=>current().mods.includes(m));render();msg('已復原')
 }
 $('undo').onclick=()=>rewind(log.length-1)
@@ -225,7 +232,7 @@ function choose(id,fn){
   fn(n);buttons.forEach(x=>x.classList.toggle('active',x===b));invalidate()
  }))
 }
-choose('grades',n=>{grade=n;render()})
+choose('grades',n=>{clearPick();grade=n;render()})
 choose('preference',n=>preference=n)
 choose('restart',n=>restart=!!n)
 choose('units',n=>{
