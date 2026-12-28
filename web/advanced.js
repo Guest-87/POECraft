@@ -32,7 +32,39 @@ const ESSENCE_RULES=[
 ].map(([id,name,mode,family,range])=>({id,name,mode,family,range,crafted:true}))
 
 const crystalOmens={prefix:'左旋結晶之兆',suffix:'右旋結晶之兆'}
-const advancedMaterials=[...ESSENCE_RULES.map(x=>x.name),...Object.values(crystalOmens),'破裂石']
+const forgeMaterials=['鮮紅皮革','無救皮革','不死皮革','腥紅絲綢','艾爾德拉的血瓶']
+const advancedMaterials=[...ESSENCE_RULES.map(x=>x.name),...Object.values(crystalOmens),'破裂石',...forgeMaterials]
+
+// 標記後一次重鑄；同側、群組、等級限制按目前資料建模。
+function forgePreparation(i,marks,locked=[]){
+ if(i.block||i.rarity!==2||i.mods.some(m=>m.fractured)||!marks.length)return null
+ if(new Set(marks.map(x=>x.mod)).size!==marks.length||marks.filter(x=>x.grade===4).length>1)return null
+ for(const {mod,grade} of marks){
+  if(!i.mods.includes(mod)||locked.includes(mod)||mod.desecrated||mod.crafted||!mod.key||!mod.side||!forgeMaterials[grade])return null
+  if(grade===0&&i.level>64||grade===1&&i.level<35||grade===2&&i.level<50)return null
+  if(grade===3&&(i.level>35||!mod.tier||mod.tier<=1))return null
+  if(grade===4&&(i.level<65||mod.side!=='suffix'||!bloodFamilies(i).length))return null
+ }
+ return {...i,mods:i.mods.filter(m=>!marks.some(x=>x.mod===m))}
+}
+function forgePool(i,{mod,grade}){
+ if(grade===4)return normalize(bloodFamilies(i).filter(f=>!i.mods.some(m=>m.id===f.id)).map(f=>({f,t:f.tiers[0],p:f.tiers[0].weight})))
+ const rows=pool(i,3,0).filter(o=>o.f.side===mod.side)
+ if(grade===3)return normalize(rows.filter(o=>o.f.key===mod.key&&o.t.displayTier===mod.tier-1))
+ return normalize(rows.filter(o=>o.t.ilvlReq>=[0,35,50][grade]))
+}
+function forgeRoll(i,marks,locked=[],rng=Math.random){
+ let next=forgePreparation(i,marks,locked)
+ if(!next)throw Error('重鑄標記不合法或資料不足')
+ for(const mark of marks){
+  const rows=forgePool(next,mark)
+  if(!rows.length)throw Error('重鑄沒有合法詞綴候選')
+  next=roll(next,3,rows,rng)
+  const mod=next.mods.at(-1)
+  mod.fractured=true
+ }
+ return next
+}
 
 function essenceRule(id){return ESSENCE_RULES.find(x=>x.id===id||x.name===id)}
 function essenceFamily(i,rule){
@@ -182,12 +214,64 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
  let status=routes.length?'ok':missing.length?'unreachable':'done',message=routes.length?'只比較已建模且合法的鞋子路線，不宣稱全域最優':missing.length?'目前狀態沒有可達的已建模路線':'目前已達標，沒有合法或必要的後續工藝'
  if(missingPrices.size){status=routes.some(r=>r.expected!=null)?status:'missing-price';message+='；缺價：'+[...missingPrices].join('、')}
  if(Number.isFinite(budget)&&budget>0&&routes.some(r=>r.cost!=null)&&routes.every(r=>(r.cost??Infinity)>budget)){status='over-budget';message+='；所有已知單步成本均超過預算'}
- return {status,routes,missingPrices:[...missingPrices],message,need,version:ADVANCED_DATA_VERSION,limits:['深淵揭露分布未經遊戲樣本驗證，不納入最低成本結論','多步崇高石錯詞分支只列下一步，不以固定機率無限重試','基底成本目前為零，允許更換時仍計重做材料']}
+ return {status,routes,missingPrices:[...missingPrices],message,need,version:ADVANCED_DATA_VERSION,limits:['深淵及重鑄分布未經遊戲樣本驗證，另列估計','混合搜尋只比較已建模的錯詞補救與停損策略','基底成本目前為零，允許更換時仍計重做材料']}
 }
 
 // 每輪只支付實際走到的步驟。任一步失敗即停，或換底重建同一起點。
+function recoverableStats(path,budget,rebuild){
+ const retry=Number.isFinite(rebuild)&&rebuild>=0
+ let reach=1,cost=0,p=1,spent=0,total=0
+ for(const step of path){
+  const {p:hit,cost:attempt,recovery,reroll,recoverP=1}=step
+  const average=attempt+(reroll?(1-reroll.firstP)*reroll.cost:0)
+  spent+=p*average
+  p*=hit
+  total+=attempt
+  if(recovery!=null){
+   const exit=recoverP===1?hit:1-(1-hit)*recoverP
+   cost+=reach*(average+(1-hit)*recovery)/exit
+   if(recoverP!==1)reach*=hit/exit
+  }
+  else {cost+=reach*average;reach*=hit}
+ }
+ const expected=reach===1?cost:retry?(cost+(1-reach)*rebuild)/reach:null
+ const minimum=path.map((_,k)=>path.slice(k).reduce((sum,x)=>sum+x.cost,0))
+ const memo=new Map()
+ function chance(k,left,depth){
+  if(k===path.length)return 1
+  if(left+1e-9<minimum[k])return 0
+  const {p:hit,cost:attempt,recovery,reroll,recoverP=1}=path[k]
+  if(k===path.length-1&&recovery!=null&&!reroll&&(!retry||recoverP===1)){
+   const tries=1+Math.floor((left-attempt+1e-9)/(attempt+recovery))
+   const loop=(1-hit)*recoverP
+   return hit*(1-loop**tries)/(1-loop)
+  }
+  if(depth>200||memo.size>=4096)return NaN
+  const key=k+'|'+left
+  if(memo.has(key))return memo.get(key)
+  const failCost=attempt+(reroll?.cost||0)
+  let result
+  if(reroll){
+   const first=reroll.firstP
+   result=first*chance(k+1,left-attempt,depth+1)
+   if(left+1e-9>=failCost)result+=(hit-first)*chance(k+1,left-failCost,depth+1)
+  }else result=hit*chance(k+1,left-attempt,depth+1)
+  if(hit<1){
+   if(recovery!=null){
+    result+=(1-hit)*recoverP*chance(k,left-failCost-recovery,depth+1)
+    if(retry&&recoverP<1)result+=(1-hit)*(1-recoverP)*chance(0,left-failCost-recovery-rebuild,depth+1)
+   }
+   else if(retry)result+=(1-hit)*chance(0,left-failCost-rebuild,depth+1)
+  }
+  memo.set(key,result)
+  return result
+ }
+ const within=chance(0,budget,0)
+ return {expected,within:Number.isFinite(within)?Math.min(1,within):null,spent,p,total}
+}
 function retryStats(path,budget,rebuild){
- if(!path.length||path.some(x=>!(x.cost>0&&x.p>0&&x.p<=1)))return {expected:null,within:null}
+ if(!path.length||path.some(x=>!(x.cost>0&&x.p>0&&x.p<=1)||x.recovery!=null&&!(Number.isFinite(x.recovery)&&x.recovery>=0)||x.recoverP!=null&&!(x.recoverP>0&&x.recoverP<=1)))return {expected:null,within:null}
+ if(path.some(x=>x.recovery!=null||x.reroll))return recoverableStats(path,budget,rebuild)
  let p=1,spent=0,total=0
  const failures=[]
  for(const step of path){

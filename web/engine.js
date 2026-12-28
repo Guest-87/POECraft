@@ -79,7 +79,7 @@ function parse(raw){
    fractured:/破裂|fractured/i.test(meta),crafted:/工藝|crafted/i.test(meta),desecrated:/褻瀆|desecrated/i.test(meta)}
   item.mods.push(group)
  }
- if(/破裂|fractured/i.test(raw)&&item.mods.filter(m=>m.fractured).length!==1)item.block||='無法確認破裂詞綴位置，請使用進階複製'
+ if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
  if(item.mods.length>item.rarity*2+(item.rarity===2?2:0)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?3:item.rarity)))item.block||='詞綴位置異常，請用進階複製'
  return item
@@ -130,7 +130,7 @@ function roll(i,a,options=outcomes(i,a),rng=Math.random){
    const scale=f.id==='LifeRegeneration'||f.id==='DodgeRoll'?10:1
    return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
   })
-  mods.push({text:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,tier:t.displayTier,key:f.key,id:f.id,side:f.side})
+  mods.push({text:f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,tier:t.displayTier,key:f.key,id:f.id,side:f.side})
  }
  return {...i,mods,rarity:a===0?1:a===2?2:i.rarity}
 }

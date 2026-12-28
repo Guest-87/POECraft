@@ -25,7 +25,7 @@ function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;
 function loadItem(item){
  $('rebuild').value=''
  historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
- $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+(f.abyss?'褻瀆 · ':'')+esc(f.title)+'</option>').join('')
+ $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+(f.blood?'血鍛 · ':f.abyss?'褻瀆 · ':'')+esc(f.title)+'</option>').join('')
  tiers();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
 }
@@ -107,7 +107,7 @@ $('undo').onclick=()=>rewind(log.length-1)
 $('reset').onclick=()=>rewind(0)
 $('batch').onclick=safe(()=>{
  if(!goals.length)throw Error('請先在右側新增目標')
- if(goals.some(g=>rows().find(f=>f.key===g.key)?.abyss))throw Error('褻瀆專屬目標請使用路線規劃的靈魂之井')
+ if(goals.some(g=>rows().find(f=>f.key===g.key)?.abyss))throw Error('特殊工藝目標請使用路線規劃')
  let hits=0
  for(let n=0;n<10000;n++)if(achieved(roll(current(),action,options),goals,need))hits++
  $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'

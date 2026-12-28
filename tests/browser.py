@@ -1,11 +1,11 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import tempfile,shutil
+import os,tempfile,shutil
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  root=Path(tmp)/'web'
  shutil.copytree('web',root)
  shutil.copyfile('tests/boots-fixture.js',root/'data.js')
- b=pw.chromium.launch(executable_path=shutil.which('chromium'))
+ b=pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or shutil.which('chromium'))
  p=b.new_page(viewport={'width':1450,'height':900})
  p.set_default_timeout(3000)
  errors=[]
@@ -14,8 +14,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root)))
  threading.Thread(target=server.serve_forever,daemon=True).start()
  p.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
- def paste(r,mods):
-  s='物品種類: 鞋子\n稀有度: '+r+'\n鐵鍛脛甲\n--------\n物品等級: 82\n--------\n'+mods
+ def paste(r,mods,level=82):
+  s='物品種類: 鞋子\n稀有度: '+r+'\n鐵鍛脛甲\n--------\n物品等級: '+str(level)+'\n--------\n'+mods
   p.evaluate("""s=>{const d=new DataTransfer();d.setData('text/plain',s);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true}))}""",s)
  def goal():
   p.select_option('#family',label='最大生命')
@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#calc')
  try:
   p.click('#settings')
-  for name,value in [('低階肉體精髓','3'),('破裂石','2')]:
+  for name,value in [('低階肉體精髓','3'),('破裂石','2'),('鮮紅皮革','1'),('艾爾德拉的血瓶','2')]:
    p.locator('#prices label').filter(has_text=name).locator('input').fill(value)
   p.click('#config .close')
   paste('魔法','+1% 火焰抗性')
@@ -47,8 +47,26 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert '破裂' in p.inner_text('#gear') and '已鎖' in p.inner_text('#gear')
   p.click('#undo')
   assert '已鎖' in p.inner_text('#gear')
+  paste('稀有','+1 最大生命\n+1% 火焰抗性',40)
+  p.select_option('#family',label='移動速度')
+  p.fill('#min','1')
+  p.click('#add')
+  p.click('#calc')
+  selectors=p.locator('#guideSteps .card select')
+  assert selectors.count()==2
+  for select in selectors.all():select.select_option('0')
+  p.get_by_role('button',name='重鑄 2 條',exact=False).click()
+  assert p.inner_text('#gear').count('破裂')>=2
+  p.click('#undo')
+  paste('稀有','+1 最大生命\n+1% 火焰抗性')
+  p.select_option('#family',label='血鍛 · 賦予技能：分解')
+  p.fill('#min','1')
+  p.click('#add')
+  p.click('#calc')
+  p.get_by_role('button',name='模擬標記並重鑄',exact=False).click()
+  assert '賦予技能：分解' in p.inner_text('#gear') and '破裂' in p.inner_text('#gear')
   assert not errors,errors
-  print('PASS Chromium: paste, prices, goals, essence, undo, fracture cost and locked fracture')
+  print('PASS Chromium: paste, prices, goals, essence, undo, fracture cost, locked fracture, multiple marks and blood reforge')
  finally:
   print(errors,p.inner_text('#status'))
   b.close()

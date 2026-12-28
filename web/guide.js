@@ -83,15 +83,17 @@ function showGuide(){
  if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart&&!locked.length?'請換底重做。':'保留原裝備，不能重試。'),true)
  if(!done){
   const result=mixedSearch(i,goals,need,locked,priceMap,budget,rebuild)
-  say('各階混合搜尋 · 最多四步，僅沿指定命中繼續。'+(result.truncated?'已截斷候選。':'')+(rebuild==null?'保留原裝備、鎖詞或缺重建費時，失敗即停。':'失敗換底，每輪重建 '+money(rebuild)+'。'))
+  say('各階混合搜尋 · 最多四步，安全清除錯詞可在原裝備各步重試。'+(result.truncated?'已截斷候選。':'')+(rebuild==null?'其他失敗即停。':'其他失敗換底，每輪重建 '+money(rebuild)+'。'))
   for(const empirical of [false,true]){
    const candidates=result.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)
    if(preference===2)candidates.sort((a,b)=>(b.within??-1)-(a.within??-1))
    if(preference===1)candidates.sort((a,b)=>b.p-a.p)
    const best=candidates[0]
    if(!best)continue
-   const heading=empirical?'深淵經驗模型（另列）':preference===2?'預算內成功率優先':preference===1?'單輪成功率優先':best.expected==null?'單輪候選':'已比較路線最低期望'
-   add('<div class="card"><b>'+heading+'</b><br>'+esc(best.path.map(x=>x.title+' ('+pct(x.p)+')').join(' → '))+'<br>單輪平均 '+money(best.spent)+' · '+(best.expected==null?'失敗停損':'不限預算期望 '+money(best.expected))+' · 預算內達標 '+(best.within==null?'超出計算限制':pct(best.within))+'</div>')
+   const heading=empirical?'深淵、重鑄及組合工藝估計（另列）':preference===2?'預算內成功率優先':preference===1?'單輪成功率優先':best.expected==null?'單輪候選':'已比較路線最低期望'
+   add('<div class="card"><b>'+heading+'</b><br>'+esc(best.path.map(x=>x.title+' ('+pct(x.p)+')').join(' → '))+'<br>首次流程平均 '+money(best.spent)+' · '+(best.expected==null?'失敗停損':'不限預算期望 '+money(best.expected))+' · 預算內達標 '+(best.within==null?'超出計算限制':pct(best.within))+'</div>')
+   const marks=best.path[0].forge
+   if(marks)add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterials[m.grade]),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterials[m.grade]))))
   }
   if(!result.paths.length)say('預算內沒有完整且已計價的候選。')
   if(result.missing.length)say('混合搜尋缺價 · '+result.missing.join('、'))
@@ -115,7 +117,7 @@ function showGuide(){
  if(done)return say('已達標，停止追加通貨。')
  const pending=goals.filter(g=>!matches(i,g))
  const must=need-goals.filter(g=>matches(i,g)).length
- if(pending.filter(g=>rows().find(f=>f.key===g.key)?.abyss).length>pending.length-must+1)
+ if(pending.filter(g=>{const f=rows().find(f=>f.key===g.key);return f?.abyss&&!f.blood}).length>pending.length-must+1)
   return say('一般褻瀆只允許一條褻瀆詞綴。請減少必要目標。',true)
  if(i.rarity<2){
   const a=i.rarity===0?0:2,items=[names[coinIndex(a)]]
@@ -124,11 +126,46 @@ function showGuide(){
   return
  }
  if(i.mods.length===6)say('六詞已滿。直接褻瀆可能移除現有詞綴，先評估騰出空位。',true)
+ if(!i.mods.some(m=>m.fractured)){
+  const junk=i.mods.filter(m=>!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))
+  const choices=junk.flatMap(mod=>forgeMaterials.map((name,grade)=>({mod,grade})).filter(mark=>{
+   const prepared=forgePreparation(i,[mark],locked)
+   return prepared&&forgePool(prepared,mark).length
+  }))
+  if(choices.length){
+   add('<h3>熔爐標記與重鑄</h3>')
+   say('逐條選擇工藝材料，再一次重鑄所有標記。結果成為破裂詞綴，無法再標記。')
+   const panel=document.createElement('div')
+   panel.className='card'
+   const controls=[]
+   for(const mod of junk){
+    const available=choices.filter(mark=>mark.mod===mod)
+    if(!available.length)continue
+    const label=document.createElement('label'),select=document.createElement('select')
+    label.textContent=mod.text||mod.key
+    select.add(new Option('不標記',''))
+    for(const mark of available)select.add(new Option(forgeMaterials[mark.grade],String(mark.grade)))
+    label.append(select);panel.append(label)
+    controls.push({mod,select})
+   }
+   const button=document.createElement('button')
+   const selected=()=>controls.filter(x=>x.select.value!=='').map(x=>({mod:x.mod,grade:Number(x.select.value)}))
+   function refresh(){
+    const marks=selected(),items=marks.map(m=>forgeMaterials[m.grade])
+    button.disabled=!forgePreparation(i,marks,locked)
+    button.textContent=marks.length?'重鑄 '+marks.length+' 條 · '+expense(items):'選擇要重鑄的詞綴'
+   }
+   for(const {select} of controls)select.onchange=refresh
+   button.onclick=safe(()=>{const marks=selected();commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterials[m.grade]))})
+   panel.append(button);box.append(panel);refresh()
+  }
+ }
  if(pending.length>1)say('以下分別比較剩餘目標的下一步，還需達成 '+must+' 項。每一步都會重算。')
  for(const g of pending){
   const f=rows().find(x=>x.key===g.key),s=f.side,other=opposite(s)
   const existing=i.mods.find(m=>m.id===f.id)
   add('<h3>'+esc(g.title)+'<small>'+sideName[s]+'</small></h3>')
+  if(f.blood){say('血鍛專屬目標，使用艾爾德拉的血瓶替換未鎖定後綴，再重鑄。結果不可逆；目前資料限純力量鞋。');continue}
   if(!f.tiers.some(t=>t.ilvlReq<=i.level&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)){
    say('物品等級或數值限制使此目標無法達成。',true);continue
   }
@@ -166,7 +203,7 @@ function showGuide(){
   if(bone){if(f.abyss)say('褻瀆位置已占用，目前無法再揭露。');continue}
   add('<h3>深淵褻瀆 · 靈魂之井</h3>')
   if($('guide').checked)say('三選一先找目標。沒有合適選項時，可用深淵迴響之兆重骰一次。揭露權重為經驗估計。')
-  if(!f.abyss&&goals.some(x=>rows().find(k=>k.key===x.key)?.abyss))say('另有褻瀆專屬目標。暫用詞會占用唯一褻瀆位置，後續需移除。',true)
+  if(!f.abyss&&goals.some(x=>{const family=rows().find(k=>k.key===x.key);return family?.abyss&&!family.blood}))say('另有褻瀆專屬目標。暫用詞會占用唯一褻瀆位置，後續需移除。',true)
   for(const side of [other,s]){
    const best=plans.find(p=>p.side===side)
    if(!best)continue

@@ -22,13 +22,16 @@ const echo='深淵迴響之兆'
 const sideName={prefix:'前綴',suffix:'後綴'}
 const opposite=s=>s==='prefix'?'suffix':'prefix'
 const omen=(s,type)=>(s==='prefix'?'左旋':'右旋')+type+'之兆'
-const materials=[...ribs,cleanup[0],echo,...['死靈術','提升','廢止'].flatMap(t=>['prefix','suffix'].map(s=>omen(s,t)))]
+const materials=[...ribs,cleanup[0],echo,'大幅提升之兆','大幅廢止之兆',...['死靈術','提升','廢止','加冕','抺除'].flatMap(t=>['prefix','suffix'].map(s=>omen(s,t)))]
 for(const rows of Object.values(ABYSS))for(const f of rows){
  f.abyss=true
  f.key='abyss|'+f.name
  f.title=specialNames[f.name]||f.name+'（待核對）'
 }
-const allFamilies=i=>[...(POOLS[baseMap[i.base]]||[]),...(ABYSS[baseMap[i.base]]||[])]
+// 台服 Boots_str 鮮血標記池（1.0.1）。其他防禦類型待資料核對。
+const bloodRows=[['GrantedSkill','賦予技能：分解'],['ImmuneToChill','免疫冰緩'],['CannotBeFrozen','無法被冰凍']].map(([id,title])=>({id,key:'blood|'+id,name:title,title,side:'suffix',blood:true,abyss:true,tiers:[{displayTier:1,ilvlReq:65,valueRange:[1,1],statText:title,weight:1}]}))
+const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:[]
+const allFamilies=i=>[...(POOLS[baseMap[i.base]]||[]),...(ABYSS[baseMap[i.base]]||[]),...bloodFamilies(i)]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
  return list.map(x=>({...x,p:x.p/total}))
