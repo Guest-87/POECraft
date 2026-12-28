@@ -237,8 +237,11 @@ dialog::backdrop{background:#000b}
  #apply{padding:6px}
 }
 @media(max-height:760px){
- #tools .art{display:none}
+ #tools .art{display:block;width:20px;height:20px;margin:0 auto 3px}
  #craftRows button{font-size:13px}
  #craftRows svg{height:19px}
  .item .art{height:36px}
 }
+#tools button[data-material] svg{display:block;width:30px;height:30px;margin:0 auto 3px}
+#tools button[data-material],#tools button[data-action]{line-height:1.2;overflow-wrap:anywhere;min-height:48px}
+@media(max-height:760px){#tools button[data-material] svg{width:20px;height:20px}}

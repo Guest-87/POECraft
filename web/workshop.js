@@ -8,7 +8,40 @@ const runeList=[
  ['岩石','+#暈眩和異常狀態門檻',50,80,110,140],['遠見','增加#%藥劑的生命和魔力恢復',8,12,16,20]
 ].flatMap(([base,text,...values])=>values.map((v,n)=>({name:['低階','','高階','完美'][n]+base+'符文',effect:text.replace('#',v)})))
 const socketNames=['巧匠石',...runeList.map(r=>r.name)]
-const sections={omen:'預兆',essence:'精髓',socket:'插槽',blood:'鮮血',bone:'褻瀆'}
+const sections={omen:'預兆',essence:'精髓',socket:'插槽'}
+const extraCraftNames=['破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
+function partMaterials(i){
+ const type=baseMap[i.base]||i.itemClass||''
+ if(/Boots|Helmet|Gloves|Body Armour|Shield|Focus|鞋|靴|頭盔|手套|胸甲|身體護甲|盾牌|法器/i.test(type))return {bone:'肋骨',blood:[forgeMaterials[4]]}
+ if(/Amulet|項鍊/i.test(type))return {bone:'鎖骨',blood:['瑞瑟瓦的血瓶','瑟薇拉的血瓶']}
+ if(/Ring|戒指/i.test(type))return {bone:'鎖骨',blood:['瑞瑟瓦的血瓶']}
+ if(/Belt|腰帶/i.test(type))return {bone:'鎖骨',blood:['瑟薇拉的血瓶']}
+ if(/Quiver|箭袋/i.test(type))return {bone:'顎骨',blood:[]}
+ if(/Weapon|Bow|Crossbow|Sword|Axe|Mace|Staff|Stave|Wand|Sceptre|Spear|Dagger|Claw|武器|弓|劍|斧|錘|杖|矛|匕首|爪/i.test(type))return {bone:'顎骨',blood:['科馬凱的血瓶']}
+ if(/Jewel|珠寶/i.test(type))return {bone:'顱骨',blood:[]}
+ return {blood:[]}
+}
+function partBones(i){
+ const {bone}=partMaterials(i)
+ return !bone?[]:bone==='顱骨'?['保存良好的顱骨']:['破碎的','保存良好的','古老的'].map(p=>p+bone)
+}
+function craftTiles(i,c){
+ const tile=(kind,name,disabled,title)=>'<button data-section="'+kind+'" data-material="'+esc(name)+'" '+(disabled?'disabled':'')+' title="'+esc(title||name)+'" class="'+(c?.kind===kind&&c.name===name?'active':'')+'">'+craftIcon(kind)+esc(name)+'</button>'
+ const bones=partBones(i).map(name=>{
+  const rows=boneChoices(i).filter(x=>x.name===name)
+  const valid=rows.some(x=>!x.reason)
+  return tile('bone',name,!valid,valid?name:rows[0]?.reason||'此部位詞池尚未支援')
+ })
+ if(i.mods.some(m=>m.desecrated)){
+  const name=cleanup.join(' ＋ '),choice=boneChoices(i).find(x=>x.name===name)
+  bones.push(tile('bone',name,!choice||!!choice.reason,choice?.reason))
+ }
+ const blood=partMaterials(i).blood.map(name=>{
+  const rows=bloodChoices(i).filter(x=>x.name===name)
+  return tile('blood',name,!rows.some(x=>!x.reason),rows[0]?.reason||'需要可標記的後綴及已支援的詞池')
+ })
+ return [...bones,...blood].join('')
+}
 const sides=['prefix','suffix']
 let selection=null
 function clearPick(){selection=null}
@@ -36,13 +69,15 @@ function essenceChoice(i,r,side){
   run:()=>applyEssence(i,r.id,side,locked)}
 }
 function boneChoices(i){
- const choices=ribs.flatMap((name,n)=>sides.map(side=>{
-  const rows=ribPool(i,side,!!n)
+ const supported=!!baseMap[i.base]&&!!ABYSS[baseMap[i.base]]
+ const choices=partBones(i).flatMap(name=>sides.map(side=>{
+  const ancient=name.startsWith('古老'),broken=name.startsWith('破碎')
+  const rows=supported?ribPool(i,side,ancient):[]
   const items=count(i,opposite(side))===3?[name]:[omen(side,'死靈術'),name]
   return {kind:'bone',name,side,items,group:'揭露'+sideName[side],effect:items.length>1?'搭配'+items[0]:'另一側已滿，省下預兆',
    hint:'列出首抽機率。揭露後選一條，可用深淵迴響之兆重骰一次。',rows,
-   reason:i.block||(i.rarity!==2?'需要稀有裝備':n&&i.level<40?'物品等級不足 40':i.mods.some(m=>m.desecrated)?'已有褻瀆詞綴':!rows.length?'沒有可用位置或候選':''),
-   open:()=>openWell(i,side,!!n,[...items])}
+   reason:i.block||(i.rarity!==2?'需要稀有裝備':broken&&i.level>64?'物品等級超過 64':ancient&&i.level<40?'物品等級不足 40':!supported?'此部位詞池尚未支援':i.mods.some(m=>m.desecrated)?'已有褻瀆詞綴':!rows.length?'沒有可用位置或候選':''),
+   open:()=>openWell(i,side,ancient,[...items])}
  }))
  const m=i.mods.find(m=>m.desecrated)
  if(m)choices.push({kind:'bone',group:'移除褻瀆',name:cleanup.join(' ＋ '),items:cleanup,effect:'移除 '+m.text,
@@ -116,6 +151,7 @@ function craftIcon(kind){
 }
 function drawWorkshop(c){
  const i=current(),slot=socketState(i)
+ $('tools').insertAdjacentHTML('beforeend',craftTiles(i,c))
  const hints={
   omen:c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&c.items[0].includes('之兆')?c.items[0]:
    c?.kind==='essence'?'依精髓選擇搭配':action>=2?'選擇'+coins[action]+'的預兆':'目前通貨沒有搭配預兆',
@@ -127,7 +163,7 @@ function drawWorkshop(c){
   return '<button data-section="'+k+'" class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k)+title+'<span>'+esc(value)+'</span>⌄</button>'
  }).join('')
  if(!c)return
- if(c.kind!=='omen')$('tools').querySelector('.active')?.classList.remove('active')
+ if(c.kind!=='omen')$('tools').querySelector('[data-action].active')?.classList.remove('active')
  $('batch').disabled=true
  const title=c.items.join(' ＋ ')
  $('preview').innerHTML=craftIcon(c.kind)+'<div class="band">'+esc(title)+'</div>'
@@ -144,10 +180,11 @@ function drawWorkshop(c){
 }
 function showPicks(button){
  const kind=button.dataset.section,panel=$('pickPanel'),input=$('pickFind'),list=$('pickList')
- const choices=choicesFor(kind)
+ const choices=choicesFor(kind).filter(c=>!button.dataset.material||c.name===button.dataset.material)
  const box=button.getBoundingClientRect()
- panel.style.left=box.left+'px'
- panel.style.width=box.width+'px'
+ const width=$('tools').getBoundingClientRect()
+ panel.style.left=width.left+'px'
+ panel.style.width=width.width+'px'
  panel.style.bottom=(innerHeight-box.top+3)+'px'
  panel.style.maxHeight=(box.top-10)+'px'
  input.value=''
@@ -159,7 +196,7 @@ function showPicks(button){
   function add(text,fn,icon=kind){
    const b=document.createElement('button')
    b.innerHTML=craftIcon(icon)+'<span>'+text+'</span>'
-   b.onclick=()=>{panel.hidePopover();selection=fn();render();$('craftRows').querySelector('[data-section="'+kind+'"]').focus({preventScroll:true})}
+   b.onclick=()=>{panel.hidePopover();selection=fn();render();document.querySelector('[data-section="'+kind+'"]'+(button.dataset.material?'[data-material="'+button.dataset.material+'"]':'') )?.focus({preventScroll:true})}
    list.append(b)
    return b
   }

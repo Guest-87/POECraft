@@ -13,7 +13,7 @@ const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 names.push(...materials)
 names.push(...advancedMaterials.filter(x=>!names.includes(x)))
-names.push(...socketNames)
+names.push(...socketNames,...extraCraftNames)
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
@@ -36,7 +36,7 @@ function formatQuantity(value){return Number.isFinite(value)?value.toLocaleStrin
 function budgetActive(){return $('budgetEnabled').checked}
 function planningContext(){
  const enabled=budgetActive(),actual=Object.fromEntries(names.map((name,k)=>[name,prices[k]]))
- const priced=enabled||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)).every(name=>priceOf(actual,name))
+ const priced=enabled||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)&&!extraCraftNames.includes(name)).every(name=>priceOf(actual,name))
  const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
  const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
  const input=$('rebuild'),canRestart=restart&&!locked.length
@@ -181,7 +181,7 @@ $('gear').onclick=e=>{
  const m=current().mods[e.target.dataset.lock]
  if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];render()}
 }
-$('tools').onclick=e=>{const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
+$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
  if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')

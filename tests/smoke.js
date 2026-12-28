@@ -104,7 +104,7 @@
   check($('odds').querySelectorAll('details:not([hidden])').length===1,'mod filter')
   $('findMod').value=''
   filterMods()
-  check($('tools').querySelectorAll('svg').length===6&&$('preview').querySelector('svg'),'icons')
+  check($('tools').querySelectorAll('[data-action] svg').length===6&&$('preview').querySelector('svg'),'icons')
   receive('Rarity: MAGIC\nBulwark Greaves\nItem Level: 71\nLevelReq: 65\nImplicits: 0\n+159 to maximum Life\n+38% to Lightning Resistance')
   check(current().mods[0].text==='+159 最大生命'&&current().mods[1].text==='+38% 閃電抗性','localized import')
   localStorage.removeItem(BOOKMARK_STORAGE)
@@ -153,7 +153,7 @@
   $('sim').click()
   loadItem(create('鐵鍛脛甲',82))
   function menu(kind,term=''){
-   document.querySelector('[data-section="'+kind+'"]').click()
+   document.querySelector('[data-section="'+kind+'"]'+(kind==='bone'?'[data-material="保存良好的肋骨"]':'' )).click()
    $('pickFind').value=term
    $('pickFind').dispatchEvent(new Event('input'))
    return [...$('pickList').querySelectorAll('button:enabled')]
@@ -189,6 +189,10 @@
   $('apply').click()
   check(current().mods.some(m=>m.fractured),'blood')
   $('undo').click()
+  check($('tools').querySelector('[data-material="破碎的肋骨"]').disabled,'broken rib level cap')
+  check(!$('craftRows').querySelector('[data-section="bone"]'),'bone in currency row')
+  check(partMaterials({itemClass:'戒指'}).bone==='鎖骨','ring bone')
+  check(partMaterials({itemClass:'武器'}).blood[0]==='科馬凱的血瓶','weapon blood')
   pick('bone','保存良好')
   $('apply').click()
   check($('well').open,'well opened')
@@ -202,7 +206,9 @@
   pick('omen','大幅提升')
   check(!selection,'clear double')
   pick('omen','左旋提升')
-  menu('omen')
+  $('pickPanel').hidePopover()
+  check($('tools').querySelector('[data-material="保存良好的肋骨"]'),'rib tile')
+  check($('tools').querySelector('[data-material="艾爾德拉的血瓶"]'),'blood tile')
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}
 })()
