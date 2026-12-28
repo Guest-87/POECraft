@@ -55,6 +55,23 @@ function importedProperty(line){
  const name={sockets:'插槽',quality:'品質',levelreq:'需求等級'}[match[1].toLowerCase()]||match[1]
  return name+'：'+(match[2].trim()||'無')
 }
+function matchingTiers(f,level,value){
+ return (f?.tiers||[]).filter(t=>{
+  const bounds=ranges(t)
+  return t.ilvlReq<=level&&bounds.length===1&&value>=bounds[0][0]&&value<=bounds[0][1]
+ })
+}
+function inferItemTiers(item){
+ if(item.block)return item
+ const families=POOLS[baseMap[item.base]]||[]
+ return {...item,mods:item.mods.map(mod=>{
+  if(mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||!Number.isFinite(mod.value))return mod
+  const family=families.find(f=>f.key===mod.key)
+  const candidates=[...new Set(matchingTiers(family,item.level,mod.value).map(t=>t.displayTier).filter(t=>Number.isInteger(t)&&t>0))].sort((a,b)=>a-b)
+  if(candidates.length===1)return {...mod,tier:candidates[0],tierCandidates:undefined,tierSource:'inferred'}
+  return {...mod,tier:null,tierCandidates:candidates.length?candidates:undefined,tierSource:undefined}
+ })}
+}
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
  const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
@@ -102,7 +119,7 @@ function parse(raw){
   if(!side&&id==='StunThreshold'&&item.mods.some(m=>m.id==='DefencesPercent'))item.block||='無法判定複合詞綴，請改用進階複製'
   const tier=Number(meta.match(/(?:階級|階層|等級|Tier|T)\s*[:：]?\s*(\d+)/i)?.[1])||null
   const value=Number(values[0])
-  const choices=f?.tiers.filter(t=>t.ilvlReq<=item.level&&ranges(t).length===1&&value>=t.valueRange[0]&&value<=t.valueRange[1])||[]
+  const choices=matchingTiers(f,item.level,value)
   if((tier&&!choices.some(t=>t.displayTier===tier))||!choices.length||values.length!==1||item.mods.some(m=>m.id===id)||/元素傷害|偏斜|複合/.test(line))item.block||='含未辨識或複合詞綴，暫停試算'
   group={text:importedModText(f,line,values),id,key:f?.key,tier,side:side||f?.side,value,
    fractured:/破裂|fractured/i.test(meta),crafted:/工藝|crafted/i.test(meta),desecrated:/褻瀆|desecrated/i.test(meta)}
@@ -112,7 +129,7 @@ function parse(raw){
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
  if(item.mods.length>item.rarity*2+(item.rarity===2?2:0)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?3:item.rarity)))item.block||='詞綴位置異常，請用進階複製'
- return item
+ return inferItemTiers(item)
 }
 const count=(item,s)=>item.mods.filter(m=>m.side===s).length
 function actions(i){

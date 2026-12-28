@@ -23,6 +23,7 @@ const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
 function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent=''}
 function loadItem(item){
+ item=inferItemTiers(item)
  $('rebuild').value=''
  historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
  $('findGoal').value=''
@@ -71,6 +72,11 @@ function tiers(){
  $('tier').classList.toggle('wide',!!f?.tiers.some(t=>ranges(t).length>1))
  $('tier').innerHTML='<option value="0">不限階級</option>'+(f?.tiers.map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）</option>').join('')||'')
 }
+function modTierLabel(mod){
+ const tier=mod.tier?'T'+mod.tier:mod.tierCandidates?.map(t=>'T'+t).join(' / ')||''
+ const marker=mod.fractured?'破裂':mod.crafted?'工藝':mod.desecrated?'褻瀆':''
+ return marker?marker+(tier&&!mod.crafted?' '+tier:''):tier||'待核'
+}
 $('findGoal').oninput=filterFamilies
 $('family').onchange=tiers
 function render(){
@@ -87,11 +93,14 @@ function render(){
   if(!mods.length&&!cap)continue
   if(!side&&!mods.length)continue
   html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap&&side?' / '+cap:'')+'</small></h3>'
-  for(const m of mods)html+='<div class="line '+side+'"><em>'+(m.fractured?'破裂':m.crafted?'工藝':m.desecrated?'褻瀆':m.tier?'T'+m.tier:'待核')+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
+  for(const m of mods){
+   const detail=m.tierSource==='inferred'?'依物品等級與詞綴數值推估':m.tierCandidates?.length?'多個階級符合此數值，需進階複製確認':''
+   html+='<div class="line '+side+'"><em title="'+esc(detail)+'">'+esc(modTierLabel(m))+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
+  }
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
- if(i.mods.some(m=>!m.tier&&!m.crafted))html+='<p>階級待核對，請用 Ctrl+Alt+C 複製進階說明。</p>'
+ if(i.mods.some(m=>!m.tier&&!m.crafted&&!m.desecrated))html+='<p>部分詞綴階級尚未能唯一確認，請用 Ctrl+Alt+C 複製進階說明。</p>'
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
  $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')).join(' → '):''

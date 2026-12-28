@@ -115,6 +115,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
    p.click('#importConfirm')
    assert '龍膚長靴' in p.inner_text('#gear') and '插槽：S' in p.inner_text('#gear')
    assert '未分類' not in p.inner_text('#gear') and '暫停試算' not in p.inner_text('#gear')
+   assert p.locator('#gear .prefix em').inner_text()=='T1'
+   assert p.locator('#gear .suffix em').inner_text()=='T2'
+   assert '階級尚未' not in p.inner_text('#gear')
    assert p.locator('#tools button[data-action="2"]').is_enabled()
    p.click('#paste')
    p.fill('#importText','Rarity: MAGIC\nBulwark Greaves\nItem Level: 71\nLevelReq: 65\nImplicits: 0\n+159 to maximum Life\n+38% to Lightning Resistance')
