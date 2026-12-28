@@ -104,7 +104,8 @@ function essenceAnalysis(i,id,omenSide=null,locked=[]){
 }
 function essenceValue(rule,rng=Math.random){
  const [lo,hi]=rule.range
- return lo+Math.floor(rng()*(hi-lo+1))
+ const scale=10**Math.max(...[lo,hi].map(v=>(String(v).split('.')[1]||'').length))
+ return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
 }
 function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  const a=essenceAnalysis(i,id,omenSide,locked)
@@ -117,7 +118,7 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  }
  const vals=a.rule.ranges?.map(range=>essenceValue({range},rng))
  const value=vals?.[0]??essenceValue(a.rule,rng)
- mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,tier:null,crafted:true,fracturable:!!a.f.tiers?.length,essence:a.rule.id,
+ mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,values:vals||[value],tier:null,crafted:true,fracturable:!!a.f.tiers?.length,essence:a.rule.id,
   text:a.rule.template?a.rule.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }

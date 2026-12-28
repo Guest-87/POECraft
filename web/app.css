@@ -58,6 +58,7 @@ footer small{display:block;margin-top:6px;text-align:center}
 #gear .line{padding:4px 0}
 #gear .line em{flex:0 1 auto;max-width:43%;overflow-wrap:anywhere}
 .line span{flex:1;color:var(--mod);overflow-wrap:anywhere}
+#gear .line span{white-space:pre-line}
 .line button{font-size:12px;padding:2px 6px;background:transparent}
 .line em{color:#de8a68;font-size:13px;font-style:normal;min-width:40px}
 .line.suffix em{color:#9da9d8}

@@ -235,8 +235,18 @@
   check($('tools').querySelector('[data-material="保存良好的肋骨"]'),'rib tile')
   check($('tools').querySelector('[data-material="艾爾德拉的血瓶"]'),'blood tile')
   if(globalThis.EQUIPMENT){
-   const helmet={...create('鏽蝕巨盔',82),rarity:2}
-   loadItem(roll(helmet,3,outcomes(helmet,3),()=>.38))
+   $('paste').click()
+   $('importText').value='物品種類: 腰帶\n稀有度: 稀有\n劇痛 護繩\n華麗腰帶\n--------\n物品等級: 80\n--------\n{ 固定詞綴 }\n減少10(15-10)%護符充能使用\n有1(1-2)個護符欄位\n{ 前綴詞綴 (階級: 3) }\n44(40-60)至79(61-92)點物理荊棘傷害\n{ 前綴詞綴 (階級: 1) }\n+176(160-179)最大生命\n{ 後綴詞綴 (階級: 3) }\n+35(31-35)%火焰抗性\n{ 後綴詞綴 (階級: 5) }\n+24(21-24)點力量'
+   $('importConfirm').click()
+   check(current().base==='華麗腰帶'&&!current().block,'belt composite import')
+   check(current().mods[0].values.join(',')==='44,79','belt both values')
+   check($('gear').textContent.includes('P3 [40–60 / 61–92]'),'belt both bounds')
+   $('tools').querySelector('[data-action="3"]').click();$('apply').click()
+   check(current().mods.length===5,'belt exalt after import')
+   $('undo').click()
+   check(current().mods.length===4&&current().mods[0].values.join(',')==='44,79','belt undo')
+   $('tools').querySelector('[data-action="3"]').click()
+   $('gear').scrollTop=$('gear').scrollHeight
   }
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}

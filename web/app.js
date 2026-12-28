@@ -90,7 +90,7 @@ function filterFamilies(){
 }
 function tierRange(t){
  const lines=t.statText.split('\n')
- if(!ranges(t).length||!t.statText.match(/\d/) && t.valueRange?.[0]===1&&t.valueRange?.[1]===1)return '固定效果'
+ if(t.fixed||!ranges(t).length||!t.statText.match(/\d/) && t.valueRange?.[0]===1&&t.valueRange?.[1]===1)return '固定效果'
  return ranges(t).map(([lo,hi],n)=>{
   const value=lo===hi?String(lo):lo+'～'+hi
   return value+(lines[n]?.includes('%')?'%':'')
@@ -107,7 +107,7 @@ function modTierLabel(mod,item=current()){
  const family=allFamilies(item).find(f=>f.key===mod.key)
  function format(tier){
   const t=family?.tiers.find(t=>t.displayTier===tier)
-  const bounds=t&&!family?.blood?ranges(t):[]
+  const bounds=t&&!t.fixed&&!family?.blood?ranges(t):[]
   const range=bounds.map(([lo,hi])=>lo===hi?String(lo):lo+'–'+hi).join(' / ')
   return prefix+tier+(range?' ['+range+']':'')
  }
@@ -115,7 +115,10 @@ function modTierLabel(mod,item=current()){
  const marker=mod.fractured?'破裂':mod.crafted?'工藝':mod.desecrated?'褻瀆':''
  if(mod.crafted){
   const rule=ESSENCE_RULES.find(r=>r.id===mod.essence)
-  if(rule?.range){const [lo,hi]=rule.range;return marker+' ['+(lo===hi?lo:lo+'–'+hi)+']'}
+  if(rule?.range){
+   const bounds=rule.ranges||[rule.range]
+   return marker+(bounds.length?' ['+bounds.map(([lo,hi])=>lo===hi?String(lo):lo+'–'+hi).join(' / ')+']':'')
+  }
  }
  return marker?marker+(tier&&!mod.crafted?' '+tier:''):tier||'待核'
 }

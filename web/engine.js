@@ -36,16 +36,6 @@ function create(base,level){
  if(!Number.isInteger(level)||level<1||level>100)throw Error('物品等級須為 1～100')
  return {base,level,rarity:0,mods:[],extra:[],block:typeof specialBases!=='undefined'&&specialBases.has(base)?'特殊基底目前只供檢視，獨有詞池尚待驗證':''}
 }
-const patterns=[
- [/移動速度|movement speed/i,'MovementVelocity'],[/最大生命|maximum life/i,'IncreasedLife'],[/最大魔力|maximum mana/i,'IncreasedMana'],
- [/火焰抗性|fire resistance/i,'FireResistance'],[/冰冷抗性|cold resistance/i,'ColdResistance'],
- [/閃電抗性|lightning resistance/i,'LightningResistance'],[/混沌抗性|chaos resistance/i,'ChaosResistance'],
- [/每秒.*(?:生命|回復)|life regeneration/i,'LifeRegeneration'],[/暈眩門檻|stun threshold/i,'StunThreshold'],
- [/力量|strength/i,'Strength'],[/智慧|intelligence/i,'Intelligence'],[/敏捷|dexterity/i,'Dexterity'],
- [/物品.*稀有度|rarity of items/i,'ItemFoundRarityIncrease'],[/能力值需求|attribute requirements/i,'LocalAttributeRequirements'],
- [/能量護盾充能|shield recharge/i,'EnergyShieldRegeneration'],
- [/護甲|閃避值|能量護盾|armour|evasion rating|energy shield/i,'BaseLocalDefences']
-]
 function importedModText(f,line,values){
  if(!f||values.length!==1||!/[a-z]/i.test(line))return line
  const amount=(/^\s*\+/.test(line)?'+':'')+values[0]+(line.includes('%')?'%':'')
@@ -59,23 +49,194 @@ function importedProperty(line){
  const name={sockets:'插槽',quality:'品質',levelreq:'需求等級'}[match[1].toLowerCase()]||match[1]
  return name+'：'+(match[2].trim()||'無')
 }
+function normalizeModText(text){
+ text=text.replace(/(?:^|\n)local jewel effect base radius \[\d+\](?=\n|$)/gi,'')
+ return text.normalize('NFKC').replace(/[−–—]/g,'-')
+  .replace(/(?<=\d)[,，](?=\d{3}(?:\D|$))/g,'')
+  .replace(/(?<=\d)\s*\(\s*[+-]?\d+(?:\.\d+)?\s*%?\s*(?:-|~|至)\s*[+-]?\d+(?:\.\d+)?\s*%?\s*\)/g,'')
+  .replace(/\s/g,'').toLowerCase()
+}
+const regexEscape=text=>text.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')
+function templateMatcher(template){
+ const parts=normalizeModText(template).split(/(\{\d+\})/)
+ const positions=[]
+ const expression=parts.map(part=>{
+  const token=part.match(/^\{(\d+)\}$/)
+  if(!token)return regexEscape(part)
+  positions.push(+token[1])
+  return '([+-]?\\d+(?:\\.\\d+)?)'
+ }).join('')
+ const regex=new RegExp('^'+expression+'$')
+ return source=>{
+  const match=regex.exec(normalizeModText(source))
+  if(!match)return null
+  const values=[]
+  positions.forEach((position,index)=>{values[position]=Number(match[index+1])})
+  return values
+ }
+}
+function tierBoundsMatch(t,values){
+ const bounds=ranges(t)
+ if(t.fixed&&!values.length)return true
+ return bounds.length===values.length&&bounds.every(([lo,hi],n)=>
+  Number.isFinite(values[n])&&values[n]>=Math.min(lo,hi)&&values[n]<=Math.max(lo,hi))
+}
 function matchingTiers(f,level,value){
- return (f?.tiers||[]).filter(t=>{
-  const bounds=ranges(t)
-  return t.ilvlReq<=level&&bounds.length===1&&value>=bounds[0][0]&&value<=bounds[0][1]
+ const values=Array.isArray(value)?value:[value]
+ return (f?.tiers||[]).filter(t=>t.ilvlReq<=level&&tierBoundsMatch(t,values))
+}
+// Older shoe pools from PoB use English stat text. Match them to the corresponding
+// Taiwan template by family, side, level and the complete set of numeric bounds.
+function catalogTemplates(slug,f,t){
+ if(t.template)return [t.template]
+ const entry=globalThis.EQUIPMENT?.[slug]
+ if(!entry)return []
+ const source=f.blood?entry.blood:f.abyss?entry.abyss:entry.normal
+ let families=source.filter(row=>row.id===f.id&&row.side===f.side)
+ if(f.abyss&&!f.blood&&f.id==='Strength'){
+  const pair=f.name.includes('Dexterity')?'力量與敏捷':'力量與智慧'
+  families=families.filter(row=>row.name.includes(pair))
+ }
+ if(f.id==='ReducedAilmentDuration'){
+  const ailment=/chill/i.test(f.name)?'冰緩':/freeze/i.test(f.name)?'冰凍':'感電'
+  families=families.filter(row=>row.name.includes(ailment))
+ }
+ return families.flatMap(row=>row.tiers.filter(other=>
+  other.ilvlReq===t.ilvlReq&&JSON.stringify(ranges(other))===JSON.stringify(ranges(t))).map(other=>other.template))
+}
+function legacyTemplate(t){
+ let index=0
+ const bounds=ranges(t)
+ const text=t.statText.replace(/\(\s*[+-]?\d+(?:\.\d+)?\s*[-–—~至]\s*[+-]?\d+(?:\.\d+)?\s*\)|[+-]?\d+(?:\.\d+)?/g,token=>{
+  const range=bounds[index]
+  if(!range)return token
+  if(token.startsWith('(')||range[0]===range[1]&&Number(token)===range[0]){
+   const prefix=token.startsWith('+')?'+':''
+   return prefix+'{'+index+++'}'
+  }
+  return token
  })
+ return index===bounds.length?text:null
+}
+function templatesFor(slug,f,t){
+ const templates=catalogTemplates(slug,f,t)
+ const legacy=legacyTemplate(t)
+ if(legacy)templates.push(legacy)
+ // Existing compact exports use simplified localized one-value labels.
+ if(!t.template&&ranges(t).length===1&&labels[f.id]){
+  const prefix=t.statText.includes('%')?'%':''
+  const title=labels[f.id]
+  templates.push('+{0}'+prefix+title,'{0}'+prefix+title,'增加{0}'+prefix+title)
+  if(!t.statText.includes('%'))templates.push('+{0}'+title)
+ }
+ return [...new Set(templates.filter(Boolean))]
 }
 function inferItemTiers(item){
  if(item.block)return item
  const families=POOLS[baseMap[item.base]]||[]
  return {...item,mods:item.mods.map(mod=>{
-  if(mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||!Number.isFinite(mod.value))return mod
+  if(mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||mod.blood||!Number.isFinite(mod.value))return mod
   const family=families.find(f=>f.key===mod.key)
-  const candidates=[...new Set(matchingTiers(family,item.level,mod.value).map(t=>t.displayTier).filter(t=>Number.isInteger(t)&&t>0))].sort((a,b)=>a-b)
+  const candidates=[...new Set(matchingTiers(family,item.level,mod.values||mod.value).map(t=>t.displayTier).filter(t=>Number.isInteger(t)&&t>0))].sort((a,b)=>a-b)
   if(candidates.length===1)return {...mod,tier:candidates[0],tierCandidates:undefined,tierSource:'inferred'}
   return {...mod,tier:null,tierCandidates:candidates.length?candidates:undefined,tierSource:undefined}
  })}
 }
+function importFlags(meta){
+ meta=meta.normalize('NFKC')
+ return {
+  side:/前綴|prefix/i.test(meta)?'prefix':/後綴|suffix/i.test(meta)?'suffix':'',
+  tier:Number(meta.match(/(?:階級|階層|等級|Tier|T)\s*[:：]?\s*(\d+)/i)?.[1])||null,
+  fractured:/破裂|fractured/i.test(meta),
+  crafted:/工藝|crafted|精髓|essence/i.test(meta),
+  desecrated:/褻瀆|desecrated/i.test(meta),
+  blood:/鮮血|血鍛|bloodmark/i.test(meta)
+ }
+}
+function importCandidates(item,source,meta=''){
+ const slug=baseMap[item.base],flags=importFlags(meta)
+ const ordinary=POOLS[slug]||[]
+ const abyss=typeof ABYSS==='undefined'?[]:ABYSS[slug]||[]
+ const blood=typeof bloodFamilies==='undefined'?[]:bloodFamilies(item)
+ const selected=flags.blood?blood:flags.desecrated?abyss:flags.fractured?[...ordinary,...blood]:ordinary
+ const candidates=new Map()
+ function add(f,t,values,rule=null){
+  const key=f.key+(rule?'|crafted':'')
+  const existing=candidates.get(key)
+  if(existing){existing.tiers.push(t);return}
+  candidates.set(key,{f,tiers:[t],values,rule})
+ }
+ for(const f of selected){
+  if(flags.side&&flags.side!==f.side)continue
+  for(const t of f.tiers){
+   if(t.ilvlReq>item.level||flags.tier&&flags.tier!==t.displayTier)continue
+   if(f.blood&&!t.template&&normalizeModText(t.statText)===normalizeModText(source)){
+    add(f,t,ranges(t).map(([lo])=>lo));continue
+   }
+   for(const template of templatesFor(slug,f,t)){
+    const values=templateMatcher(template)(source)
+    if(values&&tierBoundsMatch(t,values)){add(f,t,values);break}
+   }
+  }
+ }
+ if(flags.crafted&&typeof essenceRulesFor!=='undefined'){
+  for(const rule of essenceRulesFor(item)){
+   if(!rule.template||flags.side&&rule.side!==flags.side)continue
+   const f=essenceFamily(item,rule)
+   if(!f)continue
+   const values=templateMatcher(rule.template)(source)
+   if(!values||values.length!==rule.ranges.length||!values.every((v,n)=>v>=rule.ranges[n][0]&&v<=rule.ranges[n][1]))continue
+   add(f,{displayTier:null},values,rule)
+  }
+  // A confirmed essence effect takes precedence over a coincidentally fitting ordinary tier.
+  if([...candidates.values()].some(c=>c.rule))for(const [key,c] of candidates)if(!c.rule)candidates.delete(key)
+ }
+ return [...candidates.values()].map(({f,tiers,values,rule})=>{
+  const possible=[...new Set(tiers.map(t=>t.displayTier).filter(Number.isInteger))].sort((a,b)=>a-b)
+  const tier=flags.crafted?null:flags.tier|| (possible.length===1?possible[0]:null)
+  return {text:values.length===1&&!f.localizedTitle&&!f.blood?importedModText(f,source,values):source,id:f.id,key:f.key,side:f.side,
+   value:values[0]??0,values,tier,tierSource:!flags.tier&&tier?'inferred':undefined,
+   tierCandidates:!tier&&!flags.crafted&&possible.length?possible:undefined,
+   ...(rule?{essence:rule.id,fracturable:!!f.tiers.length}:{}),
+   fractured:flags.fractured||flags.blood||!!f.blood,crafted:flags.crafted,desecrated:flags.desecrated,blood:!!f.blood}
+ })
+}
+function addImportedGroup(item,lines,meta){
+ const source=lines.join('\n')
+ const candidates=importCandidates(item,source,meta)
+ if(candidates.length===1&&!item.mods.some(m=>m.id===candidates[0].id)){
+  item.mods.push(candidates[0]);return
+ }
+ const flags=importFlags(meta)
+ item.block||=candidates.length>1?'詞綴可能屬於多個家族，請用進階複製確認':'含未辨識詞綴或數值超出詞池，暫停試算'
+ item.mods.push({text:lines.join(' ／ '),side:flags.side||undefined,tier:flags.tier,value:0,values:[],fractured:flags.fractured,crafted:flags.crafted,desecrated:flags.desecrated})
+}
+function addUngrouped(item,lines){
+ if(lines.length>64){item.block||='詞綴行數超出已知裝備範圍，請使用進階複製';item.extra.push(...lines);return}
+ // Plain Ctrl+C loses affix boundaries. Use complete templates, rather than
+ // splitting hybrid modifiers by line, and accept only a unique legal partition.
+ const cap=item.rarity===2?rareCap(item):item.rarity
+ function search(offset,mods){
+  if(offset===lines.length)return [mods]
+  const occupied=[...item.mods,...mods]
+  const results=[]
+  for(let end=offset+1;end<=Math.min(lines.length,offset+8);end++){
+   for(const candidate of importCandidates(item,lines.slice(offset,end).join('\n'))){
+    if(occupied.some(m=>m.id===candidate.id)||occupied.filter(m=>m.side===candidate.side).length>=cap)continue
+    results.push(...search(end,[...mods,candidate]))
+    if(results.length>1)return results
+   }
+  }
+  return results
+ }
+ const results=search(0,[])
+ if(results.length===1){item.mods.push(...results[0]);return}
+ if(results.length>1)item.block||='複合詞綴分組有歧義，請使用 Ctrl+Alt+C'
+ else item.block||='含未辨識詞綴或數值超出詞池，暫停試算'
+ // Preserve recognizable individual lines for inspection even if the whole item is unsafe.
+ for(const line of lines)addImportedGroup(item,[line],'')
+}
+
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
  const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
@@ -101,40 +262,35 @@ function parse(raw){
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
  const rows=POOLS[baseMap[base]]||[]
  if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last))item.block='此基底或稀有度目前只供檢視'
- if(/已[汙污]染|Corrupted|未鑑定|Unidentified|褻瀆|desecrated|已鏡像|Mirrored/i.test(raw))item.block='特殊狀態裝備只供檢視'
- let meta='',group,implicitCount=0
+ if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
+ let meta='',group=[],ungrouped=[],implicitCount=0
+ function flush(){
+  if(group.length){addImportedGroup(item,group,meta);group=[]}
+  if(ungrouped.length){addUngrouped(item,ungrouped);ungrouped=[]}
+ }
  for(const line of lines.slice(li+1)){
-  if(/^-{4,}$/.test(line)){meta='';group=null;continue}
+  if(/^-{4,}$/.test(line)){flush();meta='';continue}
   const property=importedProperty(line)
-  if(property){item.extra.push(property);continue}
+  if(property){flush();item.extra.push(property);continue}
   if(compact&&/^Implicits\s*[:：]\s*\d+$/i.test(line)){
-   implicitCount=Number(line.split(/[:：]/)[1]);continue
+   flush();implicitCount=Number(line.split(/[:：]/)[1]);continue
   }
   if(implicitCount>0){item.extra.push(line);implicitCount--;continue}
-  if(line.startsWith('{')){meta=line;group=null;continue}
-  if(/implicit|固定|基礎詞綴|附魔|enchant|符文|rune|插槽|品質|需求|天賦|^[(（]/i.test(meta+' '+line)){item.extra.push(line);continue}
-  if(meta&&group){group.text+=' ／ '+line;item.block='複合詞綴需進一步核對';continue}
-  const clean=line.replace(/[（(]\s*\d+(?:\.\d+)?\s*[-–—~至]\s*\d+(?:\.\d+)?\s*[)）]/g,'')
-  const values=clean.match(/\d+(?:\.\d+)?/g)||[]
-  let id=patterns.find(([p])=>p.test(clean))?.[1]
-  if(id==='BaseLocalDefences'&&clean.includes('%'))id='DefencesPercent'
-  const side=/前綴|prefix/i.test(meta)?'prefix':/後綴|suffix/i.test(meta)?'suffix':''
-  const shape=s=>s.replace(/\s/g,'').replace(/[+-]?\d+(?:\.\d+)?/g,'#').replace(/\+#/g,'#')
-  const exact=rows.filter(x=>!side||side===x.side).filter(x=>x.tiers.some(t=>t.template&&shape(t.template.replace(/\{\d+\}/g,'0'))===shape(clean)))
-  const f=exact.length===1?exact[0]:rows.find(x=>x.id===id&&(!side||side===x.side))
-  if(f)id=f.id
-  if(!side&&id==='StunThreshold'&&item.mods.some(m=>m.id==='DefencesPercent'))item.block||='無法判定複合詞綴，請改用進階複製'
-  const tier=Number(meta.match(/(?:階級|階層|等級|Tier|T)\s*[:：]?\s*(\d+)/i)?.[1])||null
-  const value=Number(values[0])
-  const choices=matchingTiers(f,item.level,value)
-  if((tier&&!choices.some(t=>t.displayTier===tier))||!choices.length||values.length!==1||item.mods.some(m=>m.id===id)||/元素傷害|偏斜|複合/.test(line))item.block||='含未辨識或複合詞綴，暫停試算'
-  group={text:importedModText(f,line,values),id,key:f?.key,tier,side:side||f?.side,value,
-   fractured:/破裂|fractured/i.test(meta),crafted:/工藝|crafted/i.test(meta),desecrated:/褻瀆|desecrated/i.test(meta)}
-  item.mods.push(group)
+  if(line.startsWith('{')){flush();meta=line;continue}
+  if((!/前綴|後綴|prefix|suffix/i.test(meta)&&/implicit|固定|基礎詞綴|附魔|enchant|插槽|需求|品質|rune/i.test(meta))||
+     /\((?:implicit|enchant|rune|固定(?:詞綴)?|附魔|符文)\)\s*$/i.test(line.normalize('NFKC'))||
+     /^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)){
+   flush();item.extra.push(line);continue
+  }
+  if(meta)group.push(line)
+  else ungrouped.push(line)
  }
+ flush()
+
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
+ if(item.mods.filter(m=>m.desecrated).length>1||item.mods.filter(m=>m.blood).length>1||item.mods.filter(m=>m.crafted).length>1||item.mods.some(m=>m.desecrated&&m.fractured))item.block||='特殊詞綴數量或組合不符，請確認進階複製內容'
  if(item.mods.length>(item.rarity===2?rareCap(item)*2:item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
  return inferItemTiers(item)
 }
@@ -180,11 +336,12 @@ function roll(i,a,options=outcomes(i,a),rng=Math.random){
  const mods=i.mods.filter((m,n)=>n!==o.remove)
  if(o.f){
   const {f,t}=o
-  const vals=ranges(t).map(([lo,hi])=>{
+  const vals=(t.fixed?[]:ranges(t)).map(([lo,hi])=>{
    const scale=Math.max(1,10**Math.max(...[lo,hi].map(v=>(String(v).split('.')[1]||'').length)),f.id==='LifeRegeneration'||f.id==='DodgeRoll'?10:1)
    return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
   })
-  mods.push({text:t.template?t.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals[+n]??0)):f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,tier:t.displayTier,key:f.key,id:f.id,side:f.side})
+  const template=t.template||(vals.length>1?catalogTemplates(baseMap[i.base],f,t)[0]:null)
+  mods.push({text:template?template.replace(/\{(\d+)\}/g,(_,n)=>String(vals[+n]??0)):f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,values:vals,tier:t.displayTier,blood:!!f.blood,key:f.key,id:f.id,side:f.side})
  }
  return {...i,mods,rarity:a===0?1:a===2?2:i.rarity}
 }
