@@ -44,23 +44,31 @@ const patterns=[
 ]
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
- const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim()).filter(Boolean)
+ const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
  const ri=lines.findIndex(x=>/^(稀有度|Rarity)\s*[:：]/i.test(x))
  const li=lines.findIndex(x=>/^(物品等級|Item Level)\s*[:：]/i.test(x))
  const sep=lines.findIndex(x=>/^-{4,}$/.test(x))
- if(ri<0||sep<=ri+1||li<=sep)throw Error('無法辨識裝備，請在物品上按 Ctrl+Alt+C 後貼上')
- const head=lines.slice(ri+1,sep),last=head.at(-1)
- const base=Object.keys(baseMap).find(x=>last===x||last.includes(x))||last
+ const compact=sep===-1||sep>li
+ const headerEnd=compact?li:sep
+ if(ri<0||li<=ri+1||headerEnd<=ri+1||(!compact&&li<=sep))throw Error('無法辨識裝備，請確認稀有度、基底及物品等級')
+ const head=lines.slice(ri+1,headerEnd),last=head.at(-1)
+ const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>last.toLowerCase().includes(name.toLowerCase()))
+ const base=Object.keys(baseMap).find(x=>last===x||last.includes(x))||(english?ENGLISH_BASES[english]:last)
  const item=create(base,Number(lines[li].split(/[:：]/)[1]))
- item.name=head[0]
+ item.name=head.length===1&&english&&last.toLowerCase()===english.toLowerCase()?base:head[0]
  const r=lines[ri].split(/[:：]/)[1].trim()
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
  const rows=POOLS[baseMap[base]]||[]
- if(!rows.length||item.rarity<0||item.rarity>2||/符鍛/.test(last))item.block='此基底或稀有度目前只供檢視'
+ if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last))item.block='此基底或稀有度目前只供檢視'
  if(/已[汙污]染|Corrupted|未鑑定|Unidentified|褻瀆|desecrated|已鏡像|Mirrored/i.test(raw))item.block='特殊狀態裝備只供檢視'
- let meta='',group
+ let meta='',group,implicitCount=0
  for(const line of lines.slice(li+1)){
   if(/^-{4,}$/.test(line)){meta='';group=null;continue}
+  if(compact&&/^LevelReq\s*[:：]\s*\d+$/i.test(line)){item.extra.push(line);continue}
+  if(compact&&/^Implicits\s*[:：]\s*\d+$/i.test(line)){
+   implicitCount=Number(line.split(/[:：]/)[1]);continue
+  }
+  if(implicitCount>0){item.extra.push(line);implicitCount--;continue}
   if(line.startsWith('{')){meta=line;group=null;continue}
   if(/implicit|固定|基礎詞綴|附魔|enchant|符文|rune|插槽|品質|需求|天賦|^[(（]/i.test(meta+' '+line)){item.extra.push(line);continue}
   if(meta&&group){group.text+=' ／ '+line;item.block='複合詞綴需進一步核對';continue}
@@ -79,6 +87,7 @@ function parse(raw){
    fractured:/破裂|fractured/i.test(meta),crafted:/工藝|crafted/i.test(meta),desecrated:/褻瀆|desecrated/i.test(meta)}
   item.mods.push(group)
  }
+ if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
  if(item.mods.length>item.rarity*2+(item.rarity===2?2:0)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?3:item.rarity)))item.block||='詞綴位置異常，請用進階複製'

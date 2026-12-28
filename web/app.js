@@ -206,15 +206,33 @@ function refreshPrices(){
 }
 const bridge=window.chrome?.webview
 $('fetch').onclick=()=>{bridge?.postMessage('rates');$('source').textContent='正在讀取流亡2編年史…'}
-$('paste').onclick=()=>bridge?.postMessage('paste')
+$('paste').onclick=()=>{
+ $('importText').value=''
+ $('importError').hidden=true
+ $('importDialog').showModal()
+ $('importText').focus()
+}
+$('importText').oninput=()=>{$('importError').hidden=true}
+$('importConfirm').onclick=()=>{
+ try{
+  loadItem(parse($('importText').value))
+  $('importDialog').close()
+ }catch(error){
+  $('importError').textContent=error.message
+  $('importError').hidden=false
+ }
+}
 const receive=safe(text=>loadItem(parse(text)))
-document.addEventListener('paste',e=>{if(e.target.tagName!=='INPUT'){e.preventDefault();receive(e.clipboardData.getData('text/plain'))}})
+document.addEventListener('paste',e=>{if(!e.target.closest?.('input,textarea,[contenteditable]')&&!document.querySelector('dialog[open]')){e.preventDefault();receive(e.clipboardData.getData('text/plain'))}})
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key.toLowerCase()==='z'&&e.target.tagName!=='INPUT'&&!document.querySelector('dialog[open]'))$('undo').click()
 })
 bridge?.addEventListener('message',e=>{
  const n=e.data.indexOf('\n'),kind=e.data.slice(0,n),s=e.data.slice(n+1)
- if(kind==='item')receive(s)
+ if(kind==='item'){
+  if($('importDialog').open){$('importText').value=s;$('importError').hidden=true}
+  else receive(s)
+ }
  if(kind==='error'){msg(s);if($('config').open)$('source').textContent=s}
  if(kind==='rates'){
   const data=rates(s),sources=[]

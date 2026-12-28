@@ -108,6 +108,9 @@ summary{cursor:pointer;color:var(--gold);padding:8px 5px}
 dialog{width:500px;max-height:90vh;color:#e9ddca;padding:19px;border-color:#896735}
 dialog h2{margin:-19px -19px 14px}
 dialog::backdrop{background:#000b}
+#importDialog{width:min(620px,92vw)}
+#importText{display:block;width:100%;min-height:220px;max-height:45vh;resize:vertical;padding:12px;border:1px solid var(--edge);background:#171512;color:#eee6da;font:14px/1.6 "Microsoft JhengHei UI",sans-serif}
+#importError{overflow-wrap:anywhere}
 #past{margin-bottom:14px}
 #config{width:620px;overflow:auto}
 #prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}

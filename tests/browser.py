@@ -28,6 +28,24 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   for name,value in [('低階肉體精髓','3'),('破裂石','2'),('鮮紅皮革','1'),('艾爾德拉的血瓶','2')]:
    p.locator('#prices label').filter(has_text=name).locator('input').fill(value)
   p.click('#config .close')
+  before=p.inner_text('#gear')
+  p.click('#paste')
+  assert p.locator('#importDialog').is_visible()
+  p.fill('#importText','無法辨識的裝備')
+  p.click('#importConfirm')
+  assert p.locator('#importError').is_visible() and p.locator('#importDialog').is_visible()
+  assert p.inner_text('#gear')==before
+  compact='Rarity: MAGIC\nIron Greaves\nItem Level: 75\nLevelReq: 75\nImplicits: 0\n+1 to maximum Life'
+  p.fill('#importText',compact)
+  assert not p.evaluate("""()=>{const d=new DataTransfer();d.setData('text/plain','test');const e=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true});document.querySelector('#importText').dispatchEvent(e);return e.defaultPrevented}""")
+  assert p.inner_text('#gear')==before
+  p.click('#importConfirm')
+  assert not p.locator('#importDialog').is_visible()
+  assert '鐵鍛脛甲' in p.inner_text('#gear') and '+1 to maximum Life' in p.inner_text('#gear') and '物品等級 75' in p.inner_text('#gear')
+  p.click('#paste')
+  p.fill('#importText','其他文字')
+  p.locator('#importDialog .close').click()
+  assert '+1 to maximum Life' in p.inner_text('#gear')
   paste('魔法','+1% 火焰抗性')
   p.click('#plan')
   groups=['普通前綴','普通後綴','褻瀆前綴','血鍛後綴']
@@ -83,6 +101,15 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#calc')
   p.get_by_role('button',name='模擬標記並重鑄',exact=False).click()
   assert '賦予技能：分解' in p.inner_text('#gear') and '破裂' in p.inner_text('#gear')
+  if Path('web/data.js').exists():
+   shutil.copyfile('web/data.js',root/'data.js')
+   p.reload()
+   p.click('#paste')
+   p.fill('#importText','Rarity: MAGIC\nDragonscale Boots\nItem Level: 75\nLevelReq: 75\nImplicits: 0\n+153 to maximum Life')
+   p.click('#importConfirm')
+   assert not p.locator('#importDialog').is_visible()
+   assert '龍鱗長靴' in p.inner_text('#gear') and '+153 to maximum Life' in p.inner_text('#gear')
+   assert p.locator('#tools button[data-action="1"]').is_enabled()
   assert not errors,errors
   print('PASS Chromium: paste, prices, goals, essence, undo, fracture cost, locked fracture, multiple marks and blood reforge')
  finally:
