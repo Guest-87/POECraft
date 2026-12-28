@@ -181,15 +181,18 @@ function roll(i,a,options=outcomes(i,a),rng=Math.random){
  }
  return {...i,mods,rarity:a===0?1:a===2?2:i.rarity}
 }
-function daily(html,quotes){
+function daily(html,quotes,unit='崇高石'){
  const result={}
  if(!Object.keys(quotes).length||!html.includes('TW Realm Economy')||!html.includes('24h volume traded'))return result
  for(const [row] of html.matchAll(/<tr>[^]*?<\/tr>/g)){
   const fields=row.replace(/<[^>]*>/g,' ').trim().split(/\s+/)
-  if(fields.length!==5||fields[3]!=='崇高石')continue
+  if(fields.length!==5||fields[3]!==unit)continue
   const [qty,name,ex,,vol]=fields
-  if(Number(vol.replaceAll(',',''))>0&&Number(qty)>0&&Number(ex)>0&&Number.isFinite(ex/qty))
-   result[name]=ex/qty
+  const volume=Number(vol.replaceAll(',','')),price=ex/qty
+  if(volume>0&&Number(qty)>0&&Number(ex)>0&&Number.isFinite(price)){
+   if(unit==='神聖石'&&(volume<100||price<.25))continue
+   result[name]=price
+  }
  }
  return result
 }

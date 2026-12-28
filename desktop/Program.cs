@@ -88,6 +88,8 @@ class CraftWindow : Form {
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("POECraft/0.1");
                 var html=await client.GetStringAsync("https://poe2db.tw/tw/Economy_exalted");
                 Send("rates",html);
+                try{Send("divineRates",await client.GetStringAsync("https://poe2db.tw/tw/Economy_divine"));}
+                catch{Send("divineRates","");}
             }
         }catch{Send("error","行情連線失敗，請手動輸入匯率");}
         finally{fetching=false;}

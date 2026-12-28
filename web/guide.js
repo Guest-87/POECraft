@@ -61,11 +61,11 @@ function showGuide(){
  const i=current(),box=$('guideSteps')
  steps=[]
  box.replaceChildren()
- const say=(s,warning=false)=>{
+ const say=(s,warning=false,target=box)=>{
   const p=document.createElement('p')
   p.textContent=s
   if(warning)p.className='warn'
-  box.append(p)
+  target.append(p)
  }
  const add=html=>box.insertAdjacentHTML('beforeend',html)
  const bone=i.mods.find(m=>m.desecrated)
@@ -74,15 +74,21 @@ function showGuide(){
  if(!goals.length)return say('請先新增目標詞綴。要找深淵專屬詞，請選清單下方「褻瀆」項目。')
  const context=planningContext()
  if(context.limit==null)return say('預算開關已開啟，請設定預算及所選通貨匯率。')
- add('<h3>前綴 '+count(i,'prefix')+'/3　後綴 '+count(i,'suffix')+'/3 <small>稀有裝備上限</small></h3>')
+ const notes=document.createElement('details')
+ notes.className='planner-notes'
+ notes.innerHTML='<summary>注意事項</summary><div></div>'
+ box.append(notes)
+ const noteBody=notes.lastElementChild
+ const note=s=>say(s,false,noteBody)
+ noteBody.insertAdjacentHTML('beforeend','<h3>前綴 '+count(i,'prefix')+'/3　後綴 '+count(i,'suffix')+'/3 <small>稀有裝備上限</small></h3>')
  const {priceMap,rebuild,limit}=context
  const advanced=advancedPlan(i,goals,need,locked,priceMap,limit,restart,grade,rebuild)
  const fracture=fractureAnalysis(i)
- say('破裂準備 · 先做好目標詞，再補至四條可破裂詞，建議在褻瀆前破裂。可破裂 '+fracture.eligible.length+' 條，褻瀆 '+i.mods.filter(m=>m.desecrated).length+' 條。'+(fracture.reason||'命中後再做其他詞，失敗無法復原。'))
+ note('破裂準備 · 先做好目標詞，再補至四條可破裂詞，建議在褻瀆前破裂。可破裂 '+fracture.eligible.length+' 條，褻瀆 '+i.mods.filter(m=>m.desecrated).length+' 條。'+(fracture.reason||'命中後再做其他詞，失敗無法復原。'))
  if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart&&!locked.length?'請換底重做。':'保留原裝備，不能重試。'),true)
  if(!done){
   const result=mixedSearch(i,goals,need,locked,priceMap,limit,rebuild)
-  say('依裝備狀態搜尋，不限制成功步驟數，安全清除錯詞可在原裝備各步重試。'+(result.truncated?'部分候選達到搜尋或驗算上限。':'')+(context.priced?'':'依期望通貨用量比較。')+(rebuild==null?'其他失敗即停。':'其他失敗換底。'))
+  note('依裝備狀態搜尋，不限制成功步驟數，安全清除錯詞可在原裝備各步重試。'+(result.truncated?'部分候選達到搜尋或驗算上限。':'')+(context.priced?'':'依期望通貨用量比較。')+(rebuild==null?'其他失敗即停。':'其他失敗換底。'))
   for(const empirical of [false,true]){
    const candidates=result.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)
    if(context.preference===2)candidates.sort((a,b)=>(b.within??-1)-(a.within??-1))
@@ -90,17 +96,17 @@ function showGuide(){
    const best=candidates[0]
    if(!best)continue
    const heading=empirical?'深淵、重鑄及組合工藝估計（另列）':context.preference===2?'預算內成功率優先':context.preference===1?'單輪成功率優先':best.expected==null?'單輪候選':'已比較路線最低期望'
-   const quantities=routeQuantities(best.path,rebuild),amount=quantities.complete?formatDivineCost(usageDivineCost(quantities.totals,quantities.rebuilds,context.rebuildD)):null
-   add('<div class="card"><b>'+heading+'</b><br>'+esc(best.path.map(x=>(x.items||[]).map(materialLabel).join('＋')+' '+x.label+' ('+pct(x.p)+')').join(' → '))+'<br>'+(amount?'期望總成本 '+esc(amount)+' · ':'')+(quantities.complete?'達標流程':'每輪')+'預估用量 '+formatQuantity(quantities.totals.reduce((sum,[,n])=>sum+n,0))+' 顆'+(context.enabled?' · 預算內達標 '+(best.within==null?'超出計算限制':pct(best.within)):'')+'</div>')
+   const quantities=routeQuantities(best.path,rebuild),amount=formatDivineCost(usageDivineCost(quantities.totals,quantities.rebuilds,context.rebuildD))
+   add('<div class="card"><b>'+heading+'</b><br>'+esc(best.path.map(x=>(x.items||[]).map(materialLabel).join('＋')+' '+x.label+' ('+pct(x.p)+')').join(' → '))+'<br>'+(amount?(quantities.complete?'期望總成本 ':'單輪期望支出 ')+esc(amount):'材料用量見下方')+(context.enabled?' · 預算內達標 '+(best.within==null?'超出計算限制':pct(best.within)):'')+'</div>')
    add('<details class="card"><summary>各步預估用量</summary>'+quantities.steps.map((step,index)=>'<p>第 '+(index+1)+' 步 · '+esc(best.path[index].label.split('；')[0])+' · 平均 '+formatQuantity(step.attempts)+' 次，原地重試 '+formatQuantity(step.retries)+' 次<br>'+esc(step.usage.map(([name,count])=>materialLabel(name)+' × '+formatQuantity(count)).join('、'))+'</p>').join('')+'</details>')
    const marks=best.path[0].forge
    if(marks)add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterials[m.grade]),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterials[m.grade]))))
   }
-  if(!result.paths.length)say('目前搜尋沒有達成全部指定目標的候選。')
-  if(context.enabled&&result.missing.length)say('混合搜尋缺價 · '+result.missing.join('、'))
+  if(!result.paths.length)note('目前搜尋沒有達成全部指定目標的候選。')
+  if(context.enabled&&result.missing.length)note('混合搜尋缺價 · '+result.missing.join('、'))
  }
- say('以下為單項操作。移除與破裂按等機率估算，未經實測。')
- add('<div class="card"><b>混合工藝有限搜尋</b><br>'+esc(advanced.message)+'<br><small>'+esc(advanced.version)+'。深淵揭露機率未驗證，不列入最低成本結論。</small></div>')
+ note('以下為單項操作。移除與破裂按等機率估算，未經實測。')
+ noteBody.insertAdjacentHTML('beforeend','<div class="card"><b>混合工藝有限搜尋</b><br>'+esc(advanced.message)+'<br><small>'+esc(advanced.version)+'。深淵揭露機率未驗證，不列入最低成本結論。</small></div>')
  for(const route of advanced.routes){
   const estimate=expense(route.materials)
   const expected=context.priced&&route.expected!=null?divineMoney(route.expected):null
@@ -163,7 +169,7 @@ function showGuide(){
    panel.append(button);box.append(panel);refresh()
   }
  }
- if(pending.length>1)say('以下分別比較剩餘目標的下一步，還需達成 '+must+' 項。每一步都會重算。')
+ if(pending.length>1)note('以下分別比較剩餘目標的下一步，還需達成 '+must+' 項。每一步都會重算。')
  for(const g of pending){
   const f=rows().find(x=>x.key===g.key),s=f.side,other=opposite(s)
   const existing=i.mods.find(m=>m.id===f.id)

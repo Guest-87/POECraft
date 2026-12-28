@@ -14,7 +14,7 @@ function revealChance(rows,g){
 }
 
 function searchStateKey(item,locked){
- const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,locked.indexOf(m)]))
+ const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,locked.indexOf(m),m.bloodPrep?.map(v=>[v.mod.key,v.p])]))
  return item.rarity+'|'+mods.sort().join('|')
 }
 function searchHeap(){
@@ -97,6 +97,33 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   const families=allFamilies(i),goalIds=new Set(goals.map(g=>families.find(f=>f.key===g.key)?.id))
   const pendingFamilies=goals.filter(g=>!matches(i,g)).map(g=>({g,f:families.find(f=>f.key===g.key)})).filter(x=>x.f)
   const needsBlood=pendingFamilies.some(x=>x.f.blood)
+  const prep=i.mods.find(m=>m.bloodPrep)
+  if(prep){
+   // 暫用後綴只保留其候選分布；完成稀有度前置後立即替換為血鍛結果。
+   if(i.rarity===2){
+    for(const {f,g} of pendingFamilies.filter(x=>x.f.blood)){
+     const marks=[{mod:prep,grade:4}],next=forgePreparation(i,marks,locked)
+     if(!next)continue
+     const p=targetChance(forgePool(next,marks[0]),g)
+     push({...next,mods:[...next.mods,{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier,fractured:true}]},[forgeMaterials[4]],p,'重鑄 任意暫用後綴 → '+g.title,true,null,null,marks)
+    }
+   }else if(i.rarity===1){
+    for(const {f,g} of pendingFamilies.filter(x=>!x.f.abyss&&x.f.side==='prefix'))for(const a of actions(i).filter(a=>a===1||a===2))for(let k=0;k<grades.length;k++){
+     for(const directedSide of a===2?[false,true]:[false]){
+      let p=0
+      for(const variant of prep.bloodPrep){
+       const concrete={...i,mods:i.mods.map(m=>m===prep?variant.mod:m)}
+       const rows=outcomes(concrete,a,k)
+       p+=variant.p*targetChance(directedSide?normalize(rows.filter(o=>o.f.side==='prefix')):rows,g)
+      }
+      const next={...i,rarity:a===2?2:1,mods:[...i.mods,{id:f.id,key:f.key,side:f.side,tier:g.tier,value:g.min}]}
+      const items=directedSide?[omen('prefix','加冕'),grades[k]+coins[a]]:[grades[k]+coins[a]]
+      push(next,items,p,g.title)
+     }
+    }
+   }
+   continue
+  }
   // 血鍛必須先有一條可替換後綴；升級稀有度時也允許非目標詞作為後續工藝材料。
   function filler(action,side=null){
    const outcomesForAction=outcomes(i,action,0)
@@ -108,11 +135,21 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     if(previous)previous.p+=row.p
     else byFamily.set(row.f.key,{...row})
    }
+   const materials=side?[omen(side,action===2?'加冕':'提升'),coins[action]]:[coins[action]]
+   if(needsBlood&&!i.mods.some(m=>m.fractured)&&(!i.mods.some(m=>m.side==='suffix'&&!m.crafted&&!m.desecrated&&!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g))))){
+    const suffixes=[...byFamily.values()].filter(({f})=>f.side==='suffix'&&!families.some(x=>!x.abyss&&x.id===f.id&&x.side==='prefix'))
+    const total=suffixes.reduce((sum,row)=>sum+row.p,0)
+    if(total>0){
+     const variants=suffixes.map(({f,t,p})=>({p:p/total,mod:{id:f.id,key:f.key,side:'suffix',value:ranges(t)[0]?.[0]??0,tier:t.displayTier}})).sort((a,b)=>a.mod.key.localeCompare(b.mod.key))
+     const mod={id:'bloodPrep',key:'bloodPrep',side:'suffix',text:'任意可替換後綴（血鍛前置）',bloodPrep:variants}
+     const next={...i,rarity:action===0?1:action===2?2:i.rarity,mods:[...i.mods,mod]}
+     push(next,materials,total,'準備暫用後綴：任意可替換詞綴')
+    }
+   }
    for(const {f,t,p} of byFamily.values()){
     const value=ranges(t)[0]?.[0]??0
     const mod={id:f.id,key:f.key,side:f.side,value,tier:t.displayTier,text:f.title+'（暫用詞）'}
     const next={...i,rarity:action===0?1:action===2?2:i.rarity,mods:[...i.mods,mod]}
-    const materials=side?[omen(side,action===2?'加冕':'提升'),coins[action]]:[coins[action]]
     push(next,materials,p,'準備暫用'+sideName[f.side]+'：'+f.title)
    }
   }
@@ -124,7 +161,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   if(needsBlood&&i.rarity===2&&!i.mods.some(m=>m.fractured)&&count(i,'suffix')<3&&
      !i.mods.some(m=>m.side==='suffix'&&!m.crafted&&!m.desecrated&&!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))){
    filler(3,'suffix')
-   if(count(i,'prefix')===3)filler(3)
+   filler(3)
   }
   if(bone&&!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g)))
    push({...i,mods:i.mods.filter(m=>m!==bone)},cleanup,1,'移除卡詞')

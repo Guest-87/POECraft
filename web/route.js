@@ -40,7 +40,6 @@ function resetRouteView(){
 function routeMetric(value){return Number.isFinite(value)?pct(value):'未能估計'}
 function routeCost(route){
  const usage=route.usage||routeQuantities(route.path,routeRebuild)
- if(!usage.complete)return null
  return formatDivineCost(usageDivineCost(usage.totals,usage.rebuilds,routeContext.rebuildD))
 }
 
@@ -87,18 +86,18 @@ function renderRoutePlan(){
  const usage=chosen.usage,cost=routeCost(chosen)
  const choices=routeCandidates.map((route,index)=>{
   const empirical=route.path.some(step=>step.empirical)
-  const amount=routeCost(route),quantity=route.usage.totals.reduce((sum,[,count])=>sum+count,0)
-  return '<button class="route-choice'+(index===selectedRoute?' active':'')+'" data-route-choice="'+index+'" aria-pressed="'+(index===selectedRoute)+'"><b>方案 '+(index+1)+' · '+(empirical?'經驗估計':'已建模')+' · '+esc(route.basis)+'</b><small>'+esc(routeStepTitle(route.path[0]))+' · '+route.path.length+' 步</small><span>'+(amount?'期望 '+esc(amount):'預估用量 '+formatQuantity(quantity)+' 顆')+(routeContext.enabled?'　預算內 '+routeMetric(route.within):'')+'</span></button>'
+  const amount=routeCost(route)
+  return '<button class="route-choice'+(index===selectedRoute?' active':'')+'" data-route-choice="'+index+'" aria-pressed="'+(index===selectedRoute)+'"><b>方案 '+(index+1)+' · '+(empirical?'經驗估計':'已建模')+' · '+esc(route.basis)+'</b><small>'+esc(routeStepTitle(route.path[0]))+' · '+route.path.length+' 步</small><span>'+(amount?(route.usage.complete?'期望總成本 ':'單輪期望支出 ')+esc(amount):'材料用量見下方')+(routeContext.enabled?'　預算內 '+routeMetric(route.within):'')+'</span></button>'
  }).join('')
  box.innerHTML='<div class="route-choices">'+choices+'</div><div class="route-heading"><h3>整體路線</h3><small>'+esc(goals.length+' 項目標中至少達成 '+need+' 項')+'</small></div>'+
   '<div class="route-sequence">'+path.map((step,index)=>'<button data-route-jump="'+index+'"><span class="route-number">'+(index+1)+'</span><b>'+esc(routeStepTitle(step))+'</b><small>'+esc(step.items.map(materialLabel).join('、'))+' · 平均 '+formatQuantity(usage.steps[index].attempts)+' 次</small></button>').join('')+'</div>'+
   routeComparison(first,last,'起始裝備','代表達標裝備')+
-  '<div class="route-overall">'+(cost?'<div><small>期望總成本</small><b>'+esc(cost)+'</b></div>':'')+(routeContext.enabled?'<div><small>預算內達標率</small><b>'+routeMetric(chosen.within)+'</b></div>':'')+'<div><small>'+(usage.complete?'預估換底重建次數':'單輪最終達標率')+'</small><b>'+(usage.complete?formatQuantity(usage.rebuilds)+' 次':pct(usage.reach))+'</b></div><div><small>首次流程命中率</small><b>'+pct(chosen.p)+'</b></div></div>'+
+  '<div class="route-overall">'+(cost?'<div><small>'+(usage.complete?'期望總成本':'單輪期望支出')+'</small><b>'+esc(cost)+'</b></div>':'')+(routeContext.enabled?'<div><small>預算內達標率</small><b>'+routeMetric(chosen.within)+'</b></div>':'')+'<div><small>'+(usage.complete?'預估換底重建次數':'單輪最終達標率')+'</small><b>'+(usage.complete?formatQuantity(usage.rebuilds)+' 次':pct(usage.reach))+'</b></div><div><small>首次流程命中率</small><b>'+pct(chosen.p)+'</b></div></div>'+
   '<h3>'+(usage.complete?'達標流程':'單輪')+'預估通貨總用量</h3>'+routeUsageList(usage.totals)+
   '<div class="route-heading"><h3>製作步驟</h3><button id="openRouteSimulator">前往步驟模擬</button></div>'+
   path.map((step,index)=>routeStepCard(step,index,usage.steps[index],usage.complete)).join('')+
-  '<p class="route-hint">依裝備狀態搜尋，未限制成功步驟數。裝備變化為代表狀態，深淵及重鑄等經驗估計獨立標示。'+(routeTruncated?'部分候選達到狀態搜尋或預算驗算上限，結果為已比較路線。':'')+(!routeContext.priced?'未啟用價格限制，依期望材料數量比較；已知價格另列 D 等值。':'')+(routeContext.canRestart&&routeContext.rebuildD==null?'換底重建材料費未提供，未列入金額。':'')+'</p>'+
-  (routeContext.enabled&&routeExclusions.length?'<p class="warn">以下缺價工藝未納入比較：'+esc(routeExclusions.join('、'))+'</p>':'')
+  '<details class="planner-notes"><summary>注意事項</summary><p class="route-hint">依裝備狀態搜尋，未限制成功步驟數。裝備變化為代表狀態，深淵及重鑄等經驗估計獨立標示。'+(routeTruncated?'部分候選達到狀態搜尋或預算驗算上限，結果為已比較路線。':'')+(!routeContext.priced?'未啟用價格限制，依期望材料數量比較；已知價格另列 D 等值。':'')+(routeContext.canRestart&&routeContext.rebuildD==null?'換底重建材料費未提供，未列入金額。':'')+'</p>'+
+  (routeContext.enabled&&routeExclusions.length?'<p class="warn">以下缺價工藝未納入比較：'+esc(routeExclusions.join('、'))+'</p>':'')+'</details>'
 }
 
 function showRoutePlan(){
@@ -125,7 +124,7 @@ function showRoutePlan(){
  if(!context.enabled&&!context.priced&&prices[6]>0&&(!context.canRestart||context.rebuildActual!=null)){
   const known=mixedSearch(i,goals,need,locked,context.actual,Infinity,context.rebuildActual)
   routeTruncated||=known.truncated
-  select(known.paths.filter(r=>r.expected!=null),context.rebuildActual,'已報價成本')
+  select(known.paths,context.rebuildActual,'已報價成本')
  }
  select(result.paths,routeRebuild,context.priced?'成本優先':'用量優先')
  if(!routeCandidates.length){

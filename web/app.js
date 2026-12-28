@@ -39,7 +39,7 @@ function planningContext(){
  const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
  const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
  const input=$('rebuild'),canRestart=restart&&!locked.length
- const rebuildD=canRestart?(current().rarity===0?0:input.value!==''&&input.validity.valid?+input.value:null):null
+ const rebuildD=canRestart?(input.value!==''&&input.validity.valid?+input.value:current().rarity===0?0:null):null
  const rebuildActual=rebuildD===0?0:rebuildD!=null&&prices[6]>0?rebuildD*prices[6]:null
  const rebuild=!canRestart?null:priced?(rebuildActual??(enabled?null:0)):0
  return {enabled,priced,actual,priceMap,limit,rebuild,rebuildD,rebuildActual,canRestart,preference:enabled?preference:0}
@@ -291,6 +291,17 @@ bridge?.addEventListener('message',e=>{
   else receive(s)
  }
  if(kind==='error'){msg(s);if($('config').open)$('source').textContent=s}
+ if(kind==='divineRates'){
+  const day=daily(s,prices[6]>0?{DIV:{v:prices[6]}}:{},'神聖石')
+  let updated=0
+  names.forEach((name,k)=>{
+   if(k!==3&&k!==5&&k!==6&&day[name]>0){
+    prices[k]=day[name]*prices[6];$('price'+k).value=num(prices[k]);updated++
+   }
+  })
+  $('source').textContent+=updated?' 神聖石直接成交更新 '+updated+' 項。':' 無可用神聖石直接成交。'
+  refreshPrices()
+ }
  if(kind==='rates'){
   const data=rates(s),sources=[]
   for(const [k,v] of Object.entries(data)){

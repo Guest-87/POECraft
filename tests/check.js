@@ -50,6 +50,9 @@ const bloodGoals=buildGoals(['IncreasedLife','MovementVelocity','ImmuneToChill']
 const bloodRoute=mixedSearch(base,bloodGoals,3,[],fullPriceMap,Infinity,0,{stateLimit:6000}).paths[0]
 assert(bloodRoute&&achieved(bloodRoute.path.at(-1).after,bloodGoals,3))
 assert(bloodRoute.path.some(step=>step.label.includes('準備暫用後綴')))
+const prepStep=bloodRoute.path.find(step=>step.after.mods.some(m=>m.bloodPrep)&&!step.before.mods.some(m=>m.bloodPrep))
+assert(prepStep&&prepStep.p>0.5)
+assert(Math.abs(prepStep.after.mods.find(m=>m.bloodPrep).bloodPrep.reduce((sum,v)=>sum+v.p,0)-1)<1e-10)
 const quantity=routeQuantities([{p:.5,cost:1,items:['崇高石'],recovery:2,recoveryItems:['無效石','右旋廢止之兆']}],null)
 assert.equal(quantity.steps[0].attempts,2)
 assert.equal(quantity.steps[0].retries,1)
@@ -111,6 +114,8 @@ assert.deepEqual(rates(html,t+108e5),{})
 const dailyHTML='TW Realm Economy 24h volume traded <tr><td>2 蛻變石</td><td>1 崇高石</td><td>1,000</td></tr>'
 assert.equal(daily(dailyHTML,{C:{v:28}})['蛻變石'],0.5)
 assert.deepEqual(daily(dailyHTML,{}),{})
+const divineHTML='TW Realm Economy 24h volume traded <tr><td>1 光明之兆</td><td>14 神聖石</td><td>19,000</td></tr><tr><td>1 蛻變石</td><td>1 神聖石</td><td>2</td></tr>'
+assert.deepEqual(daily(divineHTML,{DIV:{v:792}},'神聖石'),{'光明之兆':14})
 console.log('PASS import, weights, '+Object.keys(baseMap).length+' bases, 4 levels, 6 currencies, planning and prices')
 const boots=parse(item+'+145 最大生命\n+43% 火焰抗性\n+42% 冰冷抗性')
 const movement={key:POOLS.Boots_str.find(f=>f.id==='MovementVelocity').key,min:35,tier:1}

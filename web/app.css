@@ -200,3 +200,8 @@ dialog::backdrop{background:#000b}
  #baseList button{padding:4px;gap:6px}
  .item .art{width:84px;height:69px}
 }
+
+.planner-notes{border:1px solid var(--edge);margin:8px 0;padding:0 10px;background:#15120e}
+.planner-notes>summary{padding:10px 4px;font-weight:600}
+.planner-notes[open]{padding-bottom:8px}
+.planner-notes>p{margin:8px 0}
