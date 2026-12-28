@@ -49,6 +49,12 @@ function importedModText(f,line,values){
  if(/\bincreased\b/i.test(line)&&!title.includes('增加'))return '增加 '+amount+' '+title
  return amount+' '+title
 }
+function importedProperty(line){
+ const match=line.match(/^(Sockets|插槽|Quality|品質|LevelReq|需求等級)\s*[:：]\s*(.*)$/i)
+ if(!match)return null
+ const name={sockets:'插槽',quality:'品質',levelreq:'需求等級'}[match[1].toLowerCase()]||match[1]
+ return name+'：'+(match[2].trim()||'無')
+}
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
  const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
@@ -58,12 +64,17 @@ function parse(raw){
  const compact=sep===-1||sep>li
  const headerEnd=compact?li:sep
  if(ri<0||li<=ri+1||headerEnd<=ri+1||(!compact&&li<=sep))throw Error('無法辨識裝備，請確認稀有度、基底及物品等級')
- const head=lines.slice(ri+1,headerEnd),last=head.at(-1)
+ const head=lines.slice(ri+1,headerEnd).filter(line=>!importedProperty(line)),last=head.at(-1)
+ if(!last)throw Error('無法辨識裝備基底')
  const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>last.toLowerCase().includes(name.toLowerCase()))
  const base=Object.keys(baseMap).find(x=>last===x||last.includes(x))||(english?ENGLISH_BASES[english]:last)
  const item=create(base,Number(lines[li].split(/[:：]/)[1]))
  const itemClass=lines.find(line=>/^(物品種類|Item Class)\s*[:：]/i.test(line))
  if(itemClass)item.itemClass=itemClass.split(/[:：]/)[1].trim()
+ for(const line of lines.slice(ri+1,li)){
+  const property=importedProperty(line)
+  if(property)item.extra.push(property)
+ }
  item.name=head.length===1&&english&&last.toLowerCase()===english.toLowerCase()?base:head[0]
  const r=lines[ri].split(/[:：]/)[1].trim()
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
@@ -73,7 +84,8 @@ function parse(raw){
  let meta='',group,implicitCount=0
  for(const line of lines.slice(li+1)){
   if(/^-{4,}$/.test(line)){meta='';group=null;continue}
-  if(compact&&/^LevelReq\s*[:：]\s*\d+$/i.test(line)){item.extra.push('需求等級：'+line.split(/[:：]/)[1].trim());continue}
+  const property=importedProperty(line)
+  if(property){item.extra.push(property);continue}
   if(compact&&/^Implicits\s*[:：]\s*\d+$/i.test(line)){
    implicitCount=Number(line.split(/[:：]/)[1]);continue
   }
