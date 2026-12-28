@@ -26,11 +26,14 @@ const materials=[...ribs,cleanup[0],echo,'大幅提升之兆','大幅廢止之�
 for(const rows of Object.values(ABYSS))for(const f of rows){
  f.abyss=true
  f.key='abyss|'+f.name
- f.title=specialNames[f.name]||f.name+'（待核對）'
+ f.title=f.localizedTitle||specialNames[f.name]||f.name+'（待核對）'
 }
 // 台服 Boots_str 鮮血標記池（1.0.1）。其他防禦類型待資料核對。
 const bloodRows=[['GrantedSkill','賦予技能：分解'],['ImmuneToChill','免疫冰緩'],['CannotBeFrozen','無法被冰凍']].map(([id,title])=>({id,key:'blood|'+id,name:title,title,side:'suffix',blood:true,abyss:true,tiers:[{displayTier:1,ilvlReq:65,valueRange:[1,1],statText:title,weight:1}]}))
-const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:[]
+for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.blood){
+ f.blood=true;f.abyss=true;f.key='blood|'+f.id+'|'+f.name;f.title=f.localizedTitle
+}
+const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:(globalThis.EQUIPMENT?.[baseMap[i.base]]?.blood||[])
 const allFamilies=i=>[...(POOLS[baseMap[i.base]]||[]),...(ABYSS[baseMap[i.base]]||[]),...bloodFamilies(i)]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
@@ -41,10 +44,10 @@ function directed(i,grade,side){
  return side?normalize(rows.filter(x=>x.f.side===side)):rows
 }
 function ribPool(i,side,ancient=false){
- if(i.block||i.rarity!==2||count(i,side)>=3||i.mods.some(m=>m.desecrated))return []
+ if(i.block||i.rarity!==2||count(i,side)>=rareCap(i)||i.mods.some(m=>m.desecrated))return []
  const special=ABYSS[baseMap[i.base]].flatMap(f=>f.tiers.map(t=>({f,t})))
- return normalize([...pool(i,3,ancient?40:0),...special]
-  .filter(({f,t})=>f.side===side&&t.ilvlReq<=i.level&&!i.mods.some(m=>m.id===f.id))
+ return normalize([...pool(i,rareCap(i),ancient?40:0),...special]
+  .filter(({f,t})=>f.side===side&&t.ilvlReq<=i.level&&t.weight>0&&!i.mods.some(m=>m.id===f.id))
   .map(({f,t})=>({f,t,p:t.weight})))
 }
 function reveal(i,side,ancient,rng=Math.random){

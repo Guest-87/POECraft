@@ -12,8 +12,8 @@ $('units').innerHTML=units.map((u,n)=>'<button class="'+(n===defaultUnit?'active
 const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 names.push(...materials)
-names.push(...advancedMaterials.filter(x=>!names.includes(x)))
-names.push(...socketNames,...extraCraftNames)
+names.push(...new Set(advancedMaterials.filter(x=>!names.includes(x))))
+names.push(...socketNames,...extraCraftNames.filter(x=>!names.includes(x)))
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
@@ -36,7 +36,7 @@ function formatQuantity(value){return Number.isFinite(value)?value.toLocaleStrin
 function budgetActive(){return $('budgetEnabled').checked}
 function planningContext(){
  const enabled=budgetActive(),actual=Object.fromEntries(names.map((name,k)=>[name,prices[k]]))
- const priced=enabled||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)&&!extraCraftNames.includes(name)).every(name=>priceOf(actual,name))
+ const priced=enabled||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)&&!extraCraftNames.includes(name)&&!(ESSENCE_RULES.some(r=>r.slug&&r.name===name)&&!legacyEssenceRules.some(r=>r.name===name))).every(name=>priceOf(actual,name))
  const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
  const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
  const input=$('rebuild'),canRestart=restart&&!locked.length
@@ -127,7 +127,7 @@ function render(){
  invalidate()
  const i=current(),valid=actions(i).filter(a=>a!==4||!grade)
  if(!valid.includes(action))action=valid[0]
- const cap=i.rarity===2?3:i.rarity===1?1:0
+ const cap=i.rarity===2?rareCap(i):i.rarity===1?1:0
  let html='<div class="item">'+(baseMap[i.base]?bootIcon(i.base):'')+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
  for(const side of ['prefix','suffix',undefined]){
@@ -165,7 +165,7 @@ function render(){
  $('sum').textContent=groups.size?groups.size+' 類 · 估計機率':''
  $('odds').innerHTML=[...groups].sort((a,b)=>b[1].p-a[1].p).map(([key,g])=>
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
-  [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝。請改選支援的鞋子基底。</p>'
+  [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
  $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
@@ -248,6 +248,7 @@ $('calc').onclick=safe(()=>{
  invalidate()
  if(plannerMode==='route'){showRoutePlan();return}
  showGuide()
+ if(!baseMap[current().base]?.startsWith('Boots'))return
  const context=planningContext()
  if(!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>rows().find(f=>f.key===g.key)?.abyss)||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
  $('legacy').hidden=false

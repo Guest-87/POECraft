@@ -245,3 +245,4 @@ dialog::backdrop{background:#000b}
 #tools button[data-material] svg{display:block;width:30px;height:30px;margin:0 auto 3px}
 #tools button[data-material],#tools button[data-action]{line-height:1.2;overflow-wrap:anywhere;min-height:48px}
 @media(max-height:760px){#tools button[data-material] svg{width:20px;height:20px}}
+.base-placeholder{display:inline-grid!important;place-items:center;color:#b89a60;background:#1b1813;border:1px solid #524126;font-size:25px}.item .base-placeholder{margin:4px auto 12px}

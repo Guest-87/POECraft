@@ -106,6 +106,7 @@ function renderRoutePlan(){
 }
 
 function showRoutePlan(){
+ if(!baseMap[current().base]?.startsWith('Boots')){$('routeSteps').textContent='此部位已可單步模擬，最低成本路線尚待驗證。';return}
  resetRouteView()
  const i=current(),box=$('routeSteps')
  if(i.block||i.fractureHit===false){box.innerHTML='<p class="warn">'+esc(i.block||'破裂未命中，請先處理裝備。')+'</p>';return}

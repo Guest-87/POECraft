@@ -10,6 +10,7 @@ const labels={
  EnergyShieldRegeneration:'能量護盾充能速度'
 }
 function label(f){
+ if(f.localizedTitle)return f.localizedTitle
  const def=[...f.tiers[0].statText.matchAll(/Armour|Evasion|Energy Shield/g)].map(m=>({Armour:'護甲',Evasion:'閃避值','Energy Shield':'能量護盾'})[m[0]]).join('及')
  if(f.id==='BaseLocalDefences')return def
  if(f.id.startsWith('DefencesPercent'))return def+'增加'+(f.id.includes('Stun')?'／暈眩門檻':'')
@@ -22,6 +23,9 @@ function describe(f,values){
  return label(f)+'  '+values.map((v,i)=>v+(pct&&!i?'%':'')).join(' / ')
 }
 const baseMap={}
+const jewelPool=k=>/^(Time-Lost_)?(Ruby|Emerald|Sapphire|Diamond)$/.test(k||'')
+const magicOnly=k=>/^(Life_Flasks|Mana_Flasks|Charms)$/.test(k||'')
+const rareCap=i=>jewelPool(baseMap[i.base])?2:3
 function initPools(){
  for(const [k,rows] of Object.entries(POOLS)){
   for(const f of rows){f.key=f.id+'|'+f.name; f.title=label(f)}
@@ -30,7 +34,7 @@ function initPools(){
 }
 function create(base,level){
  if(!Number.isInteger(level)||level<1||level>100)throw Error('物品等級須為 1～100')
- return {base,level,rarity:0,mods:[],extra:[],block:''}
+ return {base,level,rarity:0,mods:[],extra:[],block:typeof specialBases!=='undefined'&&specialBases.has(base)?'特殊基底目前只供檢視，獨有詞池尚待驗證':''}
 }
 const patterns=[
  [/移動速度|movement speed/i,'MovementVelocity'],[/最大生命|maximum life/i,'IncreasedLife'],[/最大魔力|maximum mana/i,'IncreasedMana'],
@@ -84,7 +88,7 @@ function parse(raw){
  const head=lines.slice(ri+1,headerEnd).filter(line=>!importedProperty(line)),last=head.at(-1)
  if(!last)throw Error('無法辨識裝備基底')
  const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>last.toLowerCase().includes(name.toLowerCase()))
- const base=Object.keys(baseMap).find(x=>last===x||last.includes(x))||(english?ENGLISH_BASES[english]:last)
+ const base=baseMap[last]?last:(english?ENGLISH_BASES[english]:Object.keys(baseMap).sort((a,b)=>b.length-a.length).find(x=>last.includes(x))||last)
  const item=create(base,Number(lines[li].split(/[:：]/)[1]))
  const itemClass=lines.find(line=>/^(物品種類|Item Class)\s*[:：]/i.test(line))
  if(itemClass)item.itemClass=itemClass.split(/[:：]/)[1].trim()
@@ -115,7 +119,10 @@ function parse(raw){
   let id=patterns.find(([p])=>p.test(clean))?.[1]
   if(id==='BaseLocalDefences'&&clean.includes('%'))id='DefencesPercent'
   const side=/前綴|prefix/i.test(meta)?'prefix':/後綴|suffix/i.test(meta)?'suffix':''
-  const f=rows.find(x=>x.id===id&&(!side||side===x.side))
+  const shape=s=>s.replace(/\s/g,'').replace(/[+-]?\d+(?:\.\d+)?/g,'#').replace(/\+#/g,'#')
+  const exact=rows.filter(x=>!side||side===x.side).filter(x=>x.tiers.some(t=>t.template&&shape(t.template.replace(/\{\d+\}/g,'0'))===shape(clean)))
+  const f=exact.length===1?exact[0]:rows.find(x=>x.id===id&&(!side||side===x.side))
+  if(f)id=f.id
   if(!side&&id==='StunThreshold'&&item.mods.some(m=>m.id==='DefencesPercent'))item.block||='無法判定複合詞綴，請改用進階複製'
   const tier=Number(meta.match(/(?:階級|階層|等級|Tier|T)\s*[:：]?\s*(\d+)/i)?.[1])||null
   const value=Number(values[0])
@@ -128,7 +135,7 @@ function parse(raw){
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
- if(item.mods.length>item.rarity*2+(item.rarity===2?2:0)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?3:item.rarity)))item.block||='詞綴位置異常，請用進階複製'
+ if(item.mods.length>(item.rarity===2?rareCap(item)*2:item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
  return inferItemTiers(item)
 }
 const count=(item,s)=>item.mods.filter(m=>m.side===s).length
@@ -136,8 +143,8 @@ function actions(i){
  if(i.block)return []
  if(i.rarity===0)return [0]
  const removable=i.mods.some(m=>!m.fractured)
- if(i.rarity===1)return [...(i.mods.length<2?[1]:[]),2,...(removable?[4]:[])]
- return [...(i.mods.length<6?[3]:[]),...(removable?[4,5]:[])]
+ if(i.rarity===1)return [...(i.mods.length<2?[1]:[]),...(magicOnly(baseMap[i.base])?[]:[2]),...(removable?[4]:[])]
+ return [...(i.mods.length<rareCap(i)*2?[3]:[]),...(removable?[4,5]:[])]
 }
 const grades=['','高階','完美']
 function floorFor(a,grade){
@@ -158,12 +165,12 @@ function pool(i,cap,floor=0){
 function outcomes(i,a,grade=0){
  const floor=floorFor(a,grade)
  if(!actions(i).includes(a))return []
- if(a<=3)return pool(i,a<2?1:3,floor)
+ if(a<=3)return pool(i,a<2?1:rareCap(i),floor)
  const removable=i.mods.map((m,n)=>({m,n})).filter(x=>!x.m.fractured)
  return removable.flatMap(({m,n})=>{
   if(a===4)return [{remove:n,p:1/removable.length}]
   const copy={...i,mods:i.mods.filter(x=>x!==m)}
-  return pool(copy,3,floor).map(o=>({...o,remove:n,p:o.p/removable.length}))
+  return pool(copy,rareCap(i),floor).map(o=>({...o,remove:n,p:o.p/removable.length}))
  })
 }
 function roll(i,a,options=outcomes(i,a),rng=Math.random){
@@ -174,10 +181,10 @@ function roll(i,a,options=outcomes(i,a),rng=Math.random){
  if(o.f){
   const {f,t}=o
   const vals=ranges(t).map(([lo,hi])=>{
-   const scale=f.id==='LifeRegeneration'||f.id==='DodgeRoll'?10:1
+   const scale=Math.max(1,10**Math.max(...[lo,hi].map(v=>(String(v).split('.')[1]||'').length)),f.id==='LifeRegeneration'||f.id==='DodgeRoll'?10:1)
    return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
   })
-  mods.push({text:f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,tier:t.displayTier,key:f.key,id:f.id,side:f.side})
+  mods.push({text:t.template?t.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals[+n]??0)):f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,tier:t.displayTier,key:f.key,id:f.id,side:f.side})
  }
  return {...i,mods,rarity:a===0?1:a===2?2:i.rarity}
 }

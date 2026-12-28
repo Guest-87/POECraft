@@ -190,3 +190,20 @@ const ENGLISH_BASES={
   "Weaver Leggings": "編織者護腿",
   "Wrapped Sandals": "裹腳便鞋"
 }
+const equipmentCatalog=globalThis.EQUIPMENT||{}
+const specialBases=new Set()
+for(const [slug,entry] of Object.entries(equipmentCatalog)){
+ if(!BASES[slug]){
+  BASES[slug]=Object.keys(entry.bases)
+  POOLS[slug]=entry.normal
+  ABYSS[slug]=entry.abyss
+ }else{
+  BASES[slug]=[...new Set([...BASES[slug],...Object.keys(entry.bases)])]
+ }
+ for(const [zh,en] of Object.entries(entry.bases))if(!ENGLISH_BASES[en])ENGLISH_BASES[en]=zh
+ for(const [zh,en] of Object.entries(entry.specialBases||{})){
+  specialBases.add(zh)
+  if(!BASES[slug].includes(zh))BASES[slug].push(zh)
+  if(!ENGLISH_BASES[en])ENGLISH_BASES[en]=zh
+ }
+}

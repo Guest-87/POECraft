@@ -17,10 +17,10 @@ $('switchGoals').onclick=()=>layout(false,true)
 $('backOdds').onclick=()=>layout(false,false)
 $('history').onclick=()=>$('record').showModal()
 function filterBases(){
- const term=$('lookup').value.trim(),type=$('defence').value
- const list=Object.keys(baseMap).filter(n=>(!type||baseMap[n]===type)&&n.includes(term))
+ const term=$('lookup').value.trim(),type=$('defence').value,part=$('part').value
+ const list=Object.keys(baseMap).filter(n=>(!part||basePart(baseMap[n])===part)&&(!type||baseMap[n]===type)&&n.includes(term))
  $('baseCount').textContent=list.length+' 種'
- $('baseList').innerHTML=list.map(n=>'<button data-base="'+esc(n)+'" class="'+(n===selectedBase?'active':'')+'">'+bootIcon(n)+'<span>'+esc(n)+'</span></button>').join('')||'<p>查無符合的基底</p>'
+ $('baseList').innerHTML=list.map(n=>'<button data-base="'+esc(n)+'" class="'+(n===selectedBase?'active':'')+'">'+bootIcon(n)+'<span>'+esc(n)+(specialBases.has(n)?'<small> · 特殊基底</small>':'')+'</span></button>').join('')||'<p>查無符合的基底</p>'
  $('startBase').disabled=!list.includes(selectedBase)
  $('startBase').textContent=$('startBase').disabled?'請選擇基底':'建立 '+selectedBase
 }
@@ -28,6 +28,7 @@ function syncBase(item){
  selectedBase=baseMap[item.base]?item.base:''
  $('baseLevel').value=item.level
  if(selectedBase){
+  $('part').value=basePart(baseMap[item.base]);refreshDefences()
   if($('defence').value&&$('defence').value!==baseMap[item.base])$('defence').value=''
   if(!selectedBase.includes($('lookup').value.trim()))$('lookup').value=''
  }
@@ -35,7 +36,19 @@ function syncBase(item){
  const active=$('baseList').querySelector('.active')
  if(active)active.scrollIntoView({block:'nearest'})
 }
-for(const [k,name] of Object.entries(bootTypes))$('defence').add(new Option(name,k))
+const basePart=k=>equipmentCatalog[k]?.part||(k?.startsWith('Boots')?'鞋子':'其他')
+function refreshDefences(){
+ const old=$('defence').value,part=$('part').value
+ $('defence').replaceChildren(new Option('所有基底類型',''))
+ for(const k of Object.keys(BASES).filter(k=>basePart(k)===part)){
+  $('defence').add(new Option(bootTypes[k]||equipmentCatalog[k]?.title||k,k))
+ }
+ $('defence').value=[...$('defence').options].some(o=>o.value===old)?old:''
+}
+ for(const part of new Set(Object.keys(BASES).map(basePart)))$('part').add(new Option(part,part))
+ $('part').value='鞋子'
+ refreshDefences()
+ $('part').onchange=()=>{refreshDefences();selectedBase='';filterBases()}
 $('defence').onchange=filterBases
 $('lookup').oninput=filterBases
 $('baseList').onclick=e=>{

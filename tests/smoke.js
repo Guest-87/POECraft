@@ -89,7 +89,7 @@
   $('calc').click()
   check(guide.textContent.includes('卡同組詞'),'block family')
   $('sim').click()
-  check(!$('library').hidden&&$('baseList').children.length===87,'base library')
+  check(!$('library').hidden&&$('baseList').children.length>=87,'base library')
   $('lookup').value='優雅'
   $('lookup').dispatchEvent(new Event('input'))
   $('baseList').querySelector('[data-base="優雅脛甲"]').click()
@@ -207,8 +207,37 @@
   check(!selection,'clear double')
   pick('omen','左旋提升')
   $('pickPanel').hidePopover()
+  if(globalThis.EQUIPMENT){
+   $('part').value='頭部';$('part').dispatchEvent(new Event('change'))
+   check($('baseList').textContent.includes('鏽蝕巨盔'),'helmet selection')
+   loadItem({...create('鏽蝕巨盔',82),rarity:2})
+   check($('part').value==='頭部'&&options.length,'helmet normal pools')
+   $('tools').querySelector('[data-action="3"]').click();$('apply').click()
+   check(current().mods.length===1,'helmet exalt')
+   loadItem({...create('鏽蝕巨盔',82),rarity:1})
+   const guaranteed=menu('essence').find(b=>b.textContent.includes('精髓'))
+   check(guaranteed,'helmet essence');guaranteed.click();$('apply').click()
+   check(current().mods.some(m=>m.crafted),'helmet guaranteed')
+   const suffix=roll({...create('鏽蝕巨盔',82),rarity:2},3,outcomes({...create('鏽蝕巨盔',82),rarity:2},3).filter(o=>o.f.side==='suffix'),()=>0)
+   loadItem(suffix)
+   pick('blood','血瓶');$('apply').click()
+   check(current().mods.some(m=>m.fractured),'helmet blood')
+   $('undo').click()
+   pick('bone','保存良好');$('apply').click()
+   check($('well').open,'helmet desecrate')
+   $('offers').firstElementChild.click()
+   check(current().mods.some(m=>m.desecrated),'helmet reveal')
+   loadItem({...create('赤紅項鍊',82),rarity:2})
+   check($('tools').querySelector('[data-material="保存良好的鎖骨"]'),'amulet bones')
+   check($('tools').querySelector('[data-material="瑞瑟瓦的血瓶"]'),'amulet blood')
+   loadItem({...create('鐵鍛脛甲',82),rarity:2,mods:rare.mods})
+  }
   check($('tools').querySelector('[data-material="保存良好的肋骨"]'),'rib tile')
   check($('tools').querySelector('[data-material="艾爾德拉的血瓶"]'),'blood tile')
+  if(globalThis.EQUIPMENT){
+   const helmet={...create('鏽蝕巨盔',82),rarity:2}
+   loadItem(roll(helmet,3,outcomes(helmet,3),()=>.38))
+  }
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}
 })()

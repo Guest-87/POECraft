@@ -2,13 +2,13 @@
 
 給《流亡黯道 2》台服玩家的 Windows 做裝模擬器與規劃器。目標是讓玩家匯入裝備、預覽通貨可能產生的詞綴，並比較達成目標所需的通貨成本與風險。
 
-**Windows x64 試用版** 已提供鞋子試算。下方兩張圖片為概念稿，實際功能以[開發進度](docs/開發進度.md)為準。
+**Windows x64 試用版** 已提供 63 個裝備詞池與部位切換，混合工藝規劃以鞋子為主。下方兩張圖片為概念稿，實際功能以[開發進度](docs/開發進度.md)為準。
 
 ## 執行與試用
 
 解壓縮整份 POECraft-win-x64.zip，執行 POECraft.exe。需要 .NET Framework 4.8 與 Microsoft Edge WebView2 Runtime。程式未簽章。執行時不需要安裝 pob2。
 
-1. 在「選擇基底」建立普通鞋子，或點「匯入裝備」，在視窗貼上文字後按「匯入」。亦可在遊戲內 Ctrl+C、Ctrl+Alt+C 後回到程式按 Ctrl+V，支援 87 種鞋子的中文及英文基底和精簡匯出格式。遊戲前景的 Ctrl+N 快速匯入待實機驗證。
+1. 在「選擇基底」依部位建立普通裝備，或點「匯入裝備」，在視窗貼上文字後按「匯入」。亦可在遊戲內 Ctrl+C、Ctrl+Alt+C 後回到程式按 Ctrl+V，支援台服繁中及英文基底，並保留鞋子精簡匯出格式。尚未辨識的複合詞綴會限制模擬。遊戲前景的 Ctrl+N 快速匯入待實機驗證。
 2. 在「設定與行情」按「更新台服行情」，或手動填寫各通貨折合的崇高石數量。行情僅適用台服當季普通聯盟。未儲存的裝備、報價及進度隨工作階段結束；裝備標題旁的書籤可將目前裝備存至本機，並從基底區的「書籤」依資料夾與部位載入。
 3. 選一般、高階或完美，展開候選詞綴查看階級。用「模擬一次」改變模擬裝備，可復原或重置。
 4. 加入目標，例如移動速度至少 25。選「試算 10,000 次」看下一步達標率。「步驟模擬」提供逐步操作，包含[深淵褻瀆、卡詞與方向預兆](docs/深淵工藝.md)及[精髓保證詞、結晶之兆與破裂順序](docs/精髓與破裂工藝.md)。「路線規劃」提供完整候選路線摘要、起始與代表達標裝備、各步前後狀態、材料、成本及成功率。混合搜尋會跨通貨等級比較，原有批次比較沿用所選等級。多數值詞綴的門檻以第一個值判斷。
@@ -17,7 +17,7 @@
 
 ## 從原始碼建置
 
-若原程式開啟中，建置改輸出至 build/POECraft-next。使用 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，資料 1.0.0）。在專案根目錄執行以下指令。初次建置會取得並校驗 WebView2 SDK，透過本機 pob2 產生詞綴資料。重新產生請加 -Refresh。
+若原程式開啟中，建置改輸出至 build/POECraft-next。使用 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，資料 1.0.0）。在專案根目錄執行以下指令。初次建置會取得並校驗 WebView2 SDK，透過本機 pob2 與 Python 3 下載並產生詞綴資料（需 curl）。重新取得編年史和 pob2 資料請加 -Refresh。生成資料存於 web/data.js，原始頁面快取於 build/poedb。
 
 ```powershell
 .\build.ps1
@@ -25,12 +25,13 @@ node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js
 node tests/check.js
+node tests/equipment.js
 .\tests\smoke.ps1
 ```
 
 測試另需 Node.js 22 以上，WebView2 測試會連線台服行情頁。建置輸出在 build/POECraft 和 build/POECraft-win-x64.zip。
 
-Windows 建置環境、快捷鍵與成交資料讀取方式參考 [poe-tw-price](https://github.com/henryaa/poe-tw-price)。[台服鞋子名稱](https://poe2db.tw/tw/Boots)與[台服成交行情](https://poe2db.tw/tw/Economy_exalted)取自流亡2編年史。
+Windows 建置環境、快捷鍵與成交資料讀取方式參考 [poe-tw-price](https://github.com/henryaa/poe-tw-price)。[台服各部位基底與詞綴](https://poe2db.tw/tw/Modifiers)與[台服成交行情](https://poe2db.tw/tw/Economy_exalted)取自流亡2編年史。
 
 ## 從哪裡開始
 
@@ -51,6 +52,7 @@ Windows 建置環境、快捷鍵與成交資料讀取方式參考 [poe-tw-price]
 在「路線規劃」設定目標。開啟通貨預算時，可設定 D／C／EX 上限及三種排序策略，預設 D；關閉時仍可使用未報價材料規劃，價格不完整時以預估通貨用量比較。選「可更換基底」時，可填入從同種普通基底重建目前狀態的每輪材料費（D）。已持有的裝備不收第一次重建費。鎖詞或保留原裝備時只允許在原裝備補救。裝備改變後請重新填寫。精髓工藝詞沒有已核對的一般階級，請選「不限階級」並指定最低數值。
 
 混合搜尋取消固定步數上限，依裝備狀態與期望代價展開至指定目標達標，顯示每步補救、重試及材料用量。為控制運算量設有狀態搜尋與預算驗算上限；深淵、重鑄和雙詞清除組合的估計另列。[計算方式與限制](docs/做裝規劃演算法.md)。可直接執行 `node tests/advanced.js` 和 `node tests/mixed.js
-node tests/recovery.js`，完整 `node tests/check.js` 另需建置產生的 web/data.js。
+node tests/recovery.js`，完整 `node tests/check.js
+node tests/equipment.js` 另需建置產生的 web/data.js。
 
 Linux 安裝 Python Playwright 與 Chromium 後可執行 `python tests/browser.py`。測試會將網頁複製至暫存目錄，以合成詞池啟動本機測試頁，不更動建置資料。此測試不涵蓋 Windows WebView2、系統剪貼簿或遊戲快捷鍵。

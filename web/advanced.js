@@ -31,6 +31,9 @@ const ESSENCE_RULES=[
  ['hysteria','浮誇精髓','replace','MovementVelocity',[30,30]]
 ].map(([id,name,mode,family,range])=>({id,name,mode,family,range,crafted:true}))
 
+const legacyEssenceRules=[...ESSENCE_RULES]
+ESSENCE_RULES.push(...Object.values(globalThis.EQUIPMENT||{}).flatMap(entry=>entry.essences))
+function essenceRulesFor(i){return globalThis.EQUIPMENT?.[typeof baseMap==='undefined'?'':baseMap[i.base]]?.essences||legacyEssenceRules}
 const crystalOmens={prefix:'左旋結晶之兆',suffix:'右旋結晶之兆'}
 const forgeMaterials=['鮮紅皮革','無救皮革','不死皮革','腥紅絲綢','艾爾德拉的血瓶']
 const advancedMaterials=[...ESSENCE_RULES.map(x=>x.name),...Object.values(crystalOmens),'破裂石',...forgeMaterials]
@@ -47,8 +50,8 @@ function forgePreparation(i,marks,locked=[]){
  }
  return {...i,mods:i.mods.filter(m=>!marks.some(x=>x.mod===m))}
 }
-function forgePool(i,{mod,grade}){
- if(grade===4)return normalize(bloodFamilies(i).filter(f=>!i.mods.some(m=>m.id===f.id)).map(f=>({f,t:f.tiers[0],p:f.tiers[0].weight})))
+function forgePool(i,{mod,grade,vial}){
+ if(grade===4)return normalize(bloodFamilies(i).filter(f=>!i.mods.some(m=>m.id===f.id)&&(!vial||!f.factions?.length||f.factions.includes(vial))).map(f=>({f,t:f.tiers[0],p:f.tiers[0].weight})))
  const rows=pool(i,3,0).filter(o=>o.f.side===mod.side)
  if(grade===3)return normalize(rows.filter(o=>o.f.key===mod.key&&o.t.displayTier===mod.tier-1))
  return normalize(rows.filter(o=>o.t.ilvlReq>=[0,35,50][grade]))
@@ -68,12 +71,17 @@ function forgeRoll(i,marks,locked=[],rng=Math.random){
 
 function essenceRule(id){return ESSENCE_RULES.find(x=>x.id===id||x.name===id)}
 function essenceFamily(i,rule){
+ if(rule.slug){
+  if(typeof baseMap==='undefined'||baseMap[i.base]!==rule.slug)return null
+  return allFamilies(i).find(f=>!f.abyss&&f.id===rule.family&&f.side===rule.side)||{id:rule.family,key:rule.family+'|'+rule.template,title:rule.text,side:rule.side,tiers:[]}
+ }
  return allFamilies(i).find(f=>!f.abyss&&f.id===rule.family)
 }
 function removableMods(i,side){return i.mods.filter(m=>!m.fractured&&(!side||m.side===side))}
 function essenceAnalysis(i,id,omenSide=null,locked=[]){
  const rule=essenceRule(id)
  if(!rule)return {legal:false,reason:'未知精髓'}
+ if(rule.special)return {legal:false,reason:'特殊精髓規則待核對',rule}
  const f=essenceFamily(i,rule)
  if(!f||f.abyss)return {legal:false,reason:'基底缺少對應一般詞綴',rule}
  if(i.block)return {legal:false,reason:i.block,rule,f}
@@ -107,9 +115,10 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
   mods=mods.filter(m=>m!==removed)
   if(locked.includes(removed))throw Error('結果會移除指定保留詞綴')
  }
- const value=essenceValue(a.rule,rng)
+ const vals=a.rule.ranges?.map(range=>essenceValue({range},rng))
+ const value=vals?.[0]??essenceValue(a.rule,rng)
  mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,tier:null,crafted:true,fracturable:!!a.f.tiers?.length,essence:a.rule.id,
-  text:a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
+  text:a.rule.template?a.rule.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }
 

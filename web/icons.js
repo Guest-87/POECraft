@@ -23,7 +23,7 @@ function iconDefs(){
 function bootIcon(name){
  if(artFiles.has(name))return '<img class="art" alt="" src="'+artFiles.get(name)+'">'
  const n=Object.keys(bootTypes).indexOf(baseMap[name])
- if(n<0)return ''
+ if(n<0)return '<span aria-hidden="true" class="art base-placeholder">◇</span>'
  const g='url(#g'+n+')'
  const boot='<g stroke="'+g+'" stroke-width="1.2" stroke-linejoin="round">'+
  '<path fill="url(#leather)" d="M11 9L47 12 39 51Q46 63 65 66L70 73 67 79H35L24 74V79H8L7 67 14 48Z"/>'+

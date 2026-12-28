@@ -60,6 +60,7 @@ function openWell(i,side,ancient,items){
   $('well').showModal()
 }
 function showGuide(){
+ if(!baseMap[current().base]?.startsWith('Boots')){$('guideSteps').textContent='此部位已可單步模擬，混合工藝路線尚待驗證。';return}
  const i=current(),box=$('guideSteps')
  steps=[]
  box.replaceChildren()
