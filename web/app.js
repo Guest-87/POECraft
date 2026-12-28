@@ -35,19 +35,21 @@ function filterFamilies(){
  const terms=$('findGoal').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
  const groups=new Map()
  rows().forEach((f,n)=>{
-  const side=sideName[f.side]||'未分類'
-  const label='【'+side+'】'+(f.blood?'血鍛 · ':f.abyss?'褻瀆 · ':'')+f.title
+  const side=sideName[f.side]
+  if(!side)return
+  const category=(f.blood?'血鍛':f.abyss?'褻瀆':'普通')+side
+  const label='【'+category+'】'+f.title
   const search=[label,f.name,f.id,...f.tiers.map(t=>t.statText)].join(' ').toLowerCase()
   if(!terms.every(term=>search.includes(term)))return
-  if(!groups.has(side))groups.set(side,[])
-  groups.get(side).push(new Option(label,String(n)))
+  if(!groups.has(category))groups.set(category,[])
+  groups.get(category).push(new Option(label,String(n)))
  })
  select.replaceChildren()
- for(const side of ['前綴','後綴','未分類']){
-  if(!groups.has(side))continue
+ for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴']){
+  if(!groups.has(category))continue
   const group=document.createElement('optgroup')
-  group.label=side
-  group.append(...groups.get(side))
+  group.label=category
+  group.append(...groups.get(category))
   select.append(group)
  }
  select.disabled=!select.options.length

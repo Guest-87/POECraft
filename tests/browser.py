@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   s='物品種類: 鞋子\n稀有度: '+r+'\n鐵鍛脛甲\n--------\n物品等級: '+str(level)+'\n--------\n'+mods
   p.evaluate("""s=>{const d=new DataTransfer();d.setData('text/plain',s);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true}))}""",s)
  def goal():
-  p.select_option('#family',label='【前綴】最大生命')
+  p.select_option('#family',label='【普通前綴】最大生命')
   p.fill('#min','1')
   p.click('#add')
   assert p.locator('#goals .goal-side').inner_text()=='前綴'
@@ -30,17 +30,22 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#config .close')
   paste('魔法','+1% 火焰抗性')
   p.click('#plan')
-  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['前綴','後綴']
+  groups=['普通前綴','普通後綴','褻瀆前綴','血鍛後綴']
+  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==groups
   p.fill('#findGoal','移動')
   assert p.locator('#family option').count()==1
-  assert p.locator('#family option:checked').inner_text()=='【前綴】移動速度'
+  assert p.locator('#family option:checked').inner_text()=='【普通前綴】移動速度'
   p.fill('#findGoal','火焰 抗性')
-  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['後綴']
-  assert p.locator('#family option:checked').inner_text()=='【後綴】火焰抗性'
+  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['普通後綴']
+  assert p.locator('#family option:checked').inner_text()=='【普通後綴】火焰抗性'
+  p.fill('#findGoal','褻瀆')
+  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['褻瀆前綴']
+  p.fill('#findGoal','血鍛')
+  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['血鍛後綴']
   p.fill('#findGoal','nonexistent-affix')
   assert p.locator('#add').is_disabled() and p.locator('#tier').is_disabled()
   p.fill('#findGoal','')
-  assert p.locator('#family optgroup').count()==2 and p.locator('#add').is_enabled()
+  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==groups and p.locator('#add').is_enabled()
   goal()
   p.locator('#guideSteps button').filter(has_text='低階肉體精髓').first.click()
   assert '工藝' in p.inner_text('#gear')
@@ -60,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#undo')
   assert '已鎖' in p.inner_text('#gear')
   paste('稀有','+1 最大生命\n+1% 火焰抗性',40)
-  p.select_option('#family',label='【前綴】移動速度')
+  p.select_option('#family',label='【普通前綴】移動速度')
   p.fill('#min','1')
   p.click('#add')
   p.click('#calc')
@@ -71,7 +76,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert p.inner_text('#gear').count('破裂')>=2
   p.click('#undo')
   paste('稀有','+1 最大生命\n+1% 火焰抗性')
-  p.select_option('#family',label='【後綴】血鍛 · 賦予技能：分解')
+  p.select_option('#family',label='【血鍛後綴】賦予技能：分解')
   p.fill('#min','1')
   p.click('#add')
   assert p.locator('#goals .goal-side').inner_text()=='後綴'
