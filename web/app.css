@@ -98,6 +98,7 @@ summary{cursor:pointer;color:var(--gold);padding:8px 5px}
 .card{border:1px solid var(--edge);background:#18150f;margin:10px 0;padding:11px}
 .warn{color:#f2a27b}
 #goals .line{padding:6px 0}
+#goals .goal-side{flex-shrink:0;min-width:0;border:1px solid currentColor;border-radius:3px;padding:2px 4px;font-size:12px;white-space:nowrap}
 .target-values{flex-wrap:wrap}
 .target-values #tier{flex:2 1 201px}
 .target-values #min{flex:1 1 103px}

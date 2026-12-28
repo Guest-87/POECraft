@@ -18,9 +18,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   s='物品種類: 鞋子\n稀有度: '+r+'\n鐵鍛脛甲\n--------\n物品等級: '+str(level)+'\n--------\n'+mods
   p.evaluate("""s=>{const d=new DataTransfer();d.setData('text/plain',s);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true}))}""",s)
  def goal():
-  p.select_option('#family',label='最大生命')
+  p.select_option('#family',label='【前綴】最大生命')
   p.fill('#min','1')
   p.click('#add')
+  assert p.locator('#goals .goal-side').inner_text()=='前綴'
   p.click('#calc')
  try:
   p.click('#settings')
@@ -48,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#undo')
   assert '已鎖' in p.inner_text('#gear')
   paste('稀有','+1 最大生命\n+1% 火焰抗性',40)
-  p.select_option('#family',label='移動速度')
+  p.select_option('#family',label='【前綴】移動速度')
   p.fill('#min','1')
   p.click('#add')
   p.click('#calc')
@@ -59,9 +60,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert p.inner_text('#gear').count('破裂')>=2
   p.click('#undo')
   paste('稀有','+1 最大生命\n+1% 火焰抗性')
-  p.select_option('#family',label='血鍛 · 賦予技能：分解')
+  p.select_option('#family',label='【後綴】血鍛 · 賦予技能：分解')
   p.fill('#min','1')
   p.click('#add')
+  assert p.locator('#goals .goal-side').inner_text()=='後綴'
   p.click('#calc')
   p.get_by_role('button',name='模擬標記並重鑄',exact=False).click()
   assert '賦予技能：分解' in p.inner_text('#gear') and '破裂' in p.inner_text('#gear')

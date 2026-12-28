@@ -25,7 +25,7 @@ function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;
 function loadItem(item){
  $('rebuild').value=''
  historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
- $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+(f.blood?'血鍛 · ':f.abyss?'褻瀆 · ':'')+esc(f.title)+'</option>').join('')
+ $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+esc('【'+(sideName[f.side]||'未分類')+'】'+(f.blood?'血鍛 · ':f.abyss?'褻瀆 · ':'')+f.title)+'</option>').join('')
  tiers();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
 }
@@ -84,7 +84,7 @@ function render(){
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
   [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝。請改選支援的鞋子基底。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
- $('goals').innerHTML=goals.map((g,n)=>'<div class="line"><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
+ $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows().length
  const missing=log.flat().filter(a=>!prices[a])
@@ -116,7 +116,7 @@ $('add').onclick=safe(()=>{
  const f=rows()[$('family').value]
  if(goals.some(g=>g.key===f.key))throw Error('目標已存在，請移除後重新設定')
  if(!$('min').validity.valid)throw Error('請輸入有效數值')
- goals.push({key:f.key,title:f.title,tier:+$('tier').value,min:+$('min').value})
+ goals.push({key:f.key,title:f.title,side:f.side,tier:+$('tier').value,min:+$('min').value})
  need=goals.length;$('min').value='';render();msg('目標已新增')
 })
 $('goals').onclick=e=>{if(e.target.dataset.del!=null){goals.splice(+e.target.dataset.del,1);need=Math.min(need,goals.length);render()}}
