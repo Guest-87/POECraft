@@ -41,11 +41,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert p.inner_text('#gear')==before
   p.click('#importConfirm')
   assert not p.locator('#importDialog').is_visible()
-  assert '鐵鍛脛甲' in p.inner_text('#gear') and '+1 to maximum Life' in p.inner_text('#gear') and '物品等級 75' in p.inner_text('#gear')
+  assert '鐵鍛脛甲' in p.inner_text('#gear') and '+1 最大生命' in p.inner_text('#gear') and '物品等級 75' in p.inner_text('#gear')
   p.click('#paste')
   p.fill('#importText','其他文字')
   p.locator('#importDialog .close').click()
-  assert '+1 to maximum Life' in p.inner_text('#gear')
+  assert '+1 最大生命' in p.inner_text('#gear')
   paste('魔法','+1% 火焰抗性')
   p.click('#plan')
   groups=['普通前綴','普通後綴','褻瀆前綴','血鍛後綴']
@@ -108,8 +108,32 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
    p.fill('#importText','Rarity: MAGIC\nDragonscale Boots\nItem Level: 75\nLevelReq: 75\nImplicits: 0\n+153 to maximum Life')
    p.click('#importConfirm')
    assert not p.locator('#importDialog').is_visible()
-   assert '龍鱗長靴' in p.inner_text('#gear') and '+153 to maximum Life' in p.inner_text('#gear')
+   assert '龍鱗長靴' in p.inner_text('#gear') and '+153 最大生命' in p.inner_text('#gear')
    assert p.locator('#tools button[data-action="1"]').is_enabled()
+   p.click('#paste')
+   p.fill('#importText','Rarity: MAGIC\nBulwark Greaves\nItem Level: 71\nLevelReq: 65\nImplicits: 0\n+159 to maximum Life\n+38% to Lightning Resistance')
+   p.click('#importConfirm')
+   assert '+159 最大生命' in p.inner_text('#gear') and '+38% 閃電抗性' in p.inner_text('#gear')
+   p.click('#saveBookmark')
+   assert p.locator('#saveBookmarkDialog').is_visible()
+   assert p.locator('#bookmarkSlot').input_value()=='鞋子'
+   p.fill('#bookmarkName','測試鞋')
+   p.fill('#saveFolderName','閃電流派')
+   p.click('#addSaveFolder')
+   assert p.locator('#bookmarkFolder option:checked').inner_text()=='閃電流派'
+   p.click('#confirmBookmark')
+   assert not p.locator('#saveBookmarkDialog').is_visible()
+   p.click('#browseBookmarks')
+   assert p.get_by_text('閃電流派',exact=False).first.is_visible()
+   assert p.locator('#bookmarkContents .bookmark-slot summary').all_inner_texts()[:4]==['頭部\u30000','胸甲\u30000','手套\u30000','鞋子\u30001']
+   assert '測試鞋' in p.inner_text('#bookmarkContents')
+   p.locator('#bookmarkDialog .close').click()
+   p.reload()
+   p.click('#browseBookmarks')
+   p.locator('#bookmarkFolders button').filter(has_text='閃電流派').click()
+   p.locator('#bookmarkContents .bookmark-load').filter(has_text='測試鞋').click()
+   assert not p.locator('#bookmarkDialog').is_visible()
+   assert '壁壘脛甲' in p.inner_text('#gear') and '+159 最大生命' in p.inner_text('#gear') and '+38% 閃電抗性' in p.inner_text('#gear')
   assert not errors,errors
   print('PASS Chromium: paste, prices, goals, essence, undo, fracture cost, locked fracture, multiple marks and blood reforge')
  finally:

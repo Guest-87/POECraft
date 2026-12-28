@@ -34,6 +34,9 @@ class CraftWindow : Form {
     async void Start(object sender,EventArgs args) {
         try {
             string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"POECraft","Browser");
+#if SMOKE
+            data=Path.GetFullPath(Path.Combine(Application.StartupPath,"..","smoke-browser"));
+#endif
             var env=await CoreWebView2Environment.CreateAsync(null,data);
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;

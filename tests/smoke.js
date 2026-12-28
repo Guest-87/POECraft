@@ -23,9 +23,8 @@
   $('add').click()
   $('batch').click()
   check($('batchResult').textContent.includes('10,000'),'batch')
-  $('newBase').click()
-  $('base').value='優雅脛甲'
-  $('make').click()
+  $('baseList').querySelector('[data-base="優雅脛甲"]').click()
+  $('startBase').click()
   check(current().base==='優雅脛甲','new base')
   $('grades').children[2].click()
   $('apply').click()
@@ -87,7 +86,7 @@
   check(!$('library').hidden&&$('baseList').children.length===87,'base library')
   $('lookup').value='優雅'
   $('lookup').dispatchEvent(new Event('input'))
-  $('baseList').querySelector('button').click()
+  $('baseList').querySelector('[data-base="優雅脛甲"]').click()
   check(selectedBase==='優雅脛甲'&&current().base==='鐵鍛脛甲','preview without resetting')
   $('lookup').value=''
   syncBase(current())
@@ -100,6 +99,21 @@
   $('findMod').value=''
   filterMods()
   check($('tools').querySelectorAll('svg').length===6&&$('preview').querySelector('svg'),'icons')
+  receive('Rarity: MAGIC\nBulwark Greaves\nItem Level: 71\nLevelReq: 65\nImplicits: 0\n+159 to maximum Life\n+38% to Lightning Resistance')
+  check(current().mods[0].text==='+159 最大生命'&&current().mods[1].text==='+38% 閃電抗性','localized import')
+  localStorage.removeItem(BOOKMARK_STORAGE)
+  $('saveBookmark').click()
+  $('bookmarkName').value='測試鞋'
+  $('saveFolderName').value='測試角色'
+  $('addSaveFolder').click()
+  check($('bookmarkSlot').value==='鞋子','bookmark slot')
+  $('confirmBookmark').click()
+  check(readBookmarks().entries.length===1,'bookmark storage')
+  loadItem(create('鐵鍛脛甲',82))
+  $('browseBookmarks').click()
+  $('bookmarkContents').querySelector('[data-entry]').click()
+  check(current().base==='壁壘脛甲'&&current().mods.length===2,'bookmark restore')
+  localStorage.removeItem(BOOKMARK_STORAGE)
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}
 })()

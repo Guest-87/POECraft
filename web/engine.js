@@ -42,6 +42,13 @@ const patterns=[
  [/能量護盾充能|shield recharge/i,'EnergyShieldRegeneration'],
  [/護甲|閃避值|能量護盾|armour|evasion rating|energy shield/i,'BaseLocalDefences']
 ]
+function importedModText(f,line,values){
+ if(!f||values.length!==1||!/[a-z]/i.test(line))return line
+ const amount=(/^\s*\+/.test(line)?'+':'')+values[0]+(line.includes('%')?'%':'')
+ const title=f.title
+ if(/\bincreased\b/i.test(line)&&!title.includes('增加'))return '增加 '+amount+' '+title
+ return amount+' '+title
+}
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
  const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
@@ -55,6 +62,8 @@ function parse(raw){
  const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>last.toLowerCase().includes(name.toLowerCase()))
  const base=Object.keys(baseMap).find(x=>last===x||last.includes(x))||(english?ENGLISH_BASES[english]:last)
  const item=create(base,Number(lines[li].split(/[:：]/)[1]))
+ const itemClass=lines.find(line=>/^(物品種類|Item Class)\s*[:：]/i.test(line))
+ if(itemClass)item.itemClass=itemClass.split(/[:：]/)[1].trim()
  item.name=head.length===1&&english&&last.toLowerCase()===english.toLowerCase()?base:head[0]
  const r=lines[ri].split(/[:：]/)[1].trim()
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
@@ -64,7 +73,7 @@ function parse(raw){
  let meta='',group,implicitCount=0
  for(const line of lines.slice(li+1)){
   if(/^-{4,}$/.test(line)){meta='';group=null;continue}
-  if(compact&&/^LevelReq\s*[:：]\s*\d+$/i.test(line)){item.extra.push(line);continue}
+  if(compact&&/^LevelReq\s*[:：]\s*\d+$/i.test(line)){item.extra.push('需求等級：'+line.split(/[:：]/)[1].trim());continue}
   if(compact&&/^Implicits\s*[:：]\s*\d+$/i.test(line)){
    implicitCount=Number(line.split(/[:：]/)[1]);continue
   }
@@ -83,7 +92,7 @@ function parse(raw){
   const value=Number(values[0])
   const choices=f?.tiers.filter(t=>t.ilvlReq<=item.level&&ranges(t).length===1&&value>=t.valueRange[0]&&value<=t.valueRange[1])||[]
   if((tier&&!choices.some(t=>t.displayTier===tier))||!choices.length||values.length!==1||item.mods.some(m=>m.id===id)||/元素傷害|偏斜|複合/.test(line))item.block||='含未辨識或複合詞綴，暫停試算'
-  group={text:line,id,key:f?.key,tier,side:side||f?.side,value,
+  group={text:importedModText(f,line,values),id,key:f?.key,tier,side:side||f?.side,value,
    fractured:/破裂|fractured/i.test(meta),crafted:/工藝|crafted/i.test(meta),desecrated:/褻瀆|desecrated/i.test(meta)}
   item.mods.push(group)
  }

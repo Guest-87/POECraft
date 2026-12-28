@@ -186,10 +186,6 @@ $('calc').onclick=safe(()=>{
   '<div class="card"><b>'+r.name+'</b><p>'+r.explain+'</p>'+(r.missing.length?'缺少行情　'+r.missing.map(c=>grades[grade]+c).join('、'):
   '達標 '+pct(r.hits/r.samples)+'　損失 '+pct(r.loss)+'<br>平均支出 '+money(r.cost)+'<br>每次達標成本 '+(r.hits?money(r.perHit):'未觀察到成功')+'<p>'+r.use.map(([c,k])=>grades[grade]+c+' × '+k.toFixed(2)).join(' → ')+'</p>'+(r.capped?'達步數上限 '+r.capped+' 次':''))+'</div>').join('')
 })
-$('newBase').onclick=()=>$('baseDialog').showModal()
-$('base').innerHTML=Object.keys(baseMap).map(b=>'<option>'+b+'</option>').join('')
-$('base').value='鐵鍛脛甲'
-$('make').onclick=safe(()=>{loadItem(create($('base').value,+$('level').value));$('baseDialog').close()})
 $('settings').onclick=()=>$('config').showModal()
 $('guide').onchange=render
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())

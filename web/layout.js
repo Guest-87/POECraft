@@ -25,8 +25,6 @@ function syncBase(item){
  selectedBase=baseMap[item.base]?item.base:''
  $('baseLevel').value=item.level
  if(selectedBase){
-  $('base').value=selectedBase
-  $('level').value=item.level
   if($('defence').value&&$('defence').value!==baseMap[item.base])$('defence').value=''
   if(!selectedBase.includes($('lookup').value.trim()))$('lookup').value=''
  }

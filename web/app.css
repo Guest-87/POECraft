@@ -111,6 +111,25 @@ dialog::backdrop{background:#000b}
 #importDialog{width:min(620px,92vw)}
 #importText{display:block;width:100%;min-height:220px;max-height:45vh;resize:vertical;padding:12px;border:1px solid var(--edge);background:#171512;color:#eee6da;font:14px/1.6 "Microsoft JhengHei UI",sans-serif}
 #importError{overflow-wrap:anywhere}
+.bookmark-icon{display:inline-block;width:12px;height:16px;vertical-align:middle;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+.work-title{display:inline-flex;align-items:center;gap:8px}
+#saveBookmark{display:grid;place-items:center;width:29px;height:29px;border:1px solid var(--edge);color:var(--gold)}
+#bookmarkDialog{width:min(780px,94vw)}
+.bookmark-layout{display:grid;grid-template-columns:minmax(160px,1fr) minmax(260px,2fr);gap:12px;min-height:320px;max-height:65vh}
+.bookmark-layout aside{display:flex;flex-direction:column;gap:8px;min-width:0;overflow:auto}
+.bookmark-folders{display:grid;gap:5px}
+.bookmark-folders button{text-align:left;overflow-wrap:anywhere}
+.bookmark-new-folder{display:grid;gap:5px;margin-top:8px}
+#bookmarkContents{display:block;padding:0 10px;overflow:auto;background:#100e0a}
+#bookmarkContents>h3{margin:0;padding-top:8px;overflow-wrap:anywhere}
+.bookmark-slot{border-block-end:1px solid var(--edge)}
+.bookmark-slot summary{padding:7px 3px}
+.bookmark-slot p{padding-left:8px;margin:4px 0 10px}
+.bookmark-entry{display:flex;align-items:flex-start;gap:6px;padding:5px 0}
+.bookmark-load{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.bookmark-load b,.bookmark-load small{display:block}
+.bookmark-remove{font-size:12px;padding:6px;flex:none}
+#saveBookmarkDialog select,#saveBookmarkDialog label input{width:65%;max-width:65%}
 #past{margin-bottom:14px}
 #config{width:620px;overflow:auto}
 #prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}

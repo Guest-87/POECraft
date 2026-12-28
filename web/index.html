@@ -8,7 +8,7 @@
 </header>
 <main>
 <section id="library">
- <h2>基底 <button id="newBase">＋ 自選基底</button></h2>
+ <h2>基底 <button id="browseBookmarks"><span class="bookmark-icon" aria-hidden="true"></span> 書籤</button></h2>
  <div class="filters"><label>鞋子 <small id="baseCount"></small></label>
  <select id="defence" aria-label="防禦類型"><option value="">所有防禦類型</option></select>
  <input type="search" id="lookup" placeholder="搜尋基底…" aria-label="搜尋基底"></div>
@@ -16,7 +16,7 @@
  <footer><label>物品等級 <input type="number" id="baseLevel" min="1" max="100" value="82"></label>
  <button id="startBase" class="gold">建立基底</button><small>遊戲內匯入　<kbd>Ctrl N</kbd></small></footer>
 </section>
-<section id="work"><h2>裝備 <small id="stepCount"></small></h2>
+<section id="work"><h2><span class="work-title">裝備 <button id="saveBookmark" title="將目前裝備加入書籤" aria-label="將目前裝備加入書籤"><span class="bookmark-icon" aria-hidden="true"></span></button></span><small id="stepCount"></small></h2>
  <div id="gear"></div>
  <div id="craft"><div class="row" id="grades"><button class="active">一般</button><button>高階</button><button>完美</button></div>
  <div id="tools"></div><button class="gold" id="apply">模擬一次</button></div>
@@ -41,6 +41,7 @@
 </main>
 <dialog id="record"><h2>模擬歷史</h2><div id="past"></div><button class="close">關閉</button></dialog><dialog id="well"><h2>靈魂之井</h2><p>模擬三選一。以經驗權重按詞綴群組抽樣，遊戲實際揭露機率未知。</p><div id="offers"></div><div class="row"><button id="again">深淵迴響之兆 · 重骰一次</button><button class="close">取消試算</button></div></dialog>
 <dialog id="importDialog"><h2>匯入裝備</h2><p>請貼上裝備資訊，支援中文及英文裝備文字。</p><textarea id="importText" aria-label="裝備資訊" placeholder="在這裡貼上裝備資訊（Ctrl+V）" rows="12" spellcheck="false"></textarea><p id="importError" class="warn" role="alert" hidden></p><div class="row"><button class="close">取消</button><button id="importConfirm" class="gold">匯入</button></div></dialog>
-<dialog id="baseDialog"><h2>選擇基底</h2><p>此版本開放鞋子的一般詞綴池。</p><select id="base"></select><label>物品等級 <input id="level" type="number" min="1" max="100" value="82"></label><div class="row"><button class="close">取消</button><button class="gold" id="make">建立普通裝備</button></div></dialog>
+<dialog id="bookmarkDialog"><h2>裝備書籤 <button class="close" aria-label="關閉書籤">關閉</button></h2><div class="bookmark-layout"><aside><div class="bookmark-folders" id="bookmarkFolders"></div><div class="bookmark-new-folder"><input id="folderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addFolder">＋ 新增資料夾</button></div></aside><section id="bookmarkContents" aria-label="書籤裝備"></section></div><p id="bookmarkError" class="warn" role="alert" hidden></p></dialog>
+<dialog id="saveBookmarkDialog"><h2>加入我的最愛</h2><p id="bookmarkSummary"></p><label>裝備名稱 <input id="bookmarkName" maxlength="120" placeholder="輸入書籤名稱"></label><label>資料夾 <select id="bookmarkFolder"></select></label><label>部位 <select id="bookmarkSlot"></select></label><div class="row"><input id="saveFolderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addSaveFolder">＋ 新增資料夾</button></div><p id="saveBookmarkError" class="warn" role="alert" hidden></p><div class="row"><button class="close">取消</button><button class="gold" id="confirmBookmark">儲存書籤</button></div></dialog>
 <dialog id="config"><h2>設定與行情</h2><label><input id="guide" type="checkbox" checked> 顯示工藝說明</label><h3>每顆通貨折合崇高石 EX</h3><div id="prices"></div><p id="source">手動輸入，空白表示未知。台服當季普通聯盟的 DIV、C 採分時成交，其餘採 24 小時成交。</p><div class="row"><button id="fetch">更新台服行情</button><button class="close gold">完成</button></div></dialog>
-<script src="data.js"></script><script src="bases.js"></script><script src="engine.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="icons.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="layout.js"></script></body></html>
+<script src="data.js"></script><script src="bases.js"></script><script src="engine.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="icons.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="layout.js"></script><script src="bookmarks.js"></script></body></html>
