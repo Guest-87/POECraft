@@ -14,27 +14,13 @@ if ((Get-FileHash build/sdk.zip).Hash -ne 'CE932A5FC2E49A050839434EEC3D31F8FF0B7
 Expand-Archive build/sdk.zip build/sdk -Force
 foreach ($dll in 'Core','WinForms') { Copy-Item "build/sdk/lib/net462/Microsoft.Web.WebView2.$dll.dll" $out }
 Copy-Item build/sdk/build/native/x64/WebView2Loader.dll $out
-if ($Refresh -or !(Test-Path web/data.js) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThis.ABYSS)) {
-    if ((pob2 lang | Out-String) -notmatch 'zh-TW') { throw '請先執行 pob2 lang zh-TW' }
-    $pools=@{}
-    $bones=@{}
-    foreach ($base in 'Iron Greaves','Rawhide Boots','Straw Sandals','Mail Sabatons','Padded Leggings','Frayed Shoes') {
-        $r=pob2 craft odds --base $base --ilvl 100 --realm tw --outcomes --json | ConvertFrom-Json
-        if (!$r.ok -or $r.patch -ne '1.0.0' -or [math]::Abs($r.probabilitySum-1) -gt .0001){throw "請核對詞綴資料 $base"}
-        $rib=pob2 craft odds --base $base --ilvl 100 --lever 'Preserved Rib' --outcomes --realm tw --json | ConvertFrom-Json
-        if (!$rib.ok -or $rib.patch -ne $r.patch -or $rib.baseSlug -ne $r.baseSlug) {throw "請核對褻瀆資料 $base"}
-        $bones[$r.baseSlug]=@($rib.outcomes | Where-Object sourcePool -eq desecrated | ForEach-Object {
-            @{id=$_.familyId; name=$_.name; side=$_.slot; tiers=@($_.tiers | Select-Object displayTier,ilvlReq,valueRange,weight,statText)}
-        })
-        if (!$bones[$r.baseSlug].Count){throw "缺少褻瀆詞綴 $base"}
-        $pools[$r.baseSlug]=@($r.outcomes | ForEach-Object {
-            @{id=$_.familyId; name=$_.name; side=$_.slot; tiers=@($_.tiers | Select-Object displayTier,ilvlReq,valueRange,weight,statText)}
-        })
-    }
-    if($pools.Count -ne 6){throw 'Missing pools'}
-    $json=ConvertTo-Json $pools -Depth 12 -Compress
-    $abyss=ConvertTo-Json $bones -Depth 12 -Compress
-    Set-Content web/data.js "globalThis.POOLS=$json;globalThis.ABYSS=$abyss" -Encoding UTF8
+if ($Refresh -or !(Test-Path web/data.js) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThis.CRAFT_BASES)) {
+    $pob=Get-Command pob2 -ErrorAction SilentlyContinue
+    $pobExe=if($pob){$pob.Source}else{Join-Path $PSScriptRoot 'build/pob2-bin/pob2.exe'}
+    if (!(Test-Path $pobExe)){throw '請安裝 pob2 0.3.0 並設定 zh-TW'}
+    if ((& $pobExe lang | Out-String) -notmatch 'zh-TW') { throw '請先執行 pob2 lang zh-TW' }
+    node scripts/generate-data.js $pobExe
+    if ($LASTEXITCODE){throw '詞池資料產生失敗'}
 }
 Copy-Item web/* "$out\web" -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"

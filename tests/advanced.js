@@ -5,6 +5,7 @@ const families=[
  {id:'MovementVelocity',key:'move',title:'移動速度',side:'prefix',tiers:[]},
  {id:'FireResistance',key:'fire',title:'火焰抗性',side:'suffix',tiers:[]}
 ]
+global.baseMap={test:'Boots_str'}
 global.allFamilies=()=>families
 global.count=(i,s)=>i.mods.filter(m=>m.side===s).length
 global.matches=(i,g)=>i.mods.some(m=>m.key===g.key&&m.value>=g.min)
@@ -14,7 +15,7 @@ global.targetChance=()=>0
 vm.runInThisContext(fs.readFileSync('web/advanced.js','utf8'))
 
 const mod=(key,side,value=1,extra={})=>({id:key,key,side,value,text:key,...extra})
-const magic={rarity:1,block:'',mods:[mod('old','suffix')],extra:[]}
+const magic={base:'test',rarity:1,block:'',mods:[mod('old','suffix')],extra:[]}
 let a=essenceAnalysis(magic,'greater-life')
 assert(a.legal)
 const upgraded=applyEssence(magic,'greater-life',null,[],()=>0)
@@ -23,7 +24,7 @@ assert.equal(upgraded.mods.at(-1).value,100)
 assert(upgraded.mods.at(-1).crafted)
 assert.equal(essenceAnalysis(upgraded,'life').legal,false)
 
-const rare={rarity:2,block:'',mods:[mod('p1','prefix'),mod('p2','prefix'),mod('p3','prefix'),mod('s1','suffix'),mod('s2','suffix')],extra:[]}
+const rare={base:'test',rarity:2,block:'',mods:[mod('p1','prefix'),mod('p2','prefix'),mod('p3','prefix'),mod('s1','suffix'),mod('s2','suffix')],extra:[]}
 assert.equal(essenceAnalysis(rare,'hysteria','suffix').legal,false)
 a=essenceAnalysis(rare,'hysteria','prefix',[rare.mods[0]])
 assert(a.legal&&a.risk===1/3)

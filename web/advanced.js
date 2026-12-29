@@ -1,6 +1,6 @@
 'use strict'
 
-// 1.0.0 鞋子工藝資料。只收錄已由 poe2db.tw/tw/Essence_league 核對的台服名稱與數值。
+// 1.0.0 鞋子相容工藝資料；其他部位使用建置時核對的資料。只收錄已由 poe2db.tw/tw/Essence_league 核對的台服名稱與數值。
 // 完美一般精髓在鞋子上沒有對應效果；腐化精髓則是稀有裝備的移除後保證新增工藝。
 const ADVANCED_DATA_VERSION='poe2db.tw 台服 1.0.0 · 2026-12-28 核對'
 const ESSENCE_RULES=[
@@ -33,22 +33,43 @@ const ESSENCE_RULES=[
 
 const crystalOmens={prefix:'左旋結晶之兆',suffix:'右旋結晶之兆'}
 const forgeMaterials=['鮮紅皮革','無救皮革','不死皮革','腥紅絲綢','艾爾德拉的血瓶']
-const advancedMaterials=[...ESSENCE_RULES.map(x=>x.name),...Object.values(crystalOmens),'破裂石',...forgeMaterials]
+const forgeGroups={armour:forgeMaterials,weapon:['腥紅鐵錠','緋紅鐵錠','君王鐵錠','腥紅絲綢','科馬凱的血瓶'],jewelry:['朱紅金錠','燦燿金錠','永恆金錠','腥紅絲綢','瑞瑟瓦的血瓶','瑟薇拉的血瓶']}
+function forgeMaterialsFor(i){
+ const slug=baseMap[i.base],category=craftCategory(slug)
+ if(slug==='Belts')return [...forgeMaterials.slice(0,4),null,'瑟薇拉的血瓶']
+ if(slug==='Rings')return forgeGroups.jewelry.slice(0,5)
+ if(slug==='Amulets')return forgeGroups.jewelry
+ const materials=[...forgeGroups[category]]
+ if(slug==='Quivers')materials[4]=null
+ return materials
+}
+function bloodForGrade(i,grade){
+ const slug=baseMap[i.base],rows=bloodFamilies(i)
+ if(slug==='Amulets')return rows.filter(f=>f.vials?.includes(grade===4?'conquerors_maraketh_mod':'conquerors_vampire_mod'))
+ return rows
+}
+function bloodGrades(i,f){return [4,5].filter(grade=>forgeMaterialsFor(i)[grade]&&bloodForGrade(i,grade).some(row=>row.key===f.key))}
+function essenceRulesFor(i){
+ const slug=baseMap[i.base]
+ if(slug?.startsWith('Boots_'))return ESSENCE_RULES
+ return globalThis.ESSENCES?.[slug]||[]
+}
+const advancedMaterials=[...new Set([...ESSENCE_RULES,...Object.values(globalThis.ESSENCES||{}).flat()].map(x=>x.name)),...Object.values(crystalOmens),'破裂石',...new Set(Object.values(forgeGroups).flat())]
 
 // 標記後一次重鑄；同側、群組、等級限制按目前資料建模。
 function forgePreparation(i,marks,locked=[]){
  if(i.block||i.rarity!==2||i.mods.some(m=>m.fractured)||!marks.length)return null
- if(new Set(marks.map(x=>x.mod)).size!==marks.length||marks.filter(x=>x.grade===4).length>1)return null
+ if(new Set(marks.map(x=>x.mod)).size!==marks.length||marks.filter(x=>x.grade>=4).length>1)return null
  for(const {mod,grade} of marks){
-  if(!i.mods.includes(mod)||locked.includes(mod)||mod.desecrated||mod.crafted||!mod.key||!mod.side||!forgeMaterials[grade])return null
+  if(!i.mods.includes(mod)||locked.includes(mod)||mod.desecrated||mod.crafted||!mod.key||!mod.side||!forgeMaterialsFor(i)[grade])return null
   if(grade===0&&i.level>64||grade===1&&i.level<35||grade===2&&i.level<50)return null
   if(grade===3&&(i.level>35||!mod.tier||mod.tier<=1))return null
-  if(grade===4&&(i.level<65||mod.side!=='suffix'||!bloodFamilies(i).length))return null
+  if(grade>=4&&(i.level<65||mod.side!=='suffix'||!bloodForGrade(i,grade).length))return null
  }
  return {...i,mods:i.mods.filter(m=>!marks.some(x=>x.mod===m))}
 }
 function forgePool(i,{mod,grade}){
- if(grade===4)return normalize(bloodFamilies(i).filter(f=>!i.mods.some(m=>m.id===f.id)).map(f=>({f,t:f.tiers[0],p:f.tiers[0].weight})))
+ if(grade>=4)return normalize(bloodForGrade(i,grade).filter(f=>!i.mods.some(m=>m.id===f.id)).map(f=>({f,t:f.tiers[0],p:f.tiers[0].weight})))
  const rows=pool(i,3,0).filter(o=>o.f.side===mod.side)
  if(grade===3)return normalize(rows.filter(o=>o.f.key===mod.key&&o.t.displayTier===mod.tier-1))
  return normalize(rows.filter(o=>o.t.ilvlReq>=[0,35,50][grade]))
@@ -66,13 +87,13 @@ function forgeRoll(i,marks,locked=[],rng=Math.random){
  return next
 }
 
-function essenceRule(id){return ESSENCE_RULES.find(x=>x.id===id||x.name===id)}
+function essenceRule(i,id){return essenceRulesFor(i).find(x=>x.id===id||x.name===id)}
 function essenceFamily(i,rule){
- return allFamilies(i).find(f=>!f.abyss&&f.id===rule.family)
+ return allFamilies(i).find(f=>!f.abyss&&f.id===rule.family&&(!rule.side||f.side===rule.side))
 }
 function removableMods(i,side){return i.mods.filter(m=>!m.fractured&&(!side||m.side===side))}
 function essenceAnalysis(i,id,omenSide=null,locked=[]){
- const rule=essenceRule(id)
+ const rule=essenceRule(i,id)
  if(!rule)return {legal:false,reason:'未知精髓'}
  const f=essenceFamily(i,rule)
  if(!f||f.abyss)return {legal:false,reason:'基底缺少對應一般詞綴',rule}
@@ -95,8 +116,8 @@ function essenceAnalysis(i,id,omenSide=null,locked=[]){
  return {legal:true,rule,f,removals,threatened,risk:threatened.length/removals.length,success:1}
 }
 function essenceValue(rule,rng=Math.random){
- const [lo,hi]=rule.range
- return lo+Math.floor(rng()*(hi-lo+1))
+ const [lo,hi]=rule.range,scale=lo%1||hi%1?10:1
+ return (Math.round(lo*scale)+Math.floor(rng()*(Math.round(hi*scale)-Math.round(lo*scale)+1)))/scale
 }
 function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  const a=essenceAnalysis(i,id,omenSide,locked)
@@ -107,9 +128,11 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
   mods=mods.filter(m=>m!==removed)
   if(locked.includes(removed))throw Error('結果會移除指定保留詞綴')
  }
- const value=essenceValue(a.rule,rng)
- mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,tier:null,crafted:true,fracturable:!!a.f.tiers?.length,essence:a.rule.id,
-  text:a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'?'%':'')})
+ const values=(a.rule.ranges?.length>1?a.rule.ranges:[a.rule.range]).map(range=>essenceValue({range},rng)),value=values[0]
+ let index=0
+ const effect=a.rule.text?.replace(/\(-?\d+(?:\.\d+)?\s*[—–~]\s*-?\d+(?:\.\d+)?\)|-?\d+(?:\.\d+)?/g,m=>values[index++]??m)
+ mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,values,tier:null,crafted:true,fracturable:!!a.f.tiers?.length,essence:a.rule.id,
+  text:effect||a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }
 
@@ -180,7 +203,7 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
  for(const g of considered){
   const family=allFamilies(i).find(f=>f.key===g.key)
   if(!family)continue
-  for(const rule of (missing.includes(g)&&!g.tier?ESSENCE_RULES.filter(r=>r.family===family.id):[])){
+  for(const rule of (missing.includes(g)&&!g.tier?essenceRulesFor(i).filter(r=>r.family===family.id&&(!r.side||r.side===family.side)):[])){
    const a=essenceAnalysis(i,rule.id,null,locked),price=priceOf(prices,rule.name)
    const chance=valueChance(rule.range,g.min||0)
    if(a.legal&&chance!==0&&!price)missingPrices.add(rule.name)
@@ -211,7 +234,7 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
   }
  }
  routes.sort((a,b)=>Number(a.expected==null)-Number(b.expected==null)||(a.expected??a.cost??Infinity)-(b.expected??b.cost??Infinity)||b.p-a.p)
- let status=routes.length?'ok':missing.length?'unreachable':'done',message=routes.length?'只比較已建模且合法的鞋子路線，不宣稱全域最優':missing.length?'目前狀態沒有可達的已建模路線':'目前已達標，沒有合法或必要的後續工藝'
+ let status=routes.length?'ok':missing.length?'unreachable':'done',message=routes.length?'只比較已建模且合法的裝備路線，不宣稱全域最優':missing.length?'目前狀態沒有可達的已建模路線':'目前已達標，沒有合法或必要的後續工藝'
  if(missingPrices.size){status=routes.some(r=>r.expected!=null)?status:'missing-price';message+='；缺價：'+[...missingPrices].join('、')}
  if(Number.isFinite(budget)&&budget>0&&routes.some(r=>r.cost!=null)&&routes.every(r=>(r.cost??Infinity)>budget)){status='over-budget';message+='；所有已知單步成本均超過預算'}
  return {status,routes,missingPrices:[...missingPrices],message,need,version:ADVANCED_DATA_VERSION,limits:['深淵及重鑄分布未經遊戲樣本驗證，另列估計','混合搜尋只比較已建模的錯詞補救與停損策略','基底成本目前為零，允許更換時仍計重做材料']}

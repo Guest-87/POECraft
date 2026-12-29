@@ -14,10 +14,12 @@ function label(f){
  if(f.id==='BaseLocalDefences')return def
  if(f.id.startsWith('DefencesPercent'))return def+'增加'+(f.id.includes('Stun')?'／暈眩門檻':'')
  if(f.id==='ReducedAilmentDuration')return (/Chill/.test(f.name)?'冰緩':/Freeze/.test(f.name)?'冰凍':'感電')+'持續時間降低'
- return labels[f.id]||f.name+'（待核對）'
+ return labels[f.id]||f.zh||f.name+'（待核對）'
 }
 function ranges(t){return !t.valueRange?.length?[]:Array.isArray(t.valueRange[0])?t.valueRange:[t.valueRange]}
 function describe(f,values){
+ let n=0
+ if(f.zh&&label(f)===f.zh&&f.zh.includes('#'))return f.zh.replace(/#/g,()=>values[n++]??'#')
  const pct=/[%]/.test(f.tiers[0].statText)
  return label(f)+'  '+values.map((v,i)=>v+(pct&&!i?'%':'')).join(' / ')
 }
@@ -25,7 +27,7 @@ const baseMap={}
 function initPools(){
  for(const [k,rows] of Object.entries(POOLS)){
   for(const f of rows){f.key=f.id+'|'+f.name; f.title=label(f)}
-  for(const name of BASES[k])baseMap[name]=k
+  for(const name of BASES[k]||[])baseMap[name]=k
  }
 }
 function create(base,level){
@@ -43,7 +45,8 @@ const patterns=[
  [/護甲|閃避值|能量護盾|armour|evasion rating|energy shield/i,'BaseLocalDefences']
 ]
 function importedModText(f,line,values){
- if(!f||values.length!==1||!/[a-z]/i.test(line))return line
+ if(!f||!/[a-z]/i.test(line))return line
+ if(values.length!==1)return f.zh?describe(f,values):line
  const amount=(/^\s*\+/.test(line)?'+':'')+values[0]+(line.includes('%')?'%':'')
  const title=f.title
  if(/\bincreased\b/i.test(line)&&!title.includes('增加'))return '增加 '+amount+' '+title
@@ -56,10 +59,14 @@ function importedProperty(line){
  return name+'：'+(match[2].trim()||'無')
 }
 function matchingTiers(f,level,value){
+ const values=Array.isArray(value)?value:[value]
  return (f?.tiers||[]).filter(t=>{
   const bounds=ranges(t)
-  return t.ilvlReq<=level&&bounds.length===1&&value>=bounds[0][0]&&value<=bounds[0][1]
+  return t.ilvlReq<=level&&bounds.length===values.length&&bounds.every(([lo,hi],n)=>values[n]>=lo&&values[n]<=hi)
  })
+}
+function statSignature(text){
+ return String(text||'').toLowerCase().replace(/\(-?\d+(?:\.\d+)?\s*[-—–~至]\s*-?\d+(?:\.\d+)?\)/g,'#').replace(/\d+(?:\.\d+)?/g,'#').replace(/[#+%()\s.,，。點]/g,'').replace(/[-—–~]/g,'')
 }
 function inferItemTiers(item){
  if(item.block)return item
@@ -67,7 +74,7 @@ function inferItemTiers(item){
  return {...item,mods:item.mods.map(mod=>{
   if(mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||!Number.isFinite(mod.value))return mod
   const family=families.find(f=>f.key===mod.key)
-  const candidates=[...new Set(matchingTiers(family,item.level,mod.value).map(t=>t.displayTier).filter(t=>Number.isInteger(t)&&t>0))].sort((a,b)=>a-b)
+  const candidates=[...new Set(matchingTiers(family,item.level,mod.values||mod.value).map(t=>t.displayTier).filter(t=>Number.isInteger(t)&&t>0))].sort((a,b)=>a-b)
   if(candidates.length===1)return {...mod,tier:candidates[0],tierCandidates:undefined,tierSource:'inferred'}
   return {...mod,tier:null,tierCandidates:candidates.length?candidates:undefined,tierSource:undefined}
  })}
@@ -84,7 +91,7 @@ function parse(raw){
  const head=lines.slice(ri+1,headerEnd).filter(line=>!importedProperty(line)),last=head.at(-1)
  if(!last)throw Error('無法辨識裝備基底')
  const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>last.toLowerCase().includes(name.toLowerCase()))
- const base=Object.keys(baseMap).find(x=>last===x||last.includes(x))||(english?ENGLISH_BASES[english]:last)
+ const base=Object.keys(baseMap).sort((a,b)=>b.length-a.length).find(x=>last===x||last.includes(x))||(english?ENGLISH_BASES[english]:last)
  const item=create(base,Number(lines[li].split(/[:：]/)[1]))
  const itemClass=lines.find(line=>/^(物品種類|Item Class)\s*[:：]/i.test(line))
  if(itemClass)item.itemClass=itemClass.split(/[:：]/)[1].trim()
@@ -115,13 +122,17 @@ function parse(raw){
   let id=patterns.find(([p])=>p.test(clean))?.[1]
   if(id==='BaseLocalDefences'&&clean.includes('%'))id='DefencesPercent'
   const side=/前綴|prefix/i.test(meta)?'prefix':/後綴|suffix/i.test(meta)?'suffix':''
-  const f=rows.find(x=>x.id===id&&(!side||side===x.side))
+  const candidates=rows.filter(x=>x.id===id&&(!side||side===x.side))
+  const signature=statSignature(clean)
+  const exact=rows.filter(x=>(!side||side===x.side)&&[x.zh,x.statPattern,...x.tiers.map(t=>t.statText)].some(t=>t&&statSignature(t)===signature))
+  const f=exact.length===1?exact[0]:candidates.length===1?candidates[0]:null
+  if(f)id=f.id
   if(!side&&id==='StunThreshold'&&item.mods.some(m=>m.id==='DefencesPercent'))item.block||='無法判定複合詞綴，請改用進階複製'
   const tier=Number(meta.match(/(?:階級|階層|等級|Tier|T)\s*[:：]?\s*(\d+)/i)?.[1])||null
   const value=Number(values[0])
-  const choices=matchingTiers(f,item.level,value)
-  if((tier&&!choices.some(t=>t.displayTier===tier))||!choices.length||values.length!==1||item.mods.some(m=>m.id===id)||/元素傷害|偏斜|複合/.test(line))item.block||='含未辨識或複合詞綴，暫停試算'
-  group={text:importedModText(f,line,values),id,key:f?.key,tier,side:side||f?.side,value,
+  const choices=matchingTiers(f,item.level,values.map(Number))
+  if((tier&&!choices.some(t=>t.displayTier===tier))||!choices.length||!values.length||item.mods.some(m=>m.id===id)||/元素傷害|偏斜|複合/.test(line))item.block||='含未辨識或複合詞綴，暫停試算'
+  group={text:importedModText(f,line,values),id,key:f?.key,tier,side:side||f?.side,value,values:values.length>1?values.map(Number):undefined,
    fractured:/破裂|fractured/i.test(meta),crafted:/工藝|crafted/i.test(meta),desecrated:/褻瀆|desecrated/i.test(meta)}
   item.mods.push(group)
  }
@@ -174,7 +185,7 @@ function roll(i,a,options=outcomes(i,a),rng=Math.random){
  if(o.f){
   const {f,t}=o
   const vals=ranges(t).map(([lo,hi])=>{
-   const scale=f.id==='LifeRegeneration'||f.id==='DodgeRoll'?10:1
+   const scale=lo%1||hi%1?10:1
    return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
   })
   mods.push({text:f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,tier:t.displayTier,key:f.key,id:f.id,side:f.side})

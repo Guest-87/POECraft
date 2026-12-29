@@ -102,10 +102,12 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    // 暫用後綴只保留其候選分布；完成稀有度前置後立即替換為血鍛結果。
    if(i.rarity===2){
     for(const {f,g} of pendingFamilies.filter(x=>x.f.blood)){
-     const marks=[{mod:prep,grade:4}],next=forgePreparation(i,marks,locked)
-     if(!next)continue
-     const p=targetChance(forgePool(next,marks[0]),g)
-     push({...next,mods:[...next.mods,{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier,fractured:true}]},[forgeMaterials[4]],p,'重鑄 任意暫用後綴 → '+g.title,true,null,null,marks)
+     for(const grade of bloodGrades(i,f)){
+      const marks=[{mod:prep,grade}],next=forgePreparation(i,marks,locked)
+      if(!next)continue
+      const p=targetChance(forgePool(next,marks[0]),g)
+      push({...next,mods:[...next.mods,{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier,fractured:true}]},[forgeMaterialsFor(i)[grade]],p,'重鑄 任意暫用後綴 → '+g.title,true,null,null,marks)
+     }
     }
    }else if(i.rarity===1){
     for(const {f,g} of pendingFamilies.filter(x=>!x.f.abyss&&x.f.side==='prefix'))for(const a of actions(i).filter(a=>a===1||a===2))for(let k=0;k<grades.length;k++){
@@ -168,11 +170,11 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   if(i.rarity===2&&!i.mods.some(m=>m.fractured)){
    const pending=goals.filter(g=>!matches(i,g)).map(g=>({g,f:allFamilies(i).find(f=>f.key===g.key)})).filter(x=>x.f&&(!x.f.abyss||x.f.blood))
    const junk=i.mods.filter(m=>!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))
-   const choices=pending.flatMap(({g,f})=>junk.filter(m=>m.side===f.side).flatMap(mod=>(f.blood?[4]:[0,1,2,3]).map(grade=>({g,f,mod,grade}))).filter(mark=>forgePreparation(i,[mark],locked)))
+   const choices=pending.flatMap(({g,f})=>junk.filter(m=>m.side===f.side).flatMap(mod=>(f.blood?bloodGrades(i,f):[0,1,2,3]).map(grade=>({g,f,mod,grade}))).filter(mark=>forgePreparation(i,[mark],locked)))
    function plan(marks){
     let next=forgePreparation(i,marks,locked),p=1
     if(!next)return
-    const items=marks.map(m=>forgeMaterials[m.grade])
+    const items=marks.map(m=>forgeMaterialsFor(i)[m.grade])
     for(const mark of marks){
      const rows=forgePool(next,mark)
      p*=targetChance(rows,mark.g)
@@ -263,7 +265,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     continue
    }
    const add=(rarity,desecrated=false)=>({...i,rarity,mods:[...i.mods,{id:f.id,key:f.key,side:f.side,tier:g.tier,value:g.min,desecrated}]})
-   if(!g.tier)for(const rule of ESSENCE_RULES.filter(r=>r.family===f.id&&r.range[0]>=g.min)){
+   if(!g.tier)for(const rule of essenceRulesFor(i).filter(r=>r.family===f.id&&(!r.side||r.side===f.side)&&r.range[0]>=g.min)){
     for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){
      const a=essenceAnalysis(i,rule.id,side,locked)
      if(!a.legal||a.risk)continue
@@ -313,7 +315,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    if(i.rarity!==2||bone)continue
    for(const ancient of [false,true]){
     if(ancient&&i.level<40)continue
-    const items=s=>[...(count(i,opposite(s))===3?[]:[omen(s,'死靈術')]),ribs[+ancient]]
+    const items=s=>[...(count(i,opposite(s))===3?[]:[omen(s,'死靈術')]),bonesFor(i)[+ancient]]
     revealRoute(add(2,true),items(f.side),ribPool(i,f.side,ancient),g,g.title)
     const s=opposite(f.side)
     if(count(i,s)!==2||f.abyss)continue

@@ -131,6 +131,20 @@
   check(!$('baseCost').open&&!$('routeSteps').querySelector('details.planner-notes').open,'collapsed planner panels')
   check(!$('routeSteps').querySelector('.route-choice').textContent.includes('顆'),'route card D')
   check($('routeSteps').textContent.includes('起始裝備')&&$('routeSteps').textContent.includes('代表達標裝備'),'route snapshots')
+  $('sim').click()
+  $('equipmentType').value='頭部'
+  $('equipmentType').dispatchEvent(new Event('change'))
+  check($('baseList').children.length>0&&[...$('baseList').querySelectorAll('[data-base]')].every(b=>baseSlot(baseMap[b.dataset.base])==='頭部'),'helmet library')
+  $('baseList').querySelector('[data-base]').click()
+  $('startBase').click()
+  check(baseSlot(baseMap[current().base])==='頭部'&&rows().some(f=>f.blood),'helmet goals')
+  selectTier('IncreasedLife')
+  $('tier').value='0'
+  $('min').value='1'
+  $('add').click()
+  $('routePlan').click()
+  $('calc').click()
+  check($('routeSteps').querySelectorAll('.route-step').length>0,'helmet route')
   localStorage.removeItem(BOOKMARK_STORAGE)
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}

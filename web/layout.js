@@ -17,8 +17,8 @@ $('switchGoals').onclick=()=>layout(false,true)
 $('backOdds').onclick=()=>layout(false,false)
 $('history').onclick=()=>$('record').showModal()
 function filterBases(){
- const term=$('lookup').value.trim(),type=$('defence').value
- const list=Object.keys(baseMap).filter(n=>(!type||baseMap[n]===type)&&n.includes(term))
+ const term=$('lookup').value.trim(),type=$('defence').value,slot=$('equipmentType').value
+ const list=Object.keys(baseMap).filter(n=>(!slot||baseSlot(baseMap[n])===slot)&&(!type||baseMap[n]===type)&&(n.includes(term)||Object.entries(ENGLISH_BASES).some(([en,zh])=>zh===n&&en.toLowerCase().includes(term.toLowerCase()))))
  $('baseCount').textContent=list.length+' 種'
  $('baseList').innerHTML=list.map(n=>'<button data-base="'+esc(n)+'" class="'+(n===selectedBase?'active':'')+'">'+bootIcon(n)+'<span>'+esc(n)+'</span></button>').join('')||'<p>查無符合的基底</p>'
  $('startBase').disabled=!list.includes(selectedBase)
@@ -28,6 +28,8 @@ function syncBase(item){
  selectedBase=baseMap[item.base]?item.base:''
  $('baseLevel').value=item.level
  if(selectedBase){
+  $('equipmentType').value=baseSlot(baseMap[item.base])
+  updateBaseTypes()
   if($('defence').value&&$('defence').value!==baseMap[item.base])$('defence').value=''
   if(!selectedBase.includes($('lookup').value.trim()))$('lookup').value=''
  }
@@ -35,7 +37,17 @@ function syncBase(item){
  const active=$('baseList').querySelector('.active')
  if(active)active.scrollIntoView({block:'nearest'})
 }
-for(const [k,name] of Object.entries(bootTypes))$('defence').add(new Option(name,k))
+const slots=[...new Set(Object.keys(BASES).map(baseSlot))]
+for(const slot of slots)$('equipmentType').add(new Option(slot,slot))
+$('equipmentType').value='鞋子'
+function updateBaseTypes(){
+ const select=$('defence'),previous=select.value
+ select.replaceChildren(new Option('所有基底類型',''))
+ for(const slug of Object.keys(BASES).filter(k=>baseSlot(k)===$('equipmentType').value))select.add(new Option(baseTypeLabel(slug),slug))
+ if([...select.options].some(o=>o.value===previous))select.value=previous
+}
+updateBaseTypes()
+$('equipmentType').onchange=()=>{updateBaseTypes();filterBases()}
 $('defence').onchange=filterBases
 $('lookup').oninput=filterBases
 $('baseList').onclick=e=>{

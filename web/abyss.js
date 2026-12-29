@@ -17,20 +17,22 @@ const specialNames={
  'reduced Slowing Potency of Debuffs on You':'減少你身上的減益效果緩速程度'
 }
 const ribs=['保存良好的肋骨','古老的肋骨']
+const boneMaterials={armour:ribs,weapon:['保存良好的顎骨','古老的顎骨'],jewelry:['保存良好的鎖骨','古老的鎖骨']}
+const bonesFor=i=>boneMaterials[craftCategory(baseMap[i.base])]
 const cleanup=['光明之兆','無效石']
 const echo='深淵迴響之兆'
 const sideName={prefix:'前綴',suffix:'後綴'}
 const opposite=s=>s==='prefix'?'suffix':'prefix'
 const omen=(s,type)=>(s==='prefix'?'左旋':'右旋')+type+'之兆'
-const materials=[...ribs,cleanup[0],echo,'大幅提升之兆','大幅廢止之兆',...['死靈術','提升','廢止','加冕','抺除'].flatMap(t=>['prefix','suffix'].map(s=>omen(s,t)))]
+const materials=[...Object.values(boneMaterials).flat(),cleanup[0],echo,'大幅提升之兆','大幅廢止之兆',...['死靈術','提升','廢止','加冕','抺除'].flatMap(t=>['prefix','suffix'].map(s=>omen(s,t)))]
 for(const rows of Object.values(ABYSS))for(const f of rows){
  f.abyss=true
  f.key='abyss|'+f.name
- f.title=specialNames[f.name]||f.name+'（待核對）'
+ f.title=specialNames[f.name]||f.zh||f.name+'（待核對）'
 }
 // 台服 Boots_str 鮮血標記池（1.0.1）。其他防禦類型待資料核對。
 const bloodRows=[['GrantedSkill','賦予技能：分解'],['ImmuneToChill','免疫冰緩'],['CannotBeFrozen','無法被冰凍']].map(([id,title])=>({id,key:'blood|'+id,name:title,title,side:'suffix',blood:true,abyss:true,tiers:[{displayTier:1,ilvlReq:65,valueRange:[1,1],statText:title,weight:1}]}))
-const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:[]
+const bloodFamilies=i=>{const slug=baseMap[i.base];if(slug==='Quivers')return [];return globalThis.BLOOD?.[slug]||(slug==='Boots_str'?bloodRows:[])}
 const allFamilies=i=>[...(POOLS[baseMap[i.base]]||[]),...(ABYSS[baseMap[i.base]]||[]),...bloodFamilies(i)]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
@@ -42,7 +44,9 @@ function directed(i,grade,side){
 }
 function ribPool(i,side,ancient=false){
  if(i.block||i.rarity!==2||count(i,side)>=3||i.mods.some(m=>m.desecrated))return []
- const special=ABYSS[baseMap[i.base]].flatMap(f=>f.tiers.map(t=>({f,t})))
+ const available=ABYSS[baseMap[i.base]]
+ if(!available?.length)return []
+ const special=available.flatMap(f=>f.tiers.map(t=>({f,t})))
  return normalize([...pool(i,3,ancient?40:0),...special]
   .filter(({f,t})=>f.side===side&&t.ilvlReq<=i.level&&!i.mods.some(m=>m.id===f.id))
   .map(({f,t})=>({f,t,p:t.weight})))
@@ -62,7 +66,7 @@ function targetChance(list,g){
  for(const {f,t,p:weight} of list){
   if(f.key!==g.key||g.tier&&t.displayTier>g.tier)continue
   const [lo,hi]=ranges(t)[0]||[0,0]
-  const scale=['LifeRegeneration','DodgeRoll'].includes(f.id)?10:1
+  const scale=lo%1||hi%1?10:1
   const first=Math.max(Math.round(lo*scale),Math.ceil(g.min*scale))
   p+=weight*Math.max(0,Math.round(hi*scale)-first+1)/(Math.round(hi*scale)-Math.round(lo*scale)+1)
  }

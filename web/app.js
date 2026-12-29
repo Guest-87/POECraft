@@ -112,7 +112,7 @@ function modTierLabel(mod,item=current()){
  const tier=mod.tier?format(mod.tier):mod.tierCandidates?.map(format).join(' / ')||''
  const marker=mod.fractured?'破裂':mod.crafted?'工藝':mod.desecrated?'褻瀆':''
  if(mod.crafted){
-  const rule=ESSENCE_RULES.find(r=>r.id===mod.essence)
+  const rule=essenceRulesFor(item).find(r=>r.id===mod.essence)||ESSENCE_RULES.find(r=>r.id===mod.essence)
   if(rule?.range){const [lo,hi]=rule.range;return marker+' ['+(lo===hi?lo:lo+'–'+hi)+']'}
  }
  return marker?marker+(tier&&!mod.crafted?' '+tier:''):tier||'待核'
@@ -161,7 +161,7 @@ function render(){
  $('sum').textContent=groups.size?groups.size+' 類 · 估計機率':''
  $('odds').innerHTML=[...groups].sort((a,b)=>b[1].p-a[1].p).map(([key,g])=>
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
-  [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝。請改選支援的鞋子基底。</p>'
+  [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝。請改選支援的裝備基底。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
  $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')

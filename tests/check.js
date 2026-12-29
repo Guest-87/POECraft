@@ -84,6 +84,7 @@ for(const name of Object.keys(baseMap)){
   let i=create(name,lvl)
   for(const a of [0,1,2,3,3,3,5,4]){
    const o=outcomes(i,a)
+   if(!o.length&&!baseMap[name].startsWith('Boots_'))break
    assert.ok(Math.abs(o.reduce((n,v)=>n+v.p,0)-1)<1e-8,name+' '+lvl+' '+a)
    assert(o.every(r=>!r.t||r.t.ilvlReq<=lvl))
    i=roll(i,a,o,()=>.421)
@@ -127,11 +128,15 @@ assert(advice.plans.every(x=>x.blocker.id!=='MovementVelocity'))
 assert.equal(removal(boots,'suffix',[boots.mods[1]]),null)
 assert.equal(ribPool(base,'prefix').length,0)
 for(const k of Object.keys(ABYSS)){
+ if(!ABYSS[k].length||!BASES[k]?.length)continue
  const i={...create(BASES[k][0],82),rarity:2}
- assert(ABYSS[k].every(f=>specialNames[f.name]))
+ if(k.startsWith('Boots_'))assert(ABYSS[k].every(f=>specialNames[f.name]))
+ else assert(ABYSS[k].every(f=>f.title))
  for(const side of ['prefix','suffix']){
   const offers=reveal(i,side,false,()=>.71)
-  assert.equal(new Set(offers.map(x=>x.id)).size,3)
+  const pool=ribPool(i,side)
+  if(!pool.length){assert.equal(offers.length,0);continue}
+  assert.equal(new Set(offers.map(x=>x.id)).size,Math.min(3,new Set(pool.map(o=>o.f.id)).size))
   assert(offers.every(x=>x.side===side&&x.desecrated))
   assert.equal(ribPool({...i,mods:[offers[0]]},opposite(side)).length,0)
   assert(Math.abs(ribPool(i,side).reduce((v,x)=>v+x.p,0)-1)<1e-8)
@@ -154,3 +159,53 @@ assert(fracturedFour.mods[0].fractured)
 assert(outcomes(fracturedFour,4).every(o=>o.remove!==0))
 assert.equal(removal(fracturedFour,'prefix',[],fracturedFour.mods[0]),null)
 console.log('PASS essence guarantees, crafted conflicts and fracture eligibility')
+
+// Other equipment uses its own real class pools and materials, not shoe rules.
+if(globalThis.CRAFT_BASES){
+ const priceMap=Object.fromEntries([...coins,...grades.slice(1).flatMap(g=>coins.map(c=>g+c)),...materials,...advancedMaterials].map(name=>[name,1]))
+ for(const [slug,slot,bone,forge] of [
+  ['Helmets_str','頭部','保存良好的肋骨','無救皮革'],['Body_Armours_str','胸甲','保存良好的肋骨','無救皮革'],
+  ['Gloves_dex','手套','保存良好的肋骨','無救皮革'],['Rings','戒指','保存良好的鎖骨','燦燿金錠'],
+  ['Amulets','項鍊','保存良好的鎖骨','燦燿金錠'],['Belts','腰帶','保存良好的鎖骨','無救皮革'],
+  ['Bows','主手武器','保存良好的顎骨','緋紅鐵錠'],['Shields_str','副手武器／盾牌','保存良好的肋骨','無救皮革']
+ ]){
+  const i=create(BASES[slug][0],82),normal=POOLS[slug].find(f=>f.side==='prefix'&&f.tiers.some(t=>t.ilvlReq<=82))
+  assert.equal(baseSlot(slug),slot);assert.equal(bonesFor(i)[0],bone);assert.equal(forgeMaterialsFor(i)[1],forge)
+  const g={key:normal.key,title:normal.title,tier:0,min:0}
+  const routes=mixedSearch(i,[g],1,[],priceMap,Infinity,0,{stateLimit:1000}).paths
+  assert(routes.length&&achieved(routes[0].path.at(-1).after,[g],1),slug)
+  const rare={...i,rarity:2,mods:[]},special=ABYSS[slug].find(f=>f.tiers.some(t=>t.ilvlReq<=82))
+  assert(special,slug)
+  const abyssGoal={key:special.key,title:special.title,tier:0,min:0}
+  const abyssRoute=mixedSearch(rare,[abyssGoal],1,[],priceMap,Infinity,0,{stateLimit:1000}).paths[0]
+  assert(abyssRoute?.path.some(step=>step.items.some(n=>bonesFor(i).includes(n))),slug)
+  const blood=bloodFamilies(i).find(f=>bloodGrades(i,f).length&&ranges(f.tiers[0])[0][1]>=0)
+  assert(blood,slug)
+  const junk=POOLS[slug].find(f=>f.side==='suffix'&&f.id!==blood.id),prepared={...rare,mods:[{id:junk.id,key:junk.key,side:'suffix',tier:1,value:1}]}
+  const goal={key:blood.key,title:blood.title,tier:0,min:0}
+  const route=mixedSearch(prepared,[goal],1,[],priceMap,Infinity,0,{stateLimit:1000}).paths[0]
+  assert(route?.path.some(step=>step.forge?.some(mark=>mark.grade>=4)),slug)
+  assert(route.path.at(-1).after.mods.some(m=>m.key===goal.key&&m.fractured))
+ }
+ const helmet=create(BASES.Helmets_str[0],82),ring=create(BASES.Rings[0],82)
+ const magic=i=>({...i,rarity:1,mods:[]})
+ assert.equal(applyEssence(magic(helmet),'高階肉體精髓',null,[],()=>0).mods[0].value,120)
+ assert.equal(applyEssence(magic(ring),'低階肉體精髓',null,[],()=>0).mods[0].value,20)
+ const bow=create(BASES.Bows[0],82),effect=essenceRulesFor(bow).find(r=>r.name==='低階磨礪精髓')
+ assert(effect&&effect.ranges.length===2)
+ assert.deepEqual(applyEssence(magic(bow),effect.id,null,[],()=>0).mods[0].values,[4,7])
+ const hLife=POOLS.Helmets_str.find(f=>f.id==='IncreasedLife'),hBlood=bloodFamilies(helmet).find(f=>f.id==='ShrinesBecomeVampireShrines'),hAbyss=ABYSS.Helmets_str.find(f=>f.id==='PresenceRadius')
+ const temporary=POOLS.Helmets_str.find(f=>f.side==='suffix'&&f.id!==hBlood.id&&f.id!==hAbyss?.id)
+ const hybridStart={...helmet,rarity:1,mods:[{id:temporary.id,key:temporary.key,side:'suffix',value:1,tier:1}]}
+ const hybridGoals=[{key:hLife.key,title:hLife.title,tier:0,min:120},{key:hBlood.key,title:hBlood.title,tier:0,min:0},{key:hAbyss.key,title:hAbyss.title,tier:0,min:0}]
+ const hybridPrices={...priceMap,'高階肉體精髓':.01}
+ const hybrid=mixedSearch(hybridStart,hybridGoals,3,[],hybridPrices,Infinity,0,{stateLimit:6000}).paths[0]
+ assert(hybrid&&achieved(hybrid.path.at(-1).after,hybridGoals,3))
+ assert(hybrid.path.some(s=>s.items.includes('高階肉體精髓')))
+ assert(hybrid.path.some(s=>s.items.includes('艾爾德拉的血瓶')))
+ assert(hybrid.path.some(s=>s.items.some(n=>bonesFor(helmet).includes(n))))
+ const quantities=routeQuantities(hybrid.path,0)
+ assert(Math.abs(hybrid.expected-quantities.totals.reduce((sum,[name,count])=>sum+hybridPrices[name]*count,0))<1e-8)
+ console.log('PASS mixed helmet route: '+hybrid.path.map(s=>s.title).join(' → ')+'; expected '+hybrid.expected.toFixed(4))
+ console.log('PASS eight non-boot equipment classes, contextual bones, forge materials, blood routes and essence ranges')
+}

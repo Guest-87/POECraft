@@ -190,3 +190,21 @@ const ENGLISH_BASES={
   "Weaver Leggings": "編織者護腿",
   "Wrapped Sandals": "裹腳便鞋"
 }
+
+
+// 已核對權重的部位資料由建置產生；保留既有鞋子名稱及書籤相容性。
+const baseSlots={Boots:'鞋子',Helmets:'頭部',Body_Armours:'胸甲',Gloves:'手套',Shields:'副手武器／盾牌',Bucklers:'副手武器／盾牌',Foci:'副手武器／盾牌',Quivers:'副手武器／盾牌',Amulets:'項鍊',Rings:'戒指',Belts:'腰帶'}
+function baseSlot(slug){return Object.entries(baseSlots).find(([key])=>slug===key||slug?.startsWith(key+'_'))?.[1]||'主手武器'}
+function craftCategory(slug){return /^(Boots_|Helmets_|Body_Armours_|Gloves_|Shields_|Bucklers$|Foci$)/.test(slug)?'armour':/^(Amulets|Rings|Belts)$/.test(slug)?'jewelry':'weapon'}
+const baseClassNames={Boots:'鞋子',Helmets:'頭盔',Body_Armours:'胸甲',Gloves:'手套',Shields:'盾牌',Bucklers:'輕盾',Foci:'法器',Quivers:'箭袋',Amulets:'項鍊',Rings:'戒指',Belts:'腰帶',Bows:'弓',Crossbows:'十字弓',One_Hand_Maces:'單手錘',Two_Hand_Maces:'雙手錘',Quarterstaves:'細杖',Sceptres:'權杖',Spears:'長矛',Staves:'長杖',Talismans:'護符武器',Wands:'法杖'}
+const defenceNames={str:'護甲',dex:'閃避值',int:'能量護盾',str_dex:'護甲與閃避值',str_int:'護甲與能量護盾',dex_int:'閃避值與能量護盾'}
+function baseTypeLabel(slug){const type=Object.keys(baseClassNames).find(k=>slug===k||slug.startsWith(k+'_'));const suffix=type&&slug.slice(type.length+1);return (baseClassNames[type]||slug)+(defenceNames[suffix]?' · '+defenceNames[suffix]:'')}
+for(const [slug,entries] of Object.entries(globalThis.CRAFT_BASES||{})){
+ if(BASES[slug])continue
+ const names=[]
+ for(const [english,translated] of entries){
+  if(!translated||Object.values(BASES).some(list=>list.includes(translated))||names.includes(translated))continue
+  names.push(translated);ENGLISH_BASES[english]=translated
+ }
+ if(names.length)BASES[slug]=names
+}

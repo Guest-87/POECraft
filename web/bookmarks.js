@@ -23,7 +23,7 @@ function snapshotItem(item){
 }
 
 function inferEquipmentSlot(item){
- if(baseMap[item.base])return '鞋子'
+ if(baseMap[item.base])return baseSlot(baseMap[item.base])
  const type=item.itemClass||''
  const classes=[[/頭盔|頭部|helmet/i,'頭部'],[/胸甲|body armou?r/i,'胸甲'],[/手套|gloves/i,'手套'],[/鞋子|長靴|靴|boots/i,'鞋子'],[/盾|箭袋|聚能器|shield|quiver|focus/i,'副手武器／盾牌'],[/武器|劍|斧|錘|矛|弓|杖|匕首|weapon|sword|axe|bow|staff|wand|sceptre|dagger|mace|spear|crossbow/i,'主手武器'],[/項鍊|護身符|amulet/i,'項鍊'],[/戒指|ring/i,'戒指'],[/腰帶|belt/i,'腰帶'],[/珠寶|jewel/i,'珠寶'],[/護符|charm/i,'護符'],[/藥劑|flask/i,'藥劑']]
  return classes.find(([re])=>re.test(type))?.[1]||'其他'

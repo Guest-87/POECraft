@@ -23,7 +23,7 @@ function commitStep(next,items){
 }
 function wellStep(i,side,ancient,reason){
  const items=count(i,opposite(side))===3?[]:[omen(side,'死靈術')]
- items.push(ribs[+ancient])
+ items.push(bonesFor(i)[+ancient])
  return stepButton(reason,items,()=>{
   let rerolled=false
   const draw=()=>{
@@ -80,6 +80,8 @@ function showGuide(){
  box.append(notes)
  const noteBody=notes.lastElementChild
  const note=s=>say(s,false,noteBody)
+ const status=globalThis.DATA_STATUS?.[baseMap[i.base]]
+ if(status){if(status.essence==='unavailable')note('此部位精髓資料尚未核對，未加入搜尋。');if(status.blood==='unavailable')note('此部位血鍛資料或適用性尚未核對，未加入搜尋。');if(status.abyss==='unavailable')note('此部位褻瀆資料尚未核對，未加入搜尋。')}
  noteBody.insertAdjacentHTML('beforeend','<h3>前綴 '+count(i,'prefix')+'/3　後綴 '+count(i,'suffix')+'/3 <small>稀有裝備上限</small></h3>')
  const {priceMap,rebuild,limit}=context
  const advanced=advancedPlan(i,goals,need,locked,priceMap,limit,restart,grade,rebuild)
@@ -100,7 +102,7 @@ function showGuide(){
    add('<div class="card"><b>'+heading+'</b><br>'+esc(best.path.map(x=>(x.items||[]).map(materialLabel).join('＋')+' '+x.label+' ('+pct(x.p)+')').join(' → '))+'<br>'+(amount?(quantities.complete?'期望總成本 ':'單輪期望支出 ')+esc(amount):'材料用量見下方')+(context.enabled?' · 預算內達標 '+(best.within==null?'超出計算限制':pct(best.within)):'')+'</div>')
    add('<details class="card"><summary>各步預估用量</summary>'+quantities.steps.map((step,index)=>'<p>第 '+(index+1)+' 步 · '+esc(best.path[index].label.split('；')[0])+' · 平均 '+formatQuantity(step.attempts)+' 次，原地重試 '+formatQuantity(step.retries)+' 次<br>'+esc(step.usage.map(([name,count])=>materialLabel(name)+' × '+formatQuantity(count)).join('、'))+'</p>').join('')+'</details>')
    const marks=best.path[0].forge
-   if(marks)add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterials[m.grade]),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterials[m.grade]))))
+   if(marks)add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterialsFor(i)[m.grade]),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterialsFor(i)[m.grade]))))
   }
   if(!result.paths.length)note('目前搜尋沒有達成全部指定目標的候選。')
   if(context.enabled&&result.missing.length)note('混合搜尋缺價 · '+result.missing.join('、'))
@@ -129,14 +131,14 @@ function showGuide(){
   return say('一般褻瀆只允許一條褻瀆詞綴。請減少必要目標。',true)
  if(i.rarity<2){
   const a=i.rarity===0?0:2,items=[names[coinIndex(a)]]
-  say('肋骨需要稀有護甲。升級後重新檢查前後綴，先留空位給褻瀆。')
+  say('褻瀆需要稀有裝備。升級後重新檢查前後綴，先留空位給褻瀆。')
   add(stepButton('模擬升級至'+rarities[i.rarity+1],items,()=>commitStep(roll(i,a,outcomes(i,a,grade)),items)))
   return
  }
  if(i.mods.length===6)say('六詞已滿。直接褻瀆可能移除現有詞綴，先評估騰出空位。',true)
  if(!i.mods.some(m=>m.fractured)){
   const junk=i.mods.filter(m=>!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))
-  const choices=junk.flatMap(mod=>forgeMaterials.map((name,grade)=>({mod,grade})).filter(mark=>{
+  const choices=junk.flatMap(mod=>forgeMaterialsFor(i).map((name,grade)=>({mod,grade})).filter(mark=>{
    const prepared=forgePreparation(i,[mark],locked)
    return prepared&&forgePool(prepared,mark).length
   }))
@@ -152,20 +154,20 @@ function showGuide(){
     const label=document.createElement('label'),select=document.createElement('select')
     label.textContent=mod.text||mod.key
     select.add(new Option('不標記',''))
-    for(const mark of available)select.add(new Option(forgeMaterials[mark.grade],String(mark.grade)))
+    for(const mark of available)select.add(new Option(forgeMaterialsFor(i)[mark.grade],String(mark.grade)))
     label.append(select);panel.append(label)
     controls.push({mod,select})
    }
    const button=document.createElement('button')
    const selected=()=>controls.filter(x=>x.select.value!=='').map(x=>({mod:x.mod,grade:Number(x.select.value)}))
    function refresh(){
-    const marks=selected(),items=marks.map(m=>forgeMaterials[m.grade])
+    const marks=selected(),items=marks.map(m=>forgeMaterialsFor(i)[m.grade])
     button.disabled=!forgePreparation(i,marks,locked)
     const quote=expense(items)
     button.textContent=marks.length?'重鑄 '+marks.length+' 條'+(quote?' · '+quote:''):'選擇要重鑄的詞綴'
    }
    for(const {select} of controls)select.onchange=refresh
-   button.onclick=safe(()=>{const marks=selected();commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterials[m.grade]))})
+   button.onclick=safe(()=>{const marks=selected();commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterialsFor(i)[m.grade]))})
    panel.append(button);box.append(panel);refresh()
   }
  }
@@ -174,7 +176,7 @@ function showGuide(){
   const f=rows().find(x=>x.key===g.key),s=f.side,other=opposite(s)
   const existing=i.mods.find(m=>m.id===f.id)
   add('<h3>'+esc(g.title)+'<small>'+sideName[s]+'</small></h3>')
-  if(f.blood){say('血鍛專屬目標，使用艾爾德拉的血瓶替換未鎖定後綴，再重鑄。結果不可逆；目前資料限純力量鞋。');continue}
+  if(f.blood){say('血鍛專屬目標，使用 '+bloodGrades(i,f).map(grade=>forgeMaterialsFor(i)[grade]).join('／')+' 替換未鎖定後綴，再重鑄。結果不可逆。');continue}
   if(!f.tiers.some(t=>t.ilvlReq<=i.level&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)){
    say('物品等級或數值限制使此目標無法達成。',true);continue
   }
@@ -217,7 +219,7 @@ function showGuide(){
    const best=plans.find(p=>p.side===side)
    if(!best)continue
    const filler=side===other
-   const items=[...(count(i,opposite(side))===3?[]:[omen(side,'死靈術')]),ribs[0],...(best.aim?[omen(s,'提升')]:[]),ex,...cleanup]
+   const items=[...(count(i,opposite(side))===3?[]:[omen(side,'死靈術')]),bonesFor(i)[0],...(best.aim?[omen(s,'提升')]:[]),ex,...cleanup]
    const title=filler?'卡滿'+sideName[side]:'卡同組詞 · '+best.blocker.title
    add('<div class="card"><b>'+esc(title)+'</b><ol><li>褻瀆'+sideName[side]+'，'+(filler?'選一條暫用詞，避開其餘目標群組。':'若有「'+esc(best.blocker.title)+'」可暫選，排除同組。')+'</li><li>'+(best.aim?omen(s,'提升')+' ＋ ':'')+ex+'。卡詞後單步 '+pct(best.aim?aimed:direct)+' → '+pct(best.p)+'。</li><li>若要騰回位置，用光明之兆 ＋ 無效石。若新增錯詞，這一步不會移除該錯詞。</li></ol><small>含移除、未含重骰 · '+esc(expense(items))+'</small></div>')
    if(filler)add(wellStep(i,side,false,'模擬卡滿'+sideName[side]))
@@ -226,7 +228,7 @@ function showGuide(){
   if(!plans.length&&!f.abyss)say('沒有能提高下一步命中率的安全卡位。可直接揭露目標。')
   if(ribPool(i,s).length){
    add(wellStep(i,s,false,'揭露'+sideName[s]+' · 找目標或暫用詞'))
-   if(i.level>=40)add(wellStep(i,s,true,'古老的肋骨 · 詞綴等級下限 40'))
+   if(i.level>=40)add(wellStep(i,s,true,bonesFor(i)[1]+' · 詞綴等級下限 40'))
   }
  }
 }
