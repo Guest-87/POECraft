@@ -20,14 +20,17 @@ static class UpdateTests {
         string root=Path.GetFullPath(args[0]),archive=Path.GetFullPath(args[1]);
         Directory.CreateDirectory(root);
         string hash=new string('a',64);
-        Assert(UpdatePackage.ParseRelease(Metadata("v0.0.1",hash))==null,"Already current");
+        var current=UpdatePackage.Current;
+        var next=new Version(current.Major,current.Minor,current.Build+1);
+        string nextTag="v"+next;
+        Assert(UpdatePackage.ParseRelease(Metadata("v"+current,hash))==null,"Already current");
         Assert(UpdatePackage.ParseRelease(Metadata("v0.0.0",hash))==null,"No downgrade");
-        Assert(UpdatePackage.ParseRelease(Metadata("v0.0.2",hash)).Version==new Version(0,0,2),"New version");
-        Reject(()=>UpdatePackage.ParseRelease(Metadata("v0.0.2","bad")),"Bad digest");
-        Reject(()=>UpdatePackage.ParseRelease(Metadata("v0.0.2",hash,"https://example.com/update.zip")),"Wrong repo");
+        Assert(UpdatePackage.ParseRelease(Metadata(nextTag,hash)).Version==next,"New version");
+        Reject(()=>UpdatePackage.ParseRelease(Metadata(nextTag,"bad")),"Bad digest");
+        Reject(()=>UpdatePackage.ParseRelease(Metadata(nextTag,hash,"https://example.com/update.zip")),"Wrong repo");
         string install=Path.Combine(root,"install"), stage=Path.Combine(install,".poecraft-update-test"), payload=Path.Combine(stage,"payload");
         Directory.CreateDirectory(install);
-        UpdatePackage.Extract(archive,payload,new Version(0,0,1));
+        UpdatePackage.Extract(archive,payload,current);
         Assert(!File.Exists(Path.Combine(payload,"web","fonts-cache","Fontin-Regular.ttf")),"No restricted Fontin redistribution");
         Assert(!Directory.GetFiles(Path.Combine(payload,"web","artwork-cache"),"*.webp").Any(),"No artwork redistribution");
         File.WriteAllText(Path.Combine(install,"POECraft.exe"),"old app");
@@ -38,20 +41,20 @@ static class UpdateTests {
         File.WriteAllText(Path.Combine(install,"other.txt"),"private file");
         UpdatePackage.KeepLocalAssets(install,payload);
         UpdatePackage.ReplaceFiles(install,stage);
-        UpdatePackage.Validate(install,new Version(0,0,1));
+        UpdatePackage.Validate(install,current);
         Assert(File.ReadAllText(local)=="local image","Cache preserved");
         Assert(File.ReadAllText(Path.Combine(install,"other.txt"))=="private file","Unrelated data preserved");
         Assert(File.ReadAllText(Path.Combine(stage,"backup","POECraft.exe"))=="old app","Backup retained");
         string failed=Path.Combine(install,".poecraft-update-broken");
-        UpdatePackage.Extract(archive,Path.Combine(failed,"payload"),new Version(0,0,1));
+        UpdatePackage.Extract(archive,Path.Combine(failed,"payload"),current);
         File.Delete(Path.Combine(failed,"payload","WebView2Loader.dll"));
         Reject(()=>UpdatePackage.ReplaceFiles(install,failed),"Interrupted swap");
-        UpdatePackage.Validate(install,new Version(0,0,1));
+        UpdatePackage.Validate(install,current);
         Assert(File.Exists(local),"Rollback retained old cache");
         string bad=Path.Combine(root,"bad.zip");
         using(var zip=ZipFile.Open(bad,ZipArchiveMode.Create))zip.CreateEntry("../outside.txt");
-        Reject(()=>UpdatePackage.Extract(bad,Path.Combine(root,"bad"),new Version(0,0,1)),"Path traversal");
-        Reject(()=>UpdatePackage.Extract(archive,Path.Combine(root,"wrongversion"),new Version(0,0,2)),"Version mismatch");
+        Reject(()=>UpdatePackage.Extract(bad,Path.Combine(root,"bad"),current),"Path traversal");
+        Reject(()=>UpdatePackage.Extract(archive,Path.Combine(root,"wrongversion"),next),"Version mismatch");
         Console.WriteLine("PASS version comparison, hash metadata, package extraction, local caches, backup, rollback, traversal and version mismatch");
     }
 }
