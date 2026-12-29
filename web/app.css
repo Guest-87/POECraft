@@ -307,3 +307,4 @@ header button,h2,h3,.currency-title,#baseList button,#tools button,.band{font-fa
 #reforgeBench{position:sticky;bottom:0;z-index:1}
 #updateBox{border:1px solid #624721;padding:8px 12px;margin-bottom:10px;background:#191612}#updateBox h3{margin-top:0}#updateBox p{margin:4px 0;color:#d4bf99}#appVersion{margin-left:auto;color:var(--gold)}
 #assetNotice{color:#e2bc7a;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+#hotkeyBox{border:1px solid #624721;padding:8px 12px;margin-bottom:10px;background:#191612}#hotkeyBox h3{margin-top:0;display:flex;align-items:center;gap:10px}#importHotkeyValue{margin-left:auto;font-size:15px;color:var(--gold)}#hotkeyBox p{margin:5px 0;color:#d4bf99}#hotkeyBox .row button{flex:1}

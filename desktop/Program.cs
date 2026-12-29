@@ -17,12 +17,22 @@ class CraftWindow : Form {
     const string Page="https://poecraft.invalid/index.html";
     bool registered, busy, fetching, fetchingHistory, checkingUpdate, installingUpdate, cachingAssets;
     UpdatePackage.Release availableUpdate;
+    readonly string hotkeyPath;
+    ImportHotkey importHotkey;
+    bool editingHotkey;
+    DateTime nextHotkeyAttempt;
+    string lastHotkeyError;
     [STAThread] static void Main() {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.Run(new CraftWindow());
     }
     CraftWindow() {
+        hotkeyPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"POECraft","import-hotkey.txt");
+#if SMOKE
+        hotkeyPath=Path.GetFullPath(Path.Combine(Application.StartupPath,"..","smoke-hotkey-"+Guid.NewGuid().ToString("N")+".txt"));
+#endif
+        importHotkey=ImportHotkey.Load(hotkeyPath);
         Text="POECraft v"+UpdatePackage.Current+"  ·  台服做裝工作台";
         MinimumSize=new Size(940,680);
         Size=new Size(1360,860);
@@ -30,7 +40,7 @@ class CraftWindow : Form {
         BackColor=Color.FromArgb(14,18,22);
         Controls.Add(view);
         Shown+=Start;
-        FormClosing+=(o,e)=>{poll.Stop();if(registered) UnregisterHotKey(Handle,1);};
+        FormClosing+=(o,e)=>{poll.Stop();ReleaseHotkey();};
     }
     async void Start(object sender,EventArgs args) {
         try {
@@ -52,6 +62,9 @@ class CraftWindow : Form {
                 if(msg=="updateCheck") CheckUpdate();
                 if(msg=="updateInstall") InstallUpdate();
                 if(msg=="assetCache") CacheAssets();
+                if(msg=="hotkeyRecord") EditHotkey();
+                if(msg=="hotkeyReset") SetHotkey(ImportHotkey.Default);
+                if(msg=="hotkeyCheck") ReportHotkeyCheck();
                 if(msg.StartsWith("historyRates\n")) HistoryRates(msg.Substring(13));
             };
             #if SMOKE
@@ -73,21 +86,16 @@ class CraftWindow : Form {
             core.NavigationCompleted+= (o,e)=>{
                 if(e.IsSuccess){
                     Send("updateVersion","v"+UpdatePackage.Current);
+                    SendHotkey();
                     CheckUpdate();
                     CacheAssets();
                 }
             };
 #else
-            core.NavigationCompleted+=(o,e)=>Send("updateVersion","v"+UpdatePackage.Current);
+            core.NavigationCompleted+=(o,e)=>{Send("updateVersion","v"+UpdatePackage.Current);SendHotkey();};
 #endif
             core.Navigate(Page);
-            poll.Tick+=(o,e)=>{
-                bool game=Game(GetForegroundWindow());
-                if(game && !registered) {
-                    registered=RegisterHotKey(Handle,1,0x4002,78);
-                    if(!registered){Send("error","Ctrl+N 已被占用，請手動貼上");poll.Stop();}
-                } else if(!game && registered){UnregisterHotKey(Handle,1);registered=false;}
-            };
+            poll.Tick+=(o,e)=>PollHotkey();
             #if !SMOKE
             poll.Start();
 #endif
@@ -95,6 +103,60 @@ class CraftWindow : Form {
     }
     void Send(string type,string value){
         if(!IsDisposed && view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsString(type+"\n"+value);
+    }
+    void SendHotkey(){
+        Send("hotkeyValue",importHotkey.Label);
+        Send("hotkeyStatus","遊戲在前景時啟用，離開遊戲即解除註冊。");
+    }
+    void ReleaseHotkey(){
+        if(registered){HotkeyRegistration.Unregister(Handle,1);registered=false;}
+    }
+    string ProbeHotkey(ImportHotkey candidate){
+        if(registered&&importHotkey.Same(candidate))return null;
+        return HotkeyRegistration.Probe(Handle,2,candidate);
+    }
+    void ReportHotkeyCheck(){
+        string error=ProbeHotkey(importHotkey);
+        Send("hotkeyStatus",error??(importHotkey.Label+" 可註冊，Windows 占用檢查通過。"));
+    }
+    void SetHotkey(ImportHotkey candidate){
+        if(candidate==null)return;
+        string error=ProbeHotkey(candidate);
+        if(error!=null){Send("hotkeyStatus",error+" 原設定保留。");return;}
+        try{
+            candidate.Save(hotkeyPath);
+            ReleaseHotkey();
+            importHotkey=candidate;
+            nextHotkeyAttempt=DateTime.MinValue;
+            lastHotkeyError=null;
+            Send("hotkeyValue",importHotkey.Label);
+            Send("hotkeyStatus","已儲存 "+importHotkey.Label+"，Windows 占用檢查通過。");
+        }catch(Exception ex){Send("hotkeyStatus","無法儲存快捷鍵，原設定保留："+ex.Message);}
+    }
+    void EditHotkey(){
+        if(editingHotkey||busy)return;
+        editingHotkey=true;
+        ReleaseHotkey();
+        try{
+            using(var dialog=new HotkeyDialog(importHotkey,ProbeHotkey)){
+                if(dialog.ShowDialog(this)==DialogResult.OK)SetHotkey(dialog.Candidate);
+            }
+        }finally{editingHotkey=false;nextHotkeyAttempt=DateTime.MinValue;}
+    }
+    void PollHotkey(){
+        bool game=!editingHotkey&&Game(GetForegroundWindow());
+        if(!game){ReleaseHotkey();nextHotkeyAttempt=DateTime.MinValue;return;}
+        if(registered||DateTime.UtcNow<nextHotkeyAttempt)return;
+        int error;
+        registered=HotkeyRegistration.Register(Handle,1,importHotkey,out error);
+        if(registered){
+            if(lastHotkeyError!=null)Send("hotkeyStatus",importHotkey.Label+" 已可使用。");
+            lastHotkeyError=null;
+        }else{
+            nextHotkeyAttempt=DateTime.UtcNow.AddSeconds(3);
+            string message=HotkeyRegistration.ErrorText(importHotkey,error)+" 可在設定更換快捷鍵。";
+            if(message!=lastHotkeyError){lastHotkeyError=message;Send("hotkeyStatus",message);Send("hotkeyNotice",message);}
+        }
     }
     async void CheckUpdate(){
         if(checkingUpdate||installingUpdate)return;
@@ -192,8 +254,6 @@ class CraftWindow : Form {
     [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
-    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
-    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern uint SendInput(uint count,Input[] keys,int size);
     [StructLayout(LayoutKind.Explicit,Size=40)] struct Input {
@@ -209,16 +269,16 @@ class CraftWindow : Form {
         }}catch{return false;}
     }
     protected override void WndProc(ref Message m){
-        if(m.Msg==0x312 && m.WParam.ToInt32()==1 && !busy) CaptureItem();
+        if(m.Msg==0x312 && m.WParam.ToInt32()==1 && registered&&!busy&&!editingHotkey&&importHotkey.MatchesMessage(m.LParam)) CaptureItem(importHotkey);
         base.WndProc(ref m);
     }
-    async void CaptureItem(){
+    async void CaptureItem(ImportHotkey trigger){
         IntPtr game=GetForegroundWindow();
         if(!Game(game))return;
         busy=true;
         try{
             for(int i=0;i<75;i++){
-                if(GetAsyncKeyState(17)>=0 && GetAsyncKeyState(18)>=0 && GetAsyncKeyState(78)>=0 && GetAsyncKeyState(16)>=0)break;
+                if(trigger.Released(key=>GetAsyncKeyState(key)<0))break;
                 if(i==74)throw new Exception();
                 await Task.Delay(20);
             }

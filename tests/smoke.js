@@ -52,6 +52,10 @@
   $('calc').click()
   check($('routes').children.length>1,'routes')
   $('settings').click()
+  check($('importHotkeyBadge').textContent==='Ctrl+N'&&$('importHotkeyValue').textContent==='Ctrl+N','default import hotkey')
+  $('hotkeyCheck').click()
+  for(let n=0;n<30&&!/占用檢查通過|已被其他快捷鍵占用|無法註冊/.test($('hotkeyStatus').textContent);n++)await new Promise(r=>setTimeout(r,50))
+  check(/占用檢查通過|已被其他快捷鍵占用|無法註冊/.test($('hotkeyStatus').textContent),'native hotkey occupancy check')
   $('price5').value=25
   $('price5').dispatchEvent(new Event('input',{bubbles:true}))
   $('config').close()
@@ -287,3 +291,4 @@
   window.chrome.webview.postMessage('test:PASS '+$('source').textContent)
  }catch(e){window.chrome.webview.postMessage('test:'+e.message)}
 })()
+

@@ -345,6 +345,9 @@ function setMarketQuote(name,k,price,source='當前成交'){
  currentMarket?.add(name)
 }
 const bridge=window.chrome?.webview
+for(const [id,message] of [['hotkeyRecord','hotkeyRecord'],['hotkeyCheck','hotkeyCheck'],['hotkeyReset','hotkeyReset']]){
+ $(id).disabled=!bridge;$(id).onclick=()=>bridge?.postMessage(message)
+}
 $('updateCheck').disabled=!bridge
 $('assetCache').disabled=!bridge
 $('updateCheck').onclick=()=>bridge?.postMessage('updateCheck')
@@ -378,6 +381,9 @@ document.addEventListener('keydown',e=>{
 })
 bridge?.addEventListener('message',e=>{
  const n=e.data.indexOf('\n'),kind=e.data.slice(0,n),s=e.data.slice(n+1)
+ if(kind==='hotkeyValue')$('importHotkeyValue').textContent=$('importHotkeyBadge').textContent=s
+ if(kind==='hotkeyStatus')$('hotkeyStatus').textContent=s
+ if(kind==='hotkeyNotice')msg(s)
  if(kind==='updateVersion')$('appVersion').textContent=s
  if(kind==='updateState'){
   const split=s.indexOf('\n'),state=s.slice(0,split)
