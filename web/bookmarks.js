@@ -83,6 +83,7 @@ function renderBookmarkLibrary(){
    name.textContent=entry.name
    const folder=data.folders.find(f=>f.id===entry.folderId)
    info.textContent=[entry.item.base,rarities[entry.item.rarity]||'未知','物品等級 '+entry.item.level,activeBookmarkFolder==='all'?folder?.name:null].filter(Boolean).join(' · ')
+   load.insertAdjacentHTML('afterbegin',bootIcon(entry.item.base))
    load.append(name,info)
    for(const mod of entry.item.mods){
     const line=document.createElement('small')

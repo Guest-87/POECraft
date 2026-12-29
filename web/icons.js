@@ -1,5 +1,29 @@
-// All artwork is local. Replace an individual icon by providing its relative asset path.
-const artFiles=new Map()
+// Inventory art is referenced from the public game item pages. Offline and failed images use the existing local symbols.
+const artFiles=new Map(Object.entries(globalThis.ARTWORK||{}))
+const failedArt=new Set()
+const artEscape=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function artImage(name,kind='material'){
+ const url=artFiles.get(name)
+ if(!url||failedArt.has(url))return ''
+ return '<img class="art" alt="" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+artEscape(url)+'" data-art-name="'+artEscape(name)+'" data-art-kind="'+artEscape(kind)+'">'
+}
+function materialIcon(name,kind='material'){
+ const art=artImage(name,kind)
+ return art||materialFallback(name,kind)
+}
+function materialFallback(name,kind){
+ const coin=coins.findIndex(c=>name===c||name==='高階'+c||name==='完美'+c)
+ if(coin>=0)return orbFallback(coin)
+ if(typeof craftGlyph==='function'&&['omen','essence','socket','blood','bone'].includes(kind))return craftGlyph(kind)
+ return '<span class="art material-placeholder" aria-hidden="true">◈</span>'
+}
+document.addEventListener('error',event=>{
+ const target=event.target
+ if(!(target instanceof HTMLImageElement)||!target.dataset.artName)return
+ failedArt.add(target.src)
+ const {artName,artKind}=target.dataset
+ target.outerHTML=artKind==='base'?baseFallback(artName):materialFallback(artName,artKind)
+},true)
 const bootTypes={
  Boots_str:'護甲',Boots_dex:'閃避值',Boots_int:'能量護盾',
  Boots_str_dex:'護甲與閃避值',Boots_str_int:'護甲與能量護盾',Boots_dex_int:'閃避值與能量護盾'
@@ -20,8 +44,8 @@ function iconDefs(){
  '<linearGradient id="leather"><stop stop-color="#100f0d"/><stop offset=".45" stop-color="#615446"/><stop offset=".68" stop-color="#332b23"/><stop offset="1" stop-color="#0d0c0a"/></linearGradient>'+
  '<radialGradient id="stone" cx=".38" cy=".3" r=".7"><stop stop-color="#524940"/><stop offset=".55" stop-color="#29251f"/><stop offset="1" stop-color="#090808"/></radialGradient></defs></svg>'
 }
-function bootIcon(name){
- if(artFiles.has(name))return '<img class="art" alt="" src="'+artFiles.get(name)+'">'
+function bootIcon(name){return artImage(name,'base')||baseFallback(name)}
+function baseFallback(name){
  const n=Object.keys(bootTypes).indexOf(baseMap[name])
  if(n<0)return '<span aria-hidden="true" class="art base-placeholder">◇</span>'
  const g='url(#g'+n+')'
@@ -35,9 +59,12 @@ function bootIcon(name){
  '<path fill="#30251b" d="M29 13L34 17 29 22 24 17Z"/></g>'
  return '<svg class="art" viewBox="0 0 108 92" aria-hidden="true"><g transform="translate(41 0) scale(.87)" opacity=".75">'+boot+'</g><g transform="translate(4 6)">'+boot+'</g></svg>'
 }
-function orbIcon(n){
+function orbIcon(n,grade=0){
  if(n==null)return ''
- if(artFiles.has(coins[n]))return '<img class="art" alt="" src="'+artFiles.get(coins[n])+'">'
+ const name=(n===4?'':grades[grade]||'')+coins[n]
+ return artImage(name,'material')||orbFallback(n)
+}
+function orbFallback(n){
  const g='url(#g'+(6+n)+')'
  return '<svg class="art" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="'+g+'"/><circle cx="32" cy="32" r="24" stroke="#150e0b" stroke-width="2" fill="url(#stone)"/><circle cx="32" cy="32" r="21" stroke="'+g+'" fill="none" stroke-dasharray="2 4"/><path d="'+sigils[n]+'" stroke="'+g+'" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>'
 }

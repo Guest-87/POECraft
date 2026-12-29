@@ -49,9 +49,8 @@ function routeCost(route){
 }
 
 function routeMaterial(name){
- const coin=coins.findIndex(c=>name===c||name==='高階'+c||name==='完美'+c)
  const price=materialPrice(name)
- return '<span class="route-material">'+(coin>=0?orbIcon(coin):'<span class="route-material-dot" aria-hidden="true">◈</span>')+esc(name)+(price?'<small>'+esc(price)+'/顆</small>':'')+'</span>'
+ return '<span class="route-material">'+materialIcon(name)+esc(name)+(price?'<small>'+esc(price)+'/顆</small>':'')+'</span>'
 }
 
 function routeStepTitle(step){return (step.label||step.title).split('；')[0]}
@@ -59,7 +58,7 @@ function routeStepTitle(step){return (step.label||step.title).split('；')[0]}
 function routeUsageList(usage){
  return '<div class="route-usage">'+usage.map(([name,count])=>{
   const price=materialPrice(name),cost=formatDivineCost(usageDivineCost([[name,count]]))
-  return '<div><span>'+esc(name)+(price?' <small>'+esc(price)+'/顆</small>':'')+'</span><b>× '+formatQuantity(count)+'</b>'+(cost?'<small>≈ '+esc(cost)+'</small>':'')+'</div>'
+  return '<div><span class="usage-material">'+materialIcon(name)+esc(name)+(price?' <small>'+esc(price)+'/顆</small>':'')+'</span><b>× '+formatQuantity(count)+'</b>'+(cost?'<small>≈ '+esc(cost)+'</small>':'')+'</div>'
  }).join('')+'</div>'
 }
 

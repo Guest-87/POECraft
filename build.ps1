@@ -42,6 +42,10 @@ if ($Refresh -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThi
     python scripts/generate-equipment.py
     if ($LASTEXITCODE) { throw 'Equipment data generation failed' }
 }
+if ($Refresh -or !(Test-Path web/artwork.js)) {
+    python scripts/generate-artwork.py
+    if ($LASTEXITCODE) { throw 'Artwork reference generation failed' }
+}
 Copy-Item web/* "$out\web" -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll desktop\Program.cs

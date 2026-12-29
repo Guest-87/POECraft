@@ -15,12 +15,17 @@
 5. 在「路線規劃」選擇可更換基底、關閉通貨預算，試用「比較錯詞補救與換底」。目前可比較具有血鍛詞池、三前綴三後綴的普通裝備之兩個一般詞綴與一個血鍛後綴；其他組合沿用一般混合搜尋及安全補救。選擇每一步的實際結果，查看應繼續製作、清除或換底。詳見[鐵鍛脛甲試算](docs/錯詞補救.md)。
 6. 估計值受版本、權重與抽樣影響。操作前先核對遊戲內說明。切換基底或重新匯入將重置目標及模擬紀錄。
 
+## 裝備與通貨圖片
+
+已對應 1,828 個基底名稱及 186 種通貨／工藝材料（共 819 個不同圖示）。基底、裝備欄、工藝選單、路線及書籤使用公開圖片連結。圖示 © Grinding Gear Games，來源為[流亡2編年史](https://poe2db.tw/tw/Modifiers)。POECraft 為獨立工具；圖片由來源網站連線載入，無法載入時使用本機備用圖示。GitHub 保存圖片網址對照表，不包含第三方圖檔。
+
 ## 從原始碼建置
 
-若原程式開啟中，建置改輸出至 build/POECraft-next。使用 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，資料 1.0.0）。在專案根目錄執行以下指令。初次建置會取得並校驗 WebView2 SDK，透過本機 pob2 與 Python 3 下載並產生詞綴資料（需 curl）。重新取得編年史和 pob2 資料請加 -Refresh。生成資料存於 web/data.js，原始頁面快取於 build/poedb。
+若原程式開啟中，建置改輸出至 build/POECraft-next。使用 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，資料 1.0.0）。在專案根目錄執行以下指令。初次建置會取得並校驗 WebView2 SDK，透過本機 pob2 與 Python 3 下載並產生詞綴資料（需 curl）。重新取得編年史和 pob2 資料請加 -Refresh。圖片網址對照可另以 `python scripts/generate-artwork.py --refresh` 更新（需 Node.js），已生成的對照表為 web/artwork.js。生成資料存於 web/data.js，原始頁面快取於 build/poedb。
 
 ```powershell
 .\build.ps1
+node tests/artwork.js
 node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js

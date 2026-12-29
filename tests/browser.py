@@ -13,7 +13,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  import http.server, threading, functools
  server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root)))
  threading.Thread(target=server.serve_forever,daemon=True).start()
+ p.route('https://cdn.poe2db.tw/**', lambda route: route.abort())
  p.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
+ assert p.locator('#gear .art').count()==1
+ p.locator('#gear svg.art').wait_for(state='visible')
+ assert p.locator('#tools [data-action] .art').count()==6
  def paste(r,mods,level=82):
   s='物品種類: 鞋子\n稀有度: '+r+'\n鐵鍛脛甲\n--------\n物品等級: '+str(level)+'\n--------\n'+mods
   p.evaluate("""s=>{const d=new DataTransfer();d.setData('text/plain',s);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true}))}""",s)

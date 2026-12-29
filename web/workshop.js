@@ -11,7 +11,7 @@ const socketNames=['巧匠石',...runeList.map(r=>r.name)]
 const sections={omen:'預兆',essence:'精髓',socket:'插槽'}
 const extraCraftNames=['破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
 function craftTiles(i,c){
- const tile=(kind,name,disabled,title)=>'<button data-section="'+kind+'" data-material="'+esc(name)+'" '+(disabled?'disabled':'')+' title="'+esc(title||name)+'" class="'+(c?.kind===kind&&c.name===name?'active':'')+'">'+craftIcon(kind)+esc(name)+'</button>'
+ const tile=(kind,name,disabled,title)=>'<button data-section="'+kind+'" data-material="'+esc(name)+'" '+(disabled?'disabled':'')+' title="'+esc(title||name)+'" class="'+(c?.kind===kind&&c.name===name?'active':'')+'">'+craftIcon(kind,name)+esc(name)+'</button>'
  const bones=partBones(i).map(name=>{
   const rows=boneChoices(i).filter(x=>x.name===name)
   const valid=rows.some(x=>!x.reason)
@@ -125,7 +125,10 @@ function usePick(){
  commitStep(c.run(),c.items)
 }
 
-function craftIcon(kind){
+function craftIcon(kind,name){
+ return artImage(name||{omen:'左旋提升之兆',essence:'肉體精髓',socket:'巧匠石',blood:'艾爾德拉的血瓶',bone:'保存良好的肋骨'}[kind],kind)||craftGlyph(kind)
+}
+function craftGlyph(kind){
  const [color,path]={
   omen:['#cfaf74','M2 16Q0 2 12 4T22 16L18 10 16 17 12 21 8 17 6 10Z M8 9L12 14 16 9 12 6Z'],
   essence:['#e27e63','M11 22L2 10 8 13 6 2 13 9 17 3 16 14 22 11 15 21Z M8 13L13 17 13 9M13 17L11 22'],
@@ -146,13 +149,13 @@ function drawWorkshop(c){
  $('craftRows').innerHTML=Object.entries(sections).map(([k,title])=>{
   const active=c?.kind===k
   const value=active?(k==='omen'?c.items.slice(0,-1).join(' ＋ '):k==='blood'?c.effect:c.name):hints[k]
-  return '<button data-section="'+k+'" class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k)+title+'<span>'+esc(value)+'</span>⌄</button>'
+  return '<button data-section="'+k+'" class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k,active?c.items[0]:undefined)+title+'<span>'+esc(value)+'</span>⌄</button>'
  }).join('')
  if(!c)return
  if(c.kind!=='omen')$('tools').querySelector('[data-action].active')?.classList.remove('active')
  $('batch').disabled=true
  const title=c.items.join(' ＋ ')
- $('preview').innerHTML=craftIcon(c.kind)+'<div class="band">'+esc(title)+'</div>'
+ $('preview').innerHTML='<div class="preview-icons">'+c.items.map(name=>materialIcon(name,c.kind)).join('<span aria-hidden="true">＋</span>')+'</div><div class="band">'+esc(title)+'</div>'
  $('hint').textContent=c.reason||c.hint||c.effect
  $('apply').disabled=!!c.reason
  $('apply').textContent=c.reason?'請重新選擇工藝':(c.open?'揭露　':'使用　')+title
@@ -179,9 +182,9 @@ function showPicks(button){
   list.replaceChildren()
   const term=input.value.trim().toLowerCase()
   let group
-  function add(text,fn,icon=kind){
+  function add(text,fn,icon=kind,material){
    const b=document.createElement('button')
-   b.innerHTML=craftIcon(icon)+'<span>'+text+'</span>'
+   b.innerHTML=craftIcon(icon,material)+'<span>'+text+'</span>'
    b.onclick=()=>{panel.hidePopover();selection=fn();render();document.querySelector('[data-section="'+kind+'"]'+(button.dataset.material?'[data-material="'+button.dataset.material+'"]':'') )?.focus({preventScroll:true})}
    list.append(b)
    return b
@@ -197,7 +200,7 @@ function showPicks(button){
     list.append(h)
    }
    const selected=c.toggle?selection?.double:c.label==='不限方向'?false:selection&&selection.kind===c.kind&&selection.side===c.side&&selection.name===c.name&&(kind==='omen'||selection.effect===c.effect)
-   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+esc(name)+'<small>'+esc(c.effect)+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double?null:c)
+   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+esc(name)+'<small>'+esc(c.effect)+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double?null:c,kind,c.toggle?'大幅提升之兆':c.name)
    b.disabled=!!c.reason
    if(c.reason)b.insertAdjacentHTML('beforeend','<em>'+esc(c.reason)+'</em>')
    b.classList.toggle('active',!!selected)

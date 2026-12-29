@@ -149,7 +149,7 @@ function render(){
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
  $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')).join(' → '):''
- $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+orbIcon(n)+(n===4?'':grades[grade])+c+'</button>').join('')
+ $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+orbIcon(n,grade)+(n===4?'':grades[grade])+c+'</button>').join('')
  $('hint').textContent=($('guide').checked?hints[action]||'':'')+(action>=4?' 可能失去原有詞綴。':'')
  if(grade&&action!=null&&$('guide').checked)$('hint').textContent+=' 詞綴等級下限 '+floorFor(action,grade)+'，不足時保留該類最高可用階級。'
  $('pickPanel').hidePopover()
@@ -263,7 +263,7 @@ $('calc').onclick=safe(()=>{
 $('settings').onclick=()=>$('config').showModal()
 $('guide').onchange=render
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())
-$('prices').innerHTML=names.map((n,k)=>k===3?'':'<label>'+n+'<input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
+$('prices').innerHTML=names.map((n,k)=>k===3?'':'<label><span class="price-material">'+materialIcon(n)+esc(n)+'</span><input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
 $('prices').oninput=e=>{
  const n=Number(e.target.id.slice(5))
  prices[n]=+e.target.value>0?+e.target.value:null

@@ -8,7 +8,7 @@ function expense(items){
 function stepButton(title,items,fn){
  const index=steps.push(fn)-1
  const quoted=expense(items)
- return '<button data-step="'+index+'">'+esc(title)+'<small>'+esc(items.map(materialLabel).join(' ＋ '))+(quoted?' · 合計 '+esc(quoted):'')+'</small></button>'
+ return '<button data-step="'+index+'">'+esc(title)+'<small>'+items.map(name=>'<span class="guide-material">'+materialIcon(name)+esc(materialLabel(name))+'</span>').join(' ＋ ')+(quoted?' · 合計 '+esc(quoted):'')+'</small></button>'
 }
 function commitStep(next,items){
  if(items.some(n=>!names.includes(n)))throw Error('查無工藝材料')

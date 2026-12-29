@@ -69,7 +69,7 @@ function updatePreview(i){
  $('stepCount').textContent=log.length+' 步'
  $('planBill').innerHTML=$('total').innerHTML
  $('gear').dataset.rarity=i.rarity
- $('preview').innerHTML=action==null?'':orbIcon(action)+'<div class="band">'+esc(names[coinIndex(action)])+'</div>'
+ $('preview').innerHTML=action==null?'':orbIcon(action,grade)+'<div class="band">'+esc(names[coinIndex(action)])+'</div>'
  $('apply').textContent=action==null?'暫無可用通貨':'使用　'+names[coinIndex(action)]
  $('past').textContent=log.length?$('past').textContent:'尚無模擬紀錄'
  filterMods()
