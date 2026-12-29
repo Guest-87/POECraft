@@ -5,3 +5,5 @@ web/data.js
 __pycache__/
 
 /web/artwork-cache/
+
+/web/fonts-cache/

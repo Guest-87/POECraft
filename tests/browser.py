@@ -28,6 +28,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  else:
   p.locator('#gear svg.art').wait_for(state='visible')
  assert p.locator('#tools [data-action] .art').count()==6
+ assert p.locator('#preview [data-currency-card="蛻變石"]').is_visible()
+ assert '堆疊數量' in p.inner_text('#preview') and '普通物品' in p.inner_text('#preview')
+ if (root/'fonts-cache/Fontin-Regular.ttf').exists():
+  assert p.evaluate("""async()=>{const latin=await document.fonts.load('16px Fontin','PoECraft');const zh=await document.fonts.load('16px \"Noto Sans TC Offline\"','裝備');return latin.length>0&&zh.length>0&&latin.every(f=>f.status==='loaded')&&zh.every(f=>f.status==='loaded')}""")
+
  def paste(r,mods,level=82):
   s='物品種類: 鞋子\n稀有度: '+r+'\n鐵鍛脛甲\n--------\n物品等級: '+str(level)+'\n--------\n'+mods
   p.evaluate("""s=>{const d=new DataTransfer();d.setData('text/plain',s);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true}))}""",s)
@@ -42,6 +47,16 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   for name,value in [('低階肉體精髓','3'),('破裂石','2'),('鮮紅皮革','1'),('艾爾德拉的血瓶','2'),('神聖石','1')]:
    p.locator('#prices label').filter(has_text=name).locator('input').fill(value)
   p.click('#config .close')
+  p.evaluate("()=>{prices[0]=2;render()}")
+  p.click('#apply')
+  assert '2 D' in p.inner_text('#total')
+  assert '×1' in p.inner_text('#currencyUsage')
+  assert p.locator('#currencyUsage [aria-label="蛻變石 × 1"]').count()==1
+  p.click('#currencyHistory summary')
+  assert '蛻變石' in p.inner_text('#currencySteps')
+  p.click('#undo')
+  assert '0 D' in p.inner_text('#total') and p.locator('#currencyHistory').is_hidden()
+  p.evaluate("()=>{prices[0]=null;render()}")
   before=p.inner_text('#gear')
   p.click('#paste')
   assert p.locator('#importDialog').is_visible()

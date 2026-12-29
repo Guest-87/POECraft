@@ -8,6 +8,10 @@
   check(images.every(img=>img?.src.startsWith('https://poecraft.invalid/artwork-cache/')),'local equipment and currency images')
   await Promise.race([Promise.all(images.map(img=>img.decode())),new Promise((_,reject)=>setTimeout(()=>reject(Error('public artwork load timeout')),12000))])
   check(images.every(img=>img.naturalWidth>0),'real offline artwork loaded')
+  const fonts=await Promise.all([document.fonts.load('16px Fontin','PoECraft'),document.fonts.load('16px "Noto Sans TC Offline"','裝備')])
+  check(fonts.every(group=>group.length&&group.every(font=>font.status==='loaded')),'offline game fonts')
+  check($('preview').querySelector('[data-currency-card="蛻變石"]')&&$('preview').textContent.includes('堆疊數量'),'offline currency card')
+
   const buttons=[...$('units').children]
   check(buttons.map(b=>b.textContent).join(',')==='D,C,Ex','currency order')
   check(buttons[0].classList.contains('active')&&$('preference').hidden&&$('budgetFields').hidden,'default D and budget disabled')
@@ -24,6 +28,7 @@
   $('tier').value='0'
   $('apply').click()
   check(current().rarity===1,'transmute')
+  check($('currencyUsage').querySelector('[aria-label="蛻變石 × 1"]'),'currency usage')
   $('undo').click()
   check(current().rarity===0,'undo')
   $('add').click()

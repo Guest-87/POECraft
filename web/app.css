@@ -1,6 +1,11 @@
+/* A font by Jos Buivenga (exljbris) -> www.exljbris.com */
+@font-face{font-family:Fontin;src:url('fonts-cache/Fontin-Regular.ttf') format('truetype');font-display:swap;font-weight:400}
+@font-face{font-family:Fontin;src:url('fonts-cache/Fontin-Bold.ttf') format('truetype');font-display:swap;font-weight:700}
+@font-face{font-family:'Fontin SmallCaps';src:url('fonts-cache/Fontin-SmallCaps.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'Noto Sans TC Offline';src:url('fonts-cache/NotoSansTC.ttf') format('truetype');font-display:swap;font-weight:100 900}
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#49443d #0b0a09}
-:root{color-scheme:dark;--gold:#e3bc7c;--edge:#44331e;--ink:#090908;--muted:#afa592;--mod:#b2b4ee}
-body{margin:0;background:linear-gradient(45deg,#08070699,#221d1780),repeating-linear-gradient(135deg,#171511 0 2px,#0e0d0b 3px 52px,#27211b 54px,#090806 56px);color:#e6dfd1;font:15px/1.5 "Microsoft JhengHei UI",sans-serif;height:100vh;padding:12px;display:flex;flex-direction:column;gap:5px}
+:root{color-scheme:dark;--gold:#e3bc7c;--edge:#44331e;--ink:#090908;--muted:#afa592;--mod:#b2b4ee;--game-font:Fontin,'Noto Sans TC Offline','Microsoft JhengHei UI',sans-serif;--game-heading:'Fontin SmallCaps','Noto Sans TC Offline','Microsoft JhengHei UI',serif}
+body{margin:0;background:linear-gradient(45deg,#08070699,#221d1780),repeating-linear-gradient(135deg,#171511 0 2px,#0e0d0b 3px 52px,#27211b 54px,#090806 56px);color:#e6dfd1;font:15px/1.5 var(--game-font);height:100vh;padding:12px;display:flex;flex-direction:column;gap:5px}
 [hidden]{display:none!important}
 button,input,select{font:inherit;min-width:0;border:1px solid transparent;border-radius:0;color:#eee6da;background:#211f1c;padding:8px 10px}
 button{color:var(--gold);background:#141310;border-color:#493820;cursor:pointer}
@@ -17,7 +22,7 @@ header button.active{border:0;border-top:2px solid #bc8d3b}
 header i{flex:1}
 #status{color:#c2b6a3;font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
 header button{flex-shrink:0}
-kbd,small,p,#past{color:var(--muted);font:13px/1.6 "Microsoft JhengHei UI",sans-serif}
+kbd,small,p,#past{color:var(--muted);font:13px/1.6 var(--game-font)}
 kbd{color:#d9b379}
 main{min-height:0;flex:1;display:grid;gap:5px;grid-template-columns:22fr 44fr 34fr;grid-template-rows:minmax(0,1fr)}
 main.planning{grid-template-columns:28fr 42fr 30fr}
@@ -49,7 +54,7 @@ footer small{display:block;margin-top:6px;text-align:center}
 #startBase,#apply,#add,#family,#calc,#base{width:100%}
 #gear{text-align:center;padding:12px 7%;background:radial-gradient(ellipse 55% 35% at center 12%,#211c13a6,transparent)}
 .item .art{display:block;width:112px;height:99px;margin:4px auto 12px}
-.item b,.band{display:flex;align-items:center;justify-content:space-between;min-height:38px;font:500 19px/1.45 "Microsoft JhengHei",serif;border-block:3px double #776747;background:linear-gradient(90deg,#2a2315,#15130e 20% 80%,#2a2315);color:#e8c690;margin:4px 0 10px}
+.item b,.band{display:flex;align-items:center;justify-content:space-between;min-height:38px;font:500 19px/1.45 var(--game-heading);border-block:3px double #776747;background:linear-gradient(90deg,#2a2315,#15130e 20% 80%,#2a2315);color:#e8c690;margin:4px 0 10px}
 .band:before,.band:after,.item b:before,.item b:after{content:"◇";font-size:24px;color:#b1925a;padding:0 7px}
 #gear[data-rarity="1"] .item b{border-color:#736d88;color:#cac1fb;background:linear-gradient(90deg,#292330,#141216 20% 80%,#292330)}
 #gear[data-rarity="2"] .item b{color:#ffdc73;border-color:#a48343}
@@ -164,7 +169,7 @@ dialog{width:500px;max-height:90vh;color:#e9ddca;padding:19px;border-color:#8967
 dialog h2{margin:-19px -19px 14px}
 dialog::backdrop{background:#000b}
 #importDialog{width:min(620px,92vw)}
-#importText{display:block;width:100%;min-height:220px;max-height:45vh;resize:vertical;padding:12px;border:1px solid var(--edge);background:#171512;color:#eee6da;font:14px/1.6 "Microsoft JhengHei UI",sans-serif}
+#importText{display:block;width:100%;min-height:220px;max-height:45vh;resize:vertical;padding:12px;border:1px solid var(--edge);background:#171512;color:#eee6da;font:14px/1.6 var(--game-font)}
 #importError{overflow-wrap:anywhere}
 .bookmark-icon{display:inline-block;width:12px;height:16px;vertical-align:middle;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
 .work-title{display:inline-flex;align-items:center;gap:8px}
@@ -223,7 +228,7 @@ dialog::backdrop{background:#000b}
 #pickList button{background:#100f0d;border:1px solid transparent;padding:6px 12px;color:#e6d8bc}
 #pickList h3,#pickList p{padding:6px 12px;background:#1d1912;font-size:13px;margin:0}
 #pickList small{display:block;color:var(--mod)}
-#pickList em{max-width:48%;font:12px/1.4 "Microsoft JhengHei UI";color:#dfb284}
+#pickList em{max-width:48%;font:12px/1.4 var(--game-font);color:#dfb284}
 #pickList button:disabled{opacity:.62}
 #pickList button:hover:enabled,#craftRows button:hover,#pickList button.active,#craftRows button.active{background:#33291a;border-color:#987745}
 #craft{max-height:65%;overflow:auto;flex-shrink:0}
@@ -274,3 +279,29 @@ dialog::backdrop{background:#000b}
 #gear .marked{background:#301c1c;border:1px solid #78423a;color:#e99a83}
 #gear .marked span{color:#e99a83}
 #reforgeBench{width:100%;margin-top:12px}
+
+header button,h2,h3,.currency-title,#baseList button,#tools button,.band{font-family:var(--game-heading)}
+#preview{padding:10px 12px 0;flex:none;max-height:min(42vh,360px);overflow:auto;text-align:center}
+.currency-card{background:#0d0c0b;border:1px solid #4c3c26;margin:0 0 8px;box-shadow:0 3px 10px #0008}
+.currency-title{padding:5px 10px;border-block:2px double #8b7955;background:linear-gradient(110deg,#382d1c,#16130f 38%,#211a12);font-size:18px;color:#f0d5a3;letter-spacing:.045em}
+.currency-card-body{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 7px;text-align:left}
+.currency-card-body .currency-properties{flex:1;font-size:13px;color:#b6a78c}
+.currency-properties small{display:block;color:#a79477;font-size:12px;letter-spacing:.04em}
+.currency-properties b{color:#f0dfb7;font-weight:400}
+#preview .currency-card-body .art{width:64px;height:64px;flex-shrink:0;margin:0}
+.currency-effects{margin:0 14px 10px;border-top:1px solid #685438;padding:9px 0 0}
+.currency-effects p{color:#ead5a7;font-size:14px;line-height:1.55;margin:4px 0}
+.currency-unavailable{margin:8px 14px;color:#a99b87}
+#bill{flex:none;padding:8px 12px;border-top:1px solid #6d5230;background:#100e0b}
+#total{gap:5px 9px;justify-content:space-between;align-items:baseline}
+#total b{font-family:var(--game-heading);font-size:19px;font-variant-numeric:tabular-nums}
+#total small{color:#d0a16f}
+#currencyUsage{display:flex;flex-wrap:wrap;gap:5px 8px;margin-top:7px;max-height:78px;overflow:auto}
+.currency-usage{display:inline-flex;gap:3px;align-items:center;color:#e4c58a;padding:2px 4px;border:1px solid #342919;background:#19150f}
+.currency-usage .art{width:23px;height:23px}.currency-usage b{font-weight:400;font-size:13px}
+#currencyHistory{margin-top:3px}#currencyHistory summary{padding:3px 0;font-size:12px;color:#baa178}
+#currencySteps{margin:4px 0 0;padding-left:20px;max-height:100px;overflow:auto;font-size:12px;color:#c8b9a0}
+#currencySteps li{padding:3px 0}#currencySteps .art{width:19px;height:19px;margin-right:4px}
+@media(max-height:760px){#preview{max-height:35vh}.currency-title{font-size:16px}#preview .currency-card-body .art{width:45px;height:45px}.currency-card-body{padding:6px 10px}.currency-effects p{font-size:13px}}
+
+#reforgeBench{position:sticky;bottom:0;z-index:1}

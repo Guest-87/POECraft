@@ -62,3 +62,5 @@ Windows 建置環境、快捷鍵與成交資料讀取方式參考 [poe-tw-price]
 node tests/recovery.js`，完整詞池與匯入測試另需建置產生的 web/data.js。
 
 Linux 安裝 Python Playwright 與 Chromium 後可執行 `python tests/browser.py`。測試會將網頁複製至暫存目錄，以合成詞池啟動本機測試頁，不更動建置資料。此測試不涵蓋 Windows WebView2、系統剪貼簿或遊戲快捷鍵。
+
+右側通貨說明與字型均隨 Windows 套件離線提供；首次原始碼建置需要網路快取字型及圖片。Fontin 來自 [exljbris 官方免費字型](https://www.exljbris.com/fontin.html)，Noto Sans TC 為 OFL 字型，授權資訊隨本機套件提供。

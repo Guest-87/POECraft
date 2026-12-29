@@ -124,6 +124,20 @@ function modTierLabel(mod,item=current()){
 }
 $('findGoal').oninput=filterFamilies
 $('family').onchange=tiers
+function renderCurrencyBill(){
+ const usage=new Map()
+ for(const k of log.flat())usage.set(k,(usage.get(k)||0)+1)
+ const missing=[...usage].filter(([k])=>!(prices[k]>0))
+ const spent=[...usage].reduce((sum,[k,count])=>sum+(prices[k]>0?prices[k]*count:0),0)
+ const total=usage.size===0?'0 D':missing.length===usage.size?null:divineMoney(spent)
+ $('total').innerHTML='<span>'+log.length+' 步 · '+(missing.length?'已計價支出':'總通貨支出')+'</span><b>'+esc(total??'未計價')+'</b>'+(missing.length?'<small>'+missing.length+' 種通貨缺價</small>':'')
+ $('currencyUsage').innerHTML=[...usage].map(([k,count])=>'<span class="currency-usage" title="'+esc(materialLabel(names[k])+(prices[k]>0?'':' · 未計價'))+'" aria-label="'+esc(names[k]+' × '+count)+'">'+materialIcon(names[k])+'<b>×'+count+'</b></span>').join('')||'<small>尚無使用通貨</small>'
+ $('currencySteps').innerHTML=log.map(entry=>{
+  const indices=[entry].flat()
+  return '<li>'+(indices.length?indices.map(k=>'<span>'+materialIcon(names[k])+esc(materialLabel(names[k]))+'</span>').join(' ＋ '):'重鑄台（免費）')+'</li>'
+ }).join('')
+ $('currencyHistory').hidden=!log.length
+}
 function render(){
  if($('rebuild').dataset.step!==String(log.length))$('rebuild').value=''
  $('rebuild').dataset.step=log.length
@@ -177,10 +191,7 @@ function render(){
  $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows()[$('family').value]
- const missing=log.flat().filter(a=>!prices[a])
- const spent=log.flat().reduce((v,a)=>v+(prices[a]||0),0)
- const total=missing.length&&!spent?null:divineMoney(spent)
- $('total').innerHTML='已模擬 '+log.length+' 步'+(total?'<b>'+esc(total)+'</b>':'')+(missing.length&&budgetActive()?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
+ renderCurrencyBill()
  updatePreview(i)
  drawWorkshop(preview)
 }

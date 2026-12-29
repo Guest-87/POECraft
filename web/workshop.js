@@ -206,7 +206,7 @@ function drawWorkshop(c){
  if(c.kind!=='omen')$('tools').querySelector('[data-action].active')?.classList.remove('active')
  $('batch').disabled=true
  const title=c.items.join(' ＋ ')
- $('preview').innerHTML='<div class="preview-icons">'+c.items.map(name=>materialIcon(name,c.kind)).join('<span aria-hidden="true">＋</span>')+'</div><div class="band">'+esc(title)+'</div>'
+ $('preview').innerHTML=c.items.map(name=>currencyCard(name,c.kind)).join('')
  $('hint').textContent=c.reason||c.hint||c.effect
  $('apply').disabled=!!c.reason
  $('apply').textContent=c.reason?(c.kind==='blood'?'選擇可標記的詞綴':'請重新選擇工藝'):(c.open?'揭露　':'使用　')+title

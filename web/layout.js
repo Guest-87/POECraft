@@ -75,11 +75,19 @@ function filterMods(){
  $('noMatch').hidden=!list.length||list.some(el=>!el.hidden)
 }
 $('findMod').oninput=filterMods
+function currencyCard(name,kind='material'){
+ const info=globalThis.CURRENCY_INFO?.[name]
+ const properties=info?.properties||[]
+ const effects=info?.effects||[]
+ return '<article class="currency-card" data-currency-card="'+esc(name)+'"><div class="currency-title">'+esc(name)+'</div>'+
+  '<div class="currency-card-body"><div class="currency-properties"><small>可堆疊通貨</small>'+properties.map(value=>'<div>'+esc(value).replace(/(\d+\s*\/\s*\d+|\d+)$/,'<b>$1</b>')+'</div>').join('')+'</div>'+materialIcon(name,kind)+'</div>'+
+  (effects.length?'<div class="currency-effects">'+effects.map(value=>'<p>'+esc(value).replaceAll('\n','<br>')+'</p>').join('')+'</div>':'<p class="currency-unavailable">通貨說明尚未收錄</p>')+'</article>'
+}
 function updatePreview(i){
  $('stepCount').textContent=log.length+' 步'
  $('planBill').innerHTML=$('total').innerHTML
  $('gear').dataset.rarity=i.rarity
- $('preview').innerHTML=action==null?'':orbIcon(action,grade)+'<div class="band">'+esc(names[coinIndex(action)])+'</div>'
+ $('preview').innerHTML=action==null?'':currencyCard(names[coinIndex(action)])
  $('apply').textContent=action==null?'暫無可用通貨':'使用　'+names[coinIndex(action)]
  $('past').textContent=log.length?$('past').textContent:'尚無模擬紀錄'
  filterMods()
