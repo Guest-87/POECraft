@@ -15,11 +15,11 @@ function craftTiles(i,c){
  const bones=partBones(i).map(name=>{
   const rows=boneChoices(i).filter(x=>x.name===name)
   const valid=rows.some(x=>!x.reason)
-  return tile('bone',name,!valid,valid?name:rows[0]?.reason||'此部位詞池尚未支援')
+  return tile('bone',name,i.mods.some(m=>m.forgemark)||!valid,valid?name:rows[0]?.reason||'此部位詞池尚未支援')
  })
  if(i.mods.some(m=>m.desecrated)){
   const name=cleanup.join(' ＋ '),choice=boneChoices(i).find(x=>x.name===name)
-  bones.push(tile('bone',name,!choice||!!choice.reason,choice?.reason))
+  bones.push(tile('bone',name,i.mods.some(m=>m.forgemark)||!choice||!!choice.reason,choice?.reason))
  }
  const blood=[...new Set([...forgeMarks(i,null).map(mark=>forgeMaterial(i,mark)),...partMaterials(i).blood])].map(name=>{
   const rows=bloodChoices(i).filter(x=>x.name===name)
@@ -62,7 +62,7 @@ function essenceChoice(i,r,side){
  const items=[...(side?[crystalOmens[side]]:[]),r.name]
  return {kind:'essence',name:r.name,effect,items,side,rule:r,group:replace?'稀有 · 移除一條並保證新增':'魔法 → 稀有 · 保證新增',
   reason:a.reason||(a.risk?'可能移除保留詞綴':''),
-  hint:fractureEssence(r)?'移除一條詞綴並加入破裂工藝詞綴（+20% 最大品質）。':replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再加入保證詞綴。':'升級為稀有並加入保證詞綴。',
+  hint:abyssEssence(r)?'加入深淵領主印記；印記方向與揭露階級提升依經驗估計。':fractureEssence(r)?'移除一條詞綴並加入破裂工藝詞綴（+20% 最大品質）。':replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再加入保證詞綴。':'升級為稀有並加入保證詞綴。',
   rows:(a.removals||[]).map(m=>({remove:i.mods.indexOf(m),p:1/a.removals.length})),
   run:()=>applyEssence(i,r.id,side,locked)}
 }
@@ -105,43 +105,27 @@ function boneChoices(i){
  return choices
 }
 function bloodChoices(i){
- return i.mods.flatMap(mod=>forgeMarks(i,mod).map(mark=>{
-  const name=forgeMaterial(i,mark),base=forgePreparation(i,[mark],locked)
-  const rows=base?forgePool(base,mark):[]
-  return {kind:'blood',name,group:mark.grade===4?'鮮血標記 · 後綴':'熔爐標記 · '+sideName[mod.side],effect:mod.text,items:[name],rows,
+ const pending=pendingForgeMarks(i)
+ return i.mods.filter(mod=>!mod.forgemark).flatMap(mod=>forgeMarks(i,mod).map(mark=>{
+  const name=forgeMaterial(i,mark),base=forgePreparation(i,[...pending,mark],locked)
+  const rows=base&&forgeFeasible(base,[...pending,mark])?forgePool(base,mark):[]
+  return {kind:'blood',name,mark,modIndex:i.mods.indexOf(mod),effect:mod.text,items:[name],rows,
    reason:i.block||(locked.includes(mod)?'此詞綴已保留':!rows.length?'此詞綴或物品等級無法使用此標記':''),
-   hint:'可同時選擇其他熔爐標記。每件裝備限一個鮮血標記，重鑄結果會破裂。',open:()=>openForge(i,mark)}
+   hint:'點選裝備詞綴後使用通貨，再點重鑄台揭露所有已標記詞綴。',run:()=>addForgeMark(i,mark,locked)}
  }))
 }
-function openForge(i,initial){
- const box=$('forgeMarks'),dialog=$('forgeDialog'),controls=[]
- box.replaceChildren()
- for(const mod of i.mods){
-  const choices=forgeMarks(i,mod).filter(mark=>{
-   const prepared=forgePreparation(i,[mark],locked)
-   return prepared&&forgePool(prepared,mark).length
-  })
-  if(!choices.length)continue
-  const label=document.createElement('label'),select=document.createElement('select')
-  label.textContent=mod.text||mod.key
-  select.add(new Option('不標記',''))
-  choices.forEach((mark,n)=>select.add(new Option(forgeMaterial(i,mark),String(n))))
-  if(mod===initial.mod)select.value=String(choices.findIndex(m=>m.grade===initial.grade&&m.vial===initial.vial))
-  label.append(select);box.append(label);controls.push({select,choices})
- }
- const selected=()=>controls.filter(x=>x.select.value!=='').map(x=>x.choices[+x.select.value])
- const refresh=()=>{
-  const marks=selected(),valid=forgePreparation(i,marks,locked)
-  $('forgeConfirm').disabled=!valid
-  $('forgeHint').textContent=!valid&&marks.length?'每件裝備限一個鮮血標記，請確認標記組合。':marks.map(m=>materialLabel(forgeMaterial(i,m))).join(' ＋ ')
-  $('forgeConfirm').textContent='重鑄 '+marks.length+' 條'
- }
- controls.forEach(({select})=>select.onchange=refresh)
- $('forgeConfirm').onclick=safe(()=>{
-  const marks=selected(),next=forgeRoll(i,marks,locked)
-  dialog.close();commitStep(next,marks.map(m=>forgeMaterial(i,m)))
- })
- refresh();dialog.showModal()
+function forgeSelection(i,c){
+ const choices=bloodChoices(i).filter(x=>x.name===c.name)
+ const chosen=choices.find(x=>x.modIndex===c.modIndex&&!x.reason)
+ if(chosen)return chosen
+ return {kind:'blood',name:c.name,items:[c.name],effect:'請點選裝備上的詞綴',reason:'請點選可標記的詞綴',rows:[]}
+}
+function selectForgeMaterial(name){selection={kind:'blood',name};render()}
+function selectForgeAffix(index){
+ if(selection?.kind!=='blood')return
+ const chosen=bloodChoices(current()).find(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
+ if(!chosen)return
+ selection={kind:'blood',name:selection.name,modIndex:index};render()
 }
 function omenChoice(i,side,double){
  const type=[null,null,'加冕','提升','廢止','抺除'][action]
@@ -160,7 +144,7 @@ function choicesFor(kind,i=current()){
  if(kind==='blood')return bloodChoices(i)
  if(kind==='bone')return boneChoices(i).filter(c=>!c.side)
  if(kind==='omen'&&selection?.kind==='bone'&&selection.open)return boneChoices(i).filter(c=>c.name===selection.name).map(c=>({...c,label:c.side?omen(c.side,'死靈術'):'不限方向',group:'死靈術之兆'}))
- if(kind==='essence')return essenceRulesFor(i).map(r=>{
+ if(kind==='essence')return essenceRulesFor(i).filter((r,n,a)=>!abyssEssence(r)||a.findIndex(abyssEssence)===n).map(r=>{
   const choice=essenceChoice(i,r)
   if(r.mode==='replace'&&choice.reason)return sides.map(s=>essenceChoice(i,r,s)).find(c=>!c.reason)||choice
   return choice
@@ -179,6 +163,7 @@ function choicesFor(kind,i=current()){
 function workshopPreview(i){
  if(!selection)return null
  const c=selection
+ if(c.kind==='blood')return forgeSelection(i,c)
  if(c.kind==='omen')return omenChoice(i,c.side,c.double)
  if(c.kind==='essence')return essenceChoice(i,c.rule,c.side)
  return (c.kind==='bone'?boneChoices(i):choicesFor(c.kind,i)).find(x=>x.name===c.name&&x.effect===c.effect&&x.side===c.side)
@@ -187,6 +172,7 @@ function usePick(){
  const c=workshopPreview(current())
  if(!c||c.reason)throw Error(c?.reason||'請重新選擇工藝')
  if(c.open)return c.open()
+ if(c.kind==='blood')return commitStep(c.run(),c.items,'已施加標記', {kind:'blood',name:c.name})
  commitStep(c.run(),c.items)
 }
 
@@ -214,7 +200,7 @@ function drawWorkshop(c){
  $('craftRows').innerHTML=Object.entries(sections).map(([k,title])=>{
   const active=c?.kind===k
   const value=active?(k==='omen'?c.items.slice(0,-1).join(' ＋ '):k==='blood'?c.effect:c.name):hints[k]
-  return '<button data-section="'+k+'" class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k,active?c.items[0]:undefined)+title+'<span>'+esc(value)+'</span>⌄</button>'
+  return '<button data-section="'+k+'" '+(pendingForgeMarks(i).length?'disabled ':'')+'class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k,active?c.items[0]:undefined)+title+'<span>'+esc(value)+'</span>⌄</button>'
  }).join('')
  if(!c)return
  if(c.kind!=='omen')$('tools').querySelector('[data-action].active')?.classList.remove('active')
@@ -223,7 +209,7 @@ function drawWorkshop(c){
  $('preview').innerHTML='<div class="preview-icons">'+c.items.map(name=>materialIcon(name,c.kind)).join('<span aria-hidden="true">＋</span>')+'</div><div class="band">'+esc(title)+'</div>'
  $('hint').textContent=c.reason||c.hint||c.effect
  $('apply').disabled=!!c.reason
- $('apply').textContent=c.reason?'請重新選擇工藝':(c.kind==='blood'?'選擇標記　':c.open?'揭露　':'使用　')+title
+ $('apply').textContent=c.reason?(c.kind==='blood'?'選擇可標記的詞綴':'請重新選擇工藝'):(c.open?'揭露　':'使用　')+title
  if(!c.rows?.length||c.reason){
   $('sum').textContent=c.reason?'無法使用':'固定效果'
   $('odds').innerHTML='<p>'+esc(c.reason||c.effect)+'</p>'

@@ -180,12 +180,12 @@ function solveRepair(graph,fee,penalty=0,horizon=7){
 }
 // Bounded contingent policy for arbitrary goals. Every ordinary roll/removal branch is retained
 // until the state budget is exhausted; a truncated state becomes the explicit replacement exit.
-function genericRepairGraph(start,goals,need,prices,stateLimit=1200){
+function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
  if(start.block||!goals.length||achieved(start,goals,need))return null
  const states=[],seen=new Map(),missing=new Set(),queue=searchHeap(true)
  let truncated=false
  const hitCount=i=>goals.filter(g=>matches(i,g)).length
- const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal])
+ const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal,m.revealRetry,m.forgemark,m.forgemark?.grade===3?m.tier:null,!!m.abyssMark,locked.indexOf(m.original||m)])
  function intern(item){
   if(achieved(item,goals,need))return -2
   const key=item.rarity+'|'+item.mods.map(modKey).sort().join('|')
@@ -221,14 +221,52 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200){
    const absent=items.filter(n=>!priceOf(prices,n))
    if(absent.length){absent.forEach(n=>missing.add(n));return}
    const edges=new Map()
-   build((next,p)=>{if(p>0){const to=next?intern(next):-1;edges.set(to,(edges.get(to)||0)+p)}})
+   let violatesLock=false
+   build((next,p)=>{if(p>0){
+    if(next&&locked.some(m=>!next.mods.some(n=>n===m||n.original===m))){violatesLock=true;return}
+    const to=next?intern(next):-1;edges.set(to,(edges.get(to)||0)+p)
+   }})
+   if(violatesLock)return
    const total=[...edges.values()].reduce((a,b)=>a+b,0)
    if(!edges.size||Math.abs(total-1)>1e-7) return
    if(edges.size===1&&edges.has(seen.get(i.rarity+'|'+i.mods.map(modKey).sort().join('|'))))return
    state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges]})
   }
   const failed=i.mods.find(m=>m.failedReveal)
-  if(failed){offer(cleanup,emit=>emit({...i,mods:i.mods.filter(m=>m!==failed)},1));continue}
+  if(failed){
+   const base={...i,mods:i.mods.filter(m=>m!==failed)}
+   offer(cleanup,emit=>emit(base,1))
+   if(failed.revealRetry){
+    const {key,side,ancient,boosted}=failed.revealRetry,g=goals.find(g=>g.key===key)
+    const rows=ribPool(base,side,ancient,boosted),row=rows.find(r=>targetChance([{...r,p:1}],g)>0)
+    const p=row?revealChance(rows,g):0
+    if(p)offer([echo],emit=>{
+     emit({...base,mods:[...base.mods,targetMod(row.f,row.t,true,g,{desecrated:true})]},p)
+     emit({...base,mods:[...base.mods,{...failed,revealRetry:null}]},1-p)
+    })
+   }
+   continue
+  }
+  const pending=pendingForgeMarks(i)
+  if(pending.length){
+   const prepared=forgePreparation(i,pending,locked)
+   if(prepared)offer([],emit=>{
+    let leaves=0
+    function branch(item,n,p){
+     if(leaves>=256){truncated=true;emit(null,p);return}
+     if(n===pending.length){leaves++;emit(item,p);return}
+     const rows=forgeSequencePool(item,pending[n],pending.slice(n+1))
+     if(!rows.length){emit(null,p);return}
+     rolled(item,rows,item.rarity,(next,w)=>branch(next,n+1,p*w),{fractured:true})
+    }
+    branch(prepared,0,1)
+   })
+   for(const mod of i.mods.filter(m=>!m.forgemark))for(const mark of forgeMarks(i,mod)){
+    const prepared=forgePreparation(i,[...pending,mark],locked)
+    if(prepared&&forgeFeasible(prepared,[...pending,mark]))offer([forgeMaterial(i,mark)],emit=>emit(addForgeMark(i,mark,locked),1))
+   }
+   continue
+  }
   for(const action of actions(i))for(let grade=0;grade<(action===4?1:3);grade++){
    const rows=outcomes(i,action,grade)
    for(const side of action<2?[null]:[null,'prefix','suffix']){
@@ -241,23 +279,29 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200){
   }
   for(const g of goals.filter(g=>!matches(i,g)&&!g.tier))for(const rule of essenceRulesFor(i).filter(r=>supportedEssence(r)&&essenceFamily(i,r)?.key===g.key&&r.range[0]>=g.min)){
    for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){
-    const analysis=essenceAnalysis(i,rule.id,side)
-    if(!analysis.legal)continue
+    const analysis=essenceAnalysis(i,rule.id,side,locked)
+    if(!analysis.legal||analysis.risk)continue
     const items=[...(side?[crystalOmens[side]]:[]),rule.name]
     offer(items,emit=>{
      const count=analysis.removals.length||1
-     for(let n=0;n<count;n++)emit(applyEssence(i,rule.id,side,[],()=>(n+0.5)/count),1/count)
+     for(let n=0;n<count;n++)emit(applyEssence(i,rule.id,side,locked,()=>(n+0.5)/count),1/count)
     })
    }
   }
+  const abyssRule=essenceRulesFor(i).find(abyssEssence)
+  if(abyssRule&&goals.some(g=>!matches(i,g)&&!allFamilies(i).find(f=>f.key===g.key)?.blood))for(const side of [null,'prefix','suffix']){
+   const a=essenceAnalysis(i,abyssRule.id,side,locked)
+   if(a.legal&&!a.risk)offer([...(side?[crystalOmens[side]]:[]),abyssRule.name],emit=>a.branches.forEach(b=>emit(b.next,b.p)))
+  }
   const fracture=fractureAnalysis(i)
   if(fracture.legal)offer(['破裂石'],emit=>{
-   for(const mod of fracture.eligible)emit({...i,mods:i.mods.map(m=>m===mod?{...m,fractured:true}:m)},1/fracture.eligible.length)
+   for(const mod of fracture.eligible)emit({...i,mods:i.mods.map(m=>m===mod?{...m,fractured:true,original:m}:m)},1/fracture.eligible.length)
   })
   for(const mod of i.mods)for(const mark of forgeMarks(i,mod).filter(m=>m.grade!==3)){
-   const prepared=forgePreparation(i,[mark]),rows=prepared?forgePool(prepared,mark):[]
+   const prepared=forgePreparation(i,[mark],locked),rows=prepared?forgePool(prepared,mark):[]
    if(!rows.some(r=>goals.some(g=>g.key===r.f.key&&!matches(i,g))))continue
    offer([forgeMaterial(i,mark)],emit=>rolled(prepared,rows,i.rarity,emit,{fractured:true}))
+   offer([forgeMaterial(i,mark)],emit=>emit(addForgeMark(i,mark,locked),1))
   }
   const revealed=i.mods.find(m=>m.desecrated)
   if(revealed&&!revealed.fractured)offer(cleanup,emit=>emit({...i,mods:i.mods.filter(m=>m!==revealed)},1))
@@ -266,7 +310,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200){
    if(!f||f.blood||f.essenceOnly)continue
    for(const ancient of [false,true])for(const material of revealMaterials(i,ancient))for(const side of [null,f.side]){
     const branches=desecrationBranches(i,side,ancient)
-    if(!branches.length||branches.some(b=>!b.rows.length))continue
+    if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))continue
     if(!branches.some(b=>revealChance(b.rows,g)>0))continue
     const items=[...(side?[omen(side,'死靈術')]:[]),material]
     offer(items,emit=>{
@@ -276,7 +320,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200){
       if(p>0)emit({...branch.item,mods:[...branch.item.mods,targetMod(f,row.t,true,g,{desecrated:true})]},branch.p*p)
       if(p<1){
        // Misses are aggregated because the actual three-offer selection distribution is unknown.
-       const wrong={id:'failedReveal',key:'failedReveal',side:side||branch.removed?.side||f.side,value:0,desecrated:true,failedReveal:true,text:'褻瀆未命中（可清除）'}
+       const wrong={id:'failedReveal',key:'failedReveal',side:side||branch.removed?.side||f.side,value:0,desecrated:true,failedReveal:true,revealRetry:{key:g.key,side:branch.side||side,ancient,boosted:!!branch.boosted},text:'褻瀆未命中（可重骰或清除）'}
        emit({...branch.item,mods:[...branch.item.mods,wrong]},branch.p*(1-p))
       }
      }
@@ -285,4 +329,42 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200){
   }
  }
  return {states,missing:[...missing],truncated,generic:true,stateLimit}
+}
+
+// A keep-original policy never replaces the base. Within a finite horizon compare
+// probability of success first, then total expected spend for equal probabilities.
+function solveKeepRepair(graph,horizon=9){
+ if(!graph)return null
+ const {states}=graph,layers=Array.from({length:horizon+1},()=>new Array(states.length))
+ for(let h=1;h<=horizon;h++)for(let s=0;s<states.length;s++){
+  let best=null
+  for(const a of states[s].actions){
+   let p=0,cost=a.cost
+   for(const [to,w] of a.edges){
+    if(to===-2)p+=w
+    const child=to>=0&&layers[h-1][to]
+    if(child){p+=w*child.p;cost+=w*child.cost}
+   }
+   if(p>0&&(!best||p>best.p+1e-12||Math.abs(p-best.p)<=1e-12&&cost<best.cost))best={a,p,cost}
+  }
+  layers[h][s]=best
+ }
+ const root=layers[horizon][0]
+ if(!root)return null
+ const usage=new Map(),flow=[]
+ let mass=new Map([[0,1]]),operations=0,recovered=0
+ for(let h=horizon;h>0;h--){
+  const next=new Map()
+  for(const [s,visits] of mass){
+   const decision=layers[h][s]
+   if(!decision)continue
+   const {a}=decision
+   flow.push({s,h,visits,a});operations+=visits
+   if(a.items.some(n=>/無效石|混沌石/.test(n)))recovered+=visits
+   for(const name of a.items)usage.set(name,(usage.get(name)||0)+visits)
+   for(const [to,p] of a.edges)if(to>=0)next.set(to,(next.get(to)||0)+visits*p)
+  }
+  mass=next
+ }
+ return {fee:0,penalty:0,swaps:0,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:root.cost,keep:true}
 }

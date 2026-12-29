@@ -1,5 +1,5 @@
 function matches(i,g){
- return i.mods.some(m=>m.key===g.key&&m.value>=g.min&&(!g.tier||(m.tier?m.tier<=g.tier:m.tierCandidates?.length&&m.tierCandidates.every(t=>t<=g.tier))))
+ return i.mods.some(m=>!m.forgemark&&m.key===g.key&&m.value>=g.min&&(!g.tier||(m.tier?m.tier<=g.tier:m.tierCandidates?.length&&m.tierCandidates.every(t=>t<=g.tier))))
 }
 function achieved(i,goals,need){return goals.filter(g=>matches(i,g)).length>=need}
 function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=Math.random,grade=0){

@@ -10,16 +10,17 @@ function stepButton(title,items,fn){
  const quoted=expense(items)
  return '<button data-step="'+index+'">'+esc(title)+'<small>'+items.map(name=>'<span class="guide-material">'+materialIcon(name)+esc(materialLabel(name))+'</span>').join(' ＋ ')+(quoted?' · 合計 '+esc(quoted):'')+'</small></button>'
 }
-function commitStep(next,items){
+function commitStep(next,items,label=null,nextSelection=null){
  if(items.some(n=>!names.includes(n)))throw Error('查無工藝材料')
  const kept=locked.map(m=>next.mods.find(x=>x===m||x.original===m))
  if(kept.some(m=>!m))throw Error('無法保留指定詞綴')
  locked=kept
  clearPick()
+ selection=nextSelection
  historyItems.push(next)
  log.push(items.map(n=>names.indexOf(n)))
  render()
- msg('已模擬 '+items.join(' ＋ '))
+ msg(label||'已模擬 '+items.join(' ＋ '))
  if(plannerMode!=='sim')showGuide()
 }
 function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
@@ -33,7 +34,7 @@ function openWell(i,side,ancient,items){
   const prepared=branches[Math.floor(Math.random()*branches.length)]
   let rerolled=false
   const draw=()=>{
-   const picks=reveal(prepared.item,side,ancient)
+   const picks=reveal(prepared.item,prepared.side||side,ancient,Math.random,prepared.rows)
    if(!picks.length)throw Error('沒有合法的褻瀆候選')
    $('offers').replaceChildren()
    for(const mod of picks){
@@ -77,6 +78,7 @@ function showGuide(){
  const bone=i.mods.find(m=>m.desecrated)
  const done=goals.length&&achieved(i,goals,need)
  if(i.block)return say(i.block,true)
+ if(pendingForgeMarks(i).length)return say('已有熔爐標記，請回做裝模擬使用重鑄台。',true)
  if(!goals.length)return say('請先新增目標詞綴。要找深淵專屬詞，請選清單下方「褻瀆」項目。')
  const context=planningContext()
  if(context.limit==null)return say('預算開關已開啟，請設定預算及所選通貨匯率。')

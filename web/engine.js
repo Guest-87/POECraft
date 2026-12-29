@@ -199,14 +199,14 @@ function importCandidates(item,source,meta=''){
   return {text:values.length===1&&!f.localizedTitle&&!f.blood?importedModText(f,source,values):source,id:f.id,key:f.key,side:f.side,
    value:values[0]??0,values,tier,tierSource:!flags.tier&&tier?'inferred':undefined,
    tierCandidates:!tier&&!flags.crafted&&possible.length?possible:undefined,
-   ...(rule?{essence:rule.id,fracturable:!!f.tiers.length}:{}),
+   ...(rule?{essence:rule.id,groups:rule.families,abyssMark:abyssEssence(rule),fracturable:!!f.tiers.length}:{}),
    fractured:flags.fractured||flags.blood||!!f.blood,crafted:flags.crafted,desecrated:flags.desecrated,blood:!!f.blood}
  })
 }
 function addImportedGroup(item,lines,meta){
  const source=lines.join('\n')
  const candidates=importCandidates(item,source,meta)
- if(candidates.length===1&&!item.mods.some(m=>m.id===candidates[0].id)){
+ if(candidates.length===1&&!item.mods.some(m=>modGroupConflict(m,candidates[0]))){
   item.mods.push(candidates[0]);return
  }
  const flags=importFlags(meta)
@@ -311,7 +311,7 @@ function parse(raw){
 }
 const count=(item,s)=>item.mods.filter(m=>m.side===s).length
 function actions(i){
- if(i.block)return []
+ if(i.block||i.mods.some(m=>m.forgemark))return []
  if(i.rarity===0)return [0]
  const removable=i.mods.some(m=>!m.fractured)
  if(i.rarity===1)return [...(i.mods.length<2?[1]:[]),...(magicOnly(baseMap[i.base])?[]:[2]),...(removable?[4]:[])]
@@ -325,7 +325,7 @@ function pool(i,cap,floor=0){
  const rows=[]
  let total=0
  for(const f of POOLS[baseMap[i.base]]){
-  if(count(i,f.side)>=cap||i.mods.some(m=>m.id===f.id))continue
+  if(count(i,f.side)>=cap||i.mods.some(m=>modGroupConflict(m,f)))continue
   const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
   const min=Math.min(floor,Math.max(...eligible.map(t=>t.ilvlReq)))
   for(const t of eligible)if(t.ilvlReq>=min){rows.push({f,t,p:t.weight});total+=t.weight}

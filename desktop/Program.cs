@@ -100,7 +100,7 @@ class CraftWindow : Form {
         fetchingHistory=true;
         try{
             var slugs=request.Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries);
-            if(slugs.Length>186)throw new Exception("Too many history pages");
+            if(slugs.Length>256)throw new Exception("Too many history pages");
             using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(12),MaxResponseContentBufferSize=2500000}){
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("POECraft/0.1");
                 for(int offset=0;offset<slugs.Length;offset+=4){

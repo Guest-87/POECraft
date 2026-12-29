@@ -140,16 +140,19 @@ function render(){
   html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap&&side?' / '+cap:'')+'</small></h3>'
   for(const m of mods){
    const detail=m.tierSource==='inferred'?'依物品等級與詞綴數值推估':m.tierCandidates?.length?'多個階級符合此數值，需進階複製確認':''
-   html+='<div class="line '+side+'"><em title="'+esc(detail)+'">'+esc(modTierLabel(m))+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
+   const index=i.mods.indexOf(m),mark=m.forgemark,selectable=selection?.kind==='blood'&&bloodChoices(i).some(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
+   const text=mark?(mark.grade===4?'鮮血標記':'熔爐標記 · '+forgeMaterial(i,{mod:m,...mark}))+'（'+sideName[side]+'）':m.text
+   html+='<div class="line '+side+(mark?' marked':'')+(selectable?' mark-selectable':'')+(selectable&&selection.modIndex===index?' mark-selected':'')+'"><em title="'+esc(detail)+'">'+esc(mark?(mark.grade===4?'B?':'F?'):modTierLabel(m))+'</em>'+(selectable?'<button class="mark-affix" data-mark="'+index+'" aria-pressed="'+(selection.modIndex===index)+'">'+esc(text)+'</button>':'<span>'+esc(text)+'</span>')+(mark?'':'<button data-lock="'+index+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button>')+'</div>'
   }
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }
+ if(pendingForgeMarks(i).length)html+='<button id="reforgeBench" class="gold">重鑄台（'+pendingForgeMarks(i).length+' 個標記）</button>'
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
  else if(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[i.base])html+='<p>符文基底的一般詞池已依 PoB 部位對照開放；固定效果及獨有詞綴尚待核對。</p>'
- if(i.mods.some(m=>!m.tier&&!m.crafted&&!m.desecrated))html+='<p>部分詞綴階級尚未能唯一確認，請用 Ctrl+Alt+C 複製進階說明。</p>'
+ if(i.mods.some(m=>!m.forgemark&&!m.tier&&!m.crafted&&!m.desecrated))html+='<p>部分詞綴階級尚未能唯一確認，請用 Ctrl+Alt+C 複製進階說明。</p>'
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
- $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')).join(' → '):''
+ $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')||'重鑄台').join(' → '):''
  $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+orbIcon(n,grade)+(n===4?'':grades[grade])+c+'</button>').join('')
  $('hint').textContent=($('guide').checked?hints[action]||'':'')+(action>=4?' 可能失去原有詞綴。':'')
  if(grade&&action!=null&&$('guide').checked)$('hint').textContent+=' 詞綴等級下限 '+floorFor(action,grade)+'，不足時保留該類最高可用階級。'
@@ -181,13 +184,17 @@ function render(){
  updatePreview(i)
  drawWorkshop(preview)
 }
-$('gear').onclick=e=>{
+$('gear').onclick=safe(e=>{
+ if(e.target.closest('#reforgeBench'))return commitStep(reforgePending(current(),locked),[],'已重鑄所有標記')
+ const mark=e.target.closest('[data-mark]')
+ if(mark)return selectForgeAffix(+mark.dataset.mark)
  const m=current().mods[e.target.dataset.lock]
  if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];render()}
-}
-$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
+})
+$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
+ if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')
  if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')
  historyItems.push(roll(current(),action,options));log.push(coinIndex(action));msg('已模擬使用'+names[coinIndex(action)]);render()
 })

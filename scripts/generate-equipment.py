@@ -76,18 +76,19 @@ def groups(rows):
 
 def essences(slug, rows):
     result = []
-    for row in rows:
-        if row.get("IsAlloy") or not row.get("ModFamilyList") or str(row.get("ModGenerationTypeID")) not in ("1", "2"):
+    for row in sorted(rows,key=lambda r:bool(r.get("IsAlloy"))):
+        if not row.get("ModFamilyList") or str(row.get("ModGenerationTypeID")) not in ("1", "2"):
             continue
         template, bounds = stat(row)
         name = source.text(row["Name"])
-        if not name or "精髓" not in name:
+        if not name or ("精髓" not in name and not row.get("IsAlloy")):
             continue
         family = row["ModFamilyList"][0]
         side = "prefix" if int(row["ModGenerationTypeID"]) == 1 else "suffix"
         result.append(dict(id=f"{slug}::{name}::{len(result)}", slug=slug, name=name,
                            mode="replace" if row.get("Removes") else "upgrade", family=family,
                            side=side, template=template, text=source.text(row["str"]),
+                           alloy=bool(row.get("IsAlloy")), families=row["ModFamilyList"],
                            ranges=bounds, range=(bounds[0] if bounds else [0, 0]), crafted=True,
                            special=family in ("EssenceAbyss", "LocalMaximumQuality")))
     return result
@@ -141,6 +142,19 @@ def main():
         catalog[slug] = dict(title=title, part=source.text(data["baseitem"]["link_name"]), bases=bases,
                              normal=normal, specialBases=special_bases, abyss=groups(data["desecrated"]), blood=groups(data["bloodmark"]),
                              essences=essences(slug, data["essence"] + data["perfect_essence"]))
+    # Grasping Mail has its own documented combined armour/ring affix pool.
+    _, mail, _ = source.parse("Grasping_Mail")
+    mail_slug = "Body_Armours_Grasping_Mail"
+    catalog[mail_slug] = dict(title="貪婪鎧甲（戒指詞池）", part="胸甲",
+                             bases={"貪婪鎧甲": "Grasping Mail", "符鍛貪婪鎧甲": "Runeforged Grasping Mail"},
+                             specialBases={}, normal=groups(mail["normal"]), abyss=groups(mail["desecrated"]),
+                             blood=groups(mail["bloodmark"]), essences=essences(mail_slug, mail["essence"]+mail["perfect_essence"]))
+    for slug, entry in catalog.items():
+        if slug == mail_slug:
+            continue
+        for name in catalog[mail_slug]["bases"]:
+            entry["bases"].pop(name, None)
+            entry["specialBases"].pop(name, None)
     # The triple-attribute helmet has no published random affix pool (PoB probabilitySum=0).
     catalog["Helmets_str"]["specialBases"]["宏偉面紗"] = "Grand Visage"
     path = source.ROOT / "web" / "data.js"

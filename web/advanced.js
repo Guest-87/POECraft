@@ -32,8 +32,12 @@ const ESSENCE_RULES=[
 ].map(([id,name,mode,family,range])=>({id,name,mode,family,range,crafted:true}))
 
 const legacyEssenceRules=[...ESSENCE_RULES]
-ESSENCE_RULES.push(...Object.values(globalThis.EQUIPMENT||{}).flatMap(entry=>entry.essences))
-function essenceRulesFor(i){return globalThis.EQUIPMENT?.[typeof baseMap==='undefined'?'':baseMap[i.base]]?.essences||legacyEssenceRules}
+function catalogRules(slug){
+ const rules=globalThis.EQUIPMENT?.[slug]?.essences||[]
+ return rules.some(r=>r.alloy)?rules:[...rules,...(typeof alloyCatalog!=='undefined'?alloyCatalog[slug]||[]:[])]
+}
+ESSENCE_RULES.push(...Object.keys(globalThis.EQUIPMENT||{}).flatMap(catalogRules))
+function essenceRulesFor(i){const slug=typeof baseMap==='undefined'?'':baseMap[i.base];return globalThis.EQUIPMENT?.[slug]?catalogRules(slug):legacyEssenceRules}
 const crystalOmens={prefix:'左旋結晶之兆',suffix:'右旋結晶之兆'}
 const forgeMaterials=['鮮紅皮革','無救皮革','不死皮革','腥紅絲綢','艾爾德拉的血瓶']
 const forgeGroups={armour:forgeMaterials.slice(0,3),weapon:['腥紅鐵錠','緋紅鐵錠','君王鐵錠'],jewelry:['朱紅金錠','燦燿金錠','永恆金錠']}
@@ -52,10 +56,23 @@ function bloodMarks(i,mod,f=null){
 function forgeMarks(i,mod){return [...[0,1,2,3].map(grade=>({mod,grade})),...bloodMarks(i,mod)].filter(mark=>forgeMaterial(i,mark))}
 const advancedMaterials=[...new Set(ESSENCE_RULES.map(x=>x.name)),...Object.values(crystalOmens),'破裂石',...new Set([...forgeMaterials,...Object.values(forgeGroups).flat(),...Object.keys(bloodVialFaction),'腥紅樹脂','腥紅潤油','粗劣血石'])]
 
+// Pending marks occupy their existing affix slots until the bench is used.
+function pendingForgeMarks(i){return i.mods.filter(m=>m.forgemark).map(mod=>({mod,...mod.forgemark}))}
+function addForgeMark(i,mark,locked=[]){
+ const pending=pendingForgeMarks(i)
+ if(mark.mod.forgemark||!forgePreparation(i,[...pending,mark],locked))throw Error('此詞綴無法施加標記')
+ const prepared=forgePreparation(i,[...pending,mark],locked)
+ if(!forgeFeasible(prepared,[...pending,mark]))throw Error('沒有合法的重鑄候選組合')
+ return {...i,mods:i.mods.map(m=>m===mark.mod?{...m,forgemark:{grade:mark.grade,vial:mark.vial}}:m)}
+}
+function reforgePending(i,locked=[],rng=Math.random){
+ const marks=pendingForgeMarks(i)
+ return forgeRoll(i,marks,locked,rng)
+}
 // 標記後一次重鑄；同側、群組、等級限制按目前資料建模。
 function forgePreparation(i,marks,locked=[]){
  if(i.block||i.rarity!==2||i.mods.some(m=>m.fractured)||!marks.length)return null
- if(new Set(marks.map(x=>x.mod)).size!==marks.length||marks.filter(x=>x.grade===4).length>1)return null
+ if(new Set(marks.map(x=>x.mod)).size!==marks.length||marks.filter(x=>x.grade===4).length>1||pendingForgeMarks(i).some(p=>!marks.some(m=>m.mod===p.mod&&m.grade===p.grade&&m.vial===p.vial)))return null
  for(const mark of marks){
   const {mod,grade}=mark
   if(!i.mods.includes(mod)||locked.includes(mod)||mod.desecrated||mod.crafted||!mod.key||!mod.side||!forgeMaterial(i,mark))return null
@@ -75,11 +92,34 @@ function forgePool(i,{mod,grade,vial}){
  if(grade===3)return normalize(rows.filter(o=>o.f.key===mod.key&&o.t.displayTier===mod.tier-1))
  return normalize(rows.filter(o=>o.t.ilvlReq>=[0,35,50][grade]))
 }
+// Reserve distinct affix groups for all marks, including tier-upgrade marks.
+function forgeFeasible(i,marks){
+ const groups=marks.map(mark=>[...new Set(forgePool(i,mark).map(r=>r.f.id))])
+ const assigned=new Map()
+ function place(index,seen){
+  for(const id of groups[index]){
+   if(seen.has(id))continue
+   seen.add(id)
+   if(!assigned.has(id)||place(assigned.get(id),seen)){assigned.set(id,index);return true}
+  }
+  return false
+ }
+ return groups.every((_,index)=>place(index,new Set()))
+}
+function forgeSequencePool(i,mark,remaining=[]){
+ const rows=forgePool(i,mark)
+ if(!remaining.length)return rows
+ const eligible=new Map()
+ return normalize(rows.filter(row=>{
+  if(!eligible.has(row.f.id))eligible.set(row.f.id,forgeFeasible({...i,mods:[...i.mods,{id:row.f.id,side:row.f.side}]},remaining))
+  return eligible.get(row.f.id)
+ }))
+}
 function forgeRoll(i,marks,locked=[],rng=Math.random){
  let next=forgePreparation(i,marks,locked)
- if(!next)throw Error('重鑄標記不合法或資料不足')
- for(const mark of marks){
-  const rows=forgePool(next,mark)
+ if(!next||!forgeFeasible(next,marks))throw Error('重鑄標記不合法或資料不足')
+ for(const [index,mark] of marks.entries()){
+  const rows=forgeSequencePool(next,mark,marks.slice(index+1))
   if(!rows.length)throw Error('重鑄沒有合法詞綴候選')
   next=roll(next,3,rows,rng)
   const mod=next.mods.at(-1)
@@ -88,22 +128,25 @@ function forgeRoll(i,marks,locked=[],rng=Math.random){
  return next
 }
 
+function modGroupConflict(m,f){return (m.groups||[m.id]).some(id=>(f.groups||[f.id]).includes(id))}
 function essenceRule(i,id){return essenceRulesFor(i).find(x=>x.id===id||x.name===id)||((typeof baseMap==='undefined'||baseMap[i.base]?.startsWith('Boots'))?legacyEssenceRules.find(x=>x.id===id):null)}
 function essenceFamily(i,rule){
  const slug=typeof baseMap==='undefined'?'':baseMap[i.base]
  const ordinary=typeof POOLS==='undefined'?allFamilies(i).filter(f=>!f.abyss):(POOLS[slug]||[])
  if(!rule.slug)return ordinary.find(f=>f.id===rule.family)
  if(slug!==rule.slug)return null
+ if(abyssEssence(rule))return {id:'EssenceAbyss',key:'EssenceAbyss|'+rule.side,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true}
  const candidates=ordinary.filter(f=>f.id===rule.family&&f.side===rule.side)
  const exact=candidates.find(f=>f.name===rule.template||f.tiers.some(t=>catalogTemplates(slug,f,t).includes(rule.template)))
  if(exact)return exact
  // Old boot compatibility where a localized guaranteed defence effect uses the same family.
- if(slug.startsWith('Boots')&&candidates.length===1)return candidates[0]
- return {id:rule.family,key:rule.family+'|'+rule.template,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true}
+ if(!rule.alloy&&slug.startsWith('Boots')&&candidates.length===1)return candidates[0]
+ return {id:rule.family,key:rule.family+'|'+rule.template,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true,groups:rule.families}
 }
 const fractureEssence=rule=>rule?.name==='裂痕精髓'&&rule.family==='LocalMaximumQuality'
-const supportedEssence=rule=>!rule.special||fractureEssence(rule)
-function ambiguousEssence(i,rule){return !!rule.slug&&new Set(essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>r.family+'|'+r.template)).size>1}
+const abyssEssence=rule=>rule?.name==='深淵精髓'&&rule.family==='EssenceAbyss'
+const supportedEssence=rule=>!rule.special||fractureEssence(rule)||abyssEssence(rule)
+function ambiguousEssence(i,rule){return !abyssEssence(rule)&&!!rule.slug&&new Set(essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>r.family+'|'+r.template)).size>1}
 const essenceTargetCache=new Map()
 function essenceTargets(i){
  const slug=baseMap[i.base]
@@ -111,7 +154,7 @@ function essenceTargets(i){
  if(!essenceTargetCache.has(slug)){
   const families=new Map()
   for(const rule of essenceRulesFor(i)){
-   if(!supportedEssence(rule)||ambiguousEssence(i,rule))continue
+   if(!supportedEssence(rule)||abyssEssence(rule)||ambiguousEssence(i,rule))continue
    const f=essenceFamily(i,rule)
    if(f?.essenceOnly)families.set(f.key,{...f,title:rule.text})
   }
@@ -120,18 +163,36 @@ function essenceTargets(i){
  return essenceTargetCache.get(slug)
 }
 function removableMods(i,side){return i.mods.filter(m=>!m.fractured&&(!side||m.side===side))}
+function abyssEssenceAnalysis(i,rule,omenSide,locked){
+ if(i.block||pendingForgeMarks(i).length||i.rarity!==2||i.mods.some(m=>m.crafted||m.desecrated))return {legal:false,reason:'需要尚無工藝或褻瀆詞綴的稀有物品',rule}
+ const removed=removableMods(i,omenSide),branches=[]
+ for(const mod of removed){
+  const remaining=i.mods.filter(m=>m!==mod)
+  for(const side of ['prefix','suffix']){
+   if(remaining.filter(m=>m.side===side).length>=rareCap(i))continue
+   const mark={id:'EssenceAbyss',key:'EssenceAbyss|'+side,side,text:'深淵領主印記',value:0,crafted:true,abyssMark:true,tier:null}
+   branches.push({removed:mod,next:{...i,mods:[...remaining,mark]},p:1/(2*removed.length)})
+  }
+ }
+ const mass=branches.reduce((sum,b)=>sum+b.p,0)
+ if(!mass)return {legal:false,reason:'無合法可移除詞綴或印記位置',rule}
+ for(const b of branches)b.p/=mass
+ const risk=branches.filter(b=>locked.includes(b.removed)).reduce((sum,b)=>sum+b.p,0)
+ return {legal:true,rule,removals:removed,branches,risk,success:1,empirical:true}
+}
 function essenceAnalysis(i,id,omenSide=null,locked=[]){
  const rule=essenceRule(i,id)
  if(!rule)return {legal:false,reason:'未知精髓'}
+ if(abyssEssence(rule))return abyssEssenceAnalysis(i,rule,omenSide,locked)
  if(!supportedEssence(rule))return {legal:false,reason:'特殊精髓規則待核對',rule}
  if(ambiguousEssence(i,rule))return {legal:false,reason:'此精髓有多種可能效果，抽選規則待核對',rule}
  const f=essenceFamily(i,rule)
  if(!f||f.abyss)return {legal:false,reason:'基底缺少對應一般詞綴',rule}
- if(i.block)return {legal:false,reason:i.block,rule,f}
+ if(i.block||pendingForgeMarks(i).length)return {legal:false,reason:i.block||'請先重鑄標記',rule,f}
  if(fractureEssence(rule)&&i.mods.some(m=>m.fractured))return {legal:false,reason:'已有破裂詞綴，裂痕精髓資格待確認',rule,f}
  if(omenSide&&rule.mode!=='replace')return {legal:false,reason:'升級精髓不移除詞綴',rule,f}
  if(i.mods.some(m=>m.crafted))return {legal:false,reason:'一件物品只能有一條工藝詞綴；請先移除既有精髓工藝詞綴',rule,f}
- if(i.mods.some(m=>m.id===f.id))return {legal:false,reason:'同組詞綴已存在，無法再加入保證詞綴',rule,f}
+ if(i.mods.some(m=>modGroupConflict(m,f)))return {legal:false,reason:'同組詞綴已存在，無法再加入保證詞綴',rule,f}
  if(rule.mode==='upgrade'){
   if(i.rarity!==1||typeof baseMap!=='undefined'&&magicOnly(baseMap[i.base]))return {legal:false,reason:'此精髓需要可升級為稀有的魔法物品',rule,f}
   if(count(i,f.side)>=rareCap(i))return {legal:false,reason:(f.side==='prefix'?'前綴':'後綴')+'沒有空位',rule,f}
@@ -154,6 +215,11 @@ function essenceValue(rule,rng=Math.random){
 function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  const a=essenceAnalysis(i,id,omenSide,locked)
  if(!a.legal)throw Error(a.reason)
+ if(a.branches){
+  let chance=rng();const branch=a.branches.find(b=>(chance-=b.p)<=0)||a.branches.at(-1)
+  if(locked.includes(branch.removed))throw Error('結果會移除指定保留詞綴')
+  return branch.next
+ }
  let removed=null,mods=[...i.mods]
  if(a.removals.length){
   removed=a.removals[Math.floor(rng()*a.removals.length)]
@@ -162,7 +228,7 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  }
  const vals=a.rule.ranges?.map(range=>essenceValue({range},rng))
  const value=vals?.[0]??essenceValue(a.rule,rng)
- mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,values:vals||[value],tier:null,crafted:true,fractured:fractureEssence(a.rule),fracturable:!!a.f.tiers?.length,essence:a.rule.id,
+ mods.push({id:a.f.id,key:a.f.key,side:a.f.side,groups:a.rule.families,value,values:vals||[value],tier:null,crafted:true,fractured:fractureEssence(a.rule),fracturable:!!a.f.tiers?.length,essence:a.rule.id,
   text:a.rule.template?a.rule.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }

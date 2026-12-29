@@ -35,8 +35,8 @@ function partBones(i){
 const bloodVialFaction={'科馬凱的血瓶':'conquerors_karui_mod','艾爾德拉的血瓶':'conquerors_ezomyte_mod','瑞瑟瓦的血瓶':'conquerors_maraketh_mod','瑟薇拉的血瓶':'conquerors_vampire_mod'}
 const boneFor=(i,ancient=false)=>partBones(i).find(n=>n.startsWith(ancient?'古老的':'保存良好的'))
 const revealMaterials=(i,ancient=false)=>partBones(i).filter(n=>ancient?n.startsWith('古老的')&&i.level>=40:n.startsWith('保存良好的')||i.level<=64&&n.startsWith('破碎的'))
-// Regular rare jewels accept a preserved cranium; historical/special jewel mechanics are separate.
-const supportsReveal=i=>!!partMaterials(i).bone&&!!ABYSS[baseMap[i.base]]?.length&&(partMaterials(i).bone!=='顱骨'||/^(Ruby|Emerald|Sapphire|Diamond)$/.test(baseMap[i.base]))
+// Rare time-lost jewels accept a cranium but zero-weight exclusive abyss affixes remain unavailable.
+const supportsReveal=i=>!!partMaterials(i).bone&&!!ABYSS[baseMap[i.base]]?.length&&(partMaterials(i).bone!=='顱骨'||/^(Time-Lost_)?(Ruby|Emerald|Sapphire|Diamond)$/.test(baseMap[i.base]))
 const cleanup=['光明之兆','無效石']
 const echo='深淵迴響之兆'
 const sideName={prefix:'前綴',suffix:'後綴'}
@@ -63,14 +63,21 @@ function directed(i,grade,side){
  const rows=outcomes(i,3,grade)
  return side?normalize(rows.filter(x=>x.f.side===side)):rows
 }
-function ribPool(i,side,ancient=false){
- if(!supportsReveal(i)||i.block||i.rarity!==2||side&&count(i,side)>=rareCap(i)||i.mods.some(m=>m.desecrated))return []
+function ribPool(i,side,ancient=false,boosted=false){
+ if(!supportsReveal(i)||i.block||i.mods.some(m=>m.forgemark)||i.rarity!==2||side&&count(i,side)>=rareCap(i)||i.mods.some(m=>m.desecrated))return []
  const special=ABYSS[baseMap[i.base]].flatMap(f=>f.tiers.map(t=>({f,t})))
- return normalize([...pool(i,rareCap(i),ancient?40:0),...special]
-  .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i)&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&t.weight>0&&!i.mods.some(m=>m.id===f.id))
+ const floor=Math.max(ancient?40:0,boosted?Math.floor(i.level*.4):0)
+ return normalize([...pool(i,rareCap(i),floor),...special]
+  .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i)&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&(!boosted||t.ilvlReq>=Math.min(floor,Math.max(...f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0).map(t=>t.ilvlReq))))&&t.weight>0&&!i.mods.some(m=>modGroupConflict(m,f)))
   .map(({f,t})=>({f,t,p:t.weight})))
 }
 function desecrationBranches(i,side,ancient=false){
+ const marker=i.mods.find(m=>m.abyssMark)
+ if(marker){
+  if(side&&side!==marker.side)return []
+  const item={...i,mods:i.mods.filter(m=>m!==marker)}
+  return [{item,removed:marker,p:1,side:marker.side,boosted:true,rows:ribPool(item,marker.side,ancient,true)}]
+ }
  if(i.mods.length<rareCap(i)*2)return [{item:i,p:1,rows:ribPool(i,side,ancient)}].filter(b=>b.rows.length)
  const removable=i.mods.filter(m=>!m.fractured&&(!side||side===m.side))
  return removable.map(mod=>{
@@ -78,8 +85,8 @@ function desecrationBranches(i,side,ancient=false){
   return {item,removed:mod,p:1/removable.length,rows:ribPool(item,side,ancient)}
  })
 }
-function reveal(i,side,ancient,rng=Math.random){
- let pool=ribPool(i,side,ancient)
+function reveal(i,side,ancient,rng=Math.random,preparedRows=null){
+ let pool=preparedRows||ribPool(i,side,ancient)
  const offers=[]
  while(pool.length&&offers.length<3){
   const m=roll(i,3,pool,rng).mods.at(-1)

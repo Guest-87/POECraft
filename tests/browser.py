@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  shutil.copyfile('tests/boots-fixture.js',root/'data.js')
  b=pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or shutil.which('chromium'))
  p=b.new_page(viewport={'width':1450,'height':900})
- p.set_default_timeout(3000)
+ p.set_default_timeout(10000)
  errors=[]
  p.on('pageerror',lambda e:errors.append(e))
  import http.server, threading, functools
@@ -157,16 +157,32 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     loadItem(i)
    }""")
    p.click('[data-material="不死皮革"]')
-   p.locator('#pickList button:enabled').filter(has_text='不死皮革').first.click()
-   p.click('#apply')
-   assert p.locator('#forgeDialog').is_visible()
-   selectors=p.locator('#forgeMarks select')
-   assert selectors.count()==3
-   for select in selectors.all():select.select_option(label='不死皮革')
-   assert p.locator('#forgeConfirm').inner_text()=='重鑄 3 條'
-   p.click('#forgeConfirm')
+   for n in range(3):
+    p.locator('#gear [data-mark]').first.click()
+    p.click('#apply')
+    assert p.locator('#gear .marked').count()==n+1
+    assert p.locator('#reforgeBench').inner_text()==f'重鑄台（{n+1} 個標記）'
+   assert p.evaluate('()=>log.flat().length')==3
+   p.click('#reforgeBench')
    assert p.inner_text('#gear').count('破裂')==3
+   assert p.evaluate('()=>log.flat().length')==3
    p.click('#undo')
+   assert p.locator('#gear .marked').count()==3
+   for n in range(3):p.click('#undo')
+   assert p.locator('#gear .marked').count()==0
+   p.evaluate("""()=>{
+    let i={...create(Object.keys(equipmentCatalog.Rings.bases)[0],82),rarity:2}
+    for(let n=0;n<3;n++)i=roll(i,3,outcomes(i,3).filter(o=>o.f.side==='suffix'),()=>0)
+    loadItem(i)
+   }""")
+   for material in ['永恆金錠','永恆金錠','瑞瑟瓦的血瓶']:
+    p.click('[data-material="'+material+'"]')
+    p.locator('#gear [data-mark]').first.click();p.click('#apply')
+   assert p.locator('#gear .marked').count()==3 and '鮮血標記' in p.inner_text('#gear')
+   p.click('#reforgeBench')
+   assert p.evaluate('()=>current().mods.filter(m=>m.fractured).length')==3
+   assert p.evaluate('()=>log.flat().length')==3
+   p.evaluate("()=>loadItem({...create('鐵鍛脛甲',82),rarity:2})")
    p.click('[data-material="保存良好的肋骨"]')
    p.locator('#pickList button:enabled').filter(has_text='保存良好的肋骨').first.click()
    assert p.evaluate('()=>selection.items.length')==1

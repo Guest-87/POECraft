@@ -14,7 +14,7 @@ function revealChance(rows,g){
 }
 
 function searchStateKey(item,locked){
- const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,locked.indexOf(m),m.bloodPrep?.map(v=>[v.mod.key,v.p])]))
+ const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,!!m.abyssMark,locked.indexOf(m),m.bloodPrep?.map(v=>[v.mod.key,v.p])]))
  return item.rarity+'|'+mods.sort().join('|')
 }
 function searchHeap(progressFirst=false){
@@ -113,6 +113,15 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   const families=allFamilies(i),goalIds=new Set(goals.map(g=>families.find(f=>f.key===g.key)?.id))
   const pendingFamilies=goals.filter(g=>!matches(i,g)).map(g=>({g,f:families.find(f=>f.key===g.key)})).filter(x=>x.f)
   const needsBlood=pendingFamilies.some(x=>x.f.blood)
+  const abyssRule=essenceRulesFor(i).find(abyssEssence)
+  if(abyssRule&&pendingFamilies.some(x=>x.f.abyss&&!x.f.blood))for(const side of [null,'prefix','suffix']){
+   const a=essenceAnalysis(i,abyssRule.id,side,locked)
+   if(!a.legal||a.risk)continue
+   for(const branch of a.branches){
+    if(goals.some(g=>matches({mods:[branch.removed]},g)))continue
+    push(branch.next,[...(side?[crystalOmens[side]]:[]),abyssRule.name],branch.p,'準備深淵領主印記',true)
+   }
+  }
   const prep=i.mods.find(m=>m.bloodPrep)
   if(prep){
    // 暫用後綴只保留其候選分布；完成稀有度前置後立即替換為血鍛結果。
@@ -191,8 +200,8 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     let next=forgePreparation(i,marks,locked),p=1
     if(!next)return
     const items=marks.map(m=>forgeMaterial(i,m))
-    for(const mark of marks){
-     const rows=forgePool(next,mark)
+    for(const [index,mark] of marks.entries()){
+     const rows=forgeSequencePool(next,mark,marks.slice(index+1))
      p*=targetChance(rows,mark.g)
      if(!(p>0))return
      next={...next,mods:[...next.mods,{id:mark.f.id,key:mark.f.key,side:mark.f.side,value:mark.g.min,tier:mark.g.tier,fractured:true}]}
@@ -339,6 +348,16 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    if(i.rarity!==2||bone||!supportsReveal(i))continue
    for(const ancient of [false,true])for(const material of revealMaterials(i,ancient)){
     const items=s=>[...(count(i,opposite(s))===rareCap(i)?[]:[omen(s,'死靈術')]),material]
+    if(i.mods.some(m=>m.abyssMark)){
+     const branch=desecrationBranches(i,null,ancient)[0]
+     if(branch&&!locked.includes(branch.removed)){
+      const p=revealChance(branch.rows,g),next={...branch.item,mods:[...branch.item.mods,add(2,true).mods.at(-1)]}
+      push(next,[material],p,g.title+'（消耗深淵領主印記）',true)
+      const extra=priceOf(prices,echo)
+      if(p>0&&p<1&&extra!=null)push(next,[material],1-(1-p)**2,g.title+'（深淵領主印記與重骰）',true,null,{firstP:p,cost:extra,items:[echo]})
+     }
+     continue
+    }
     if(i.mods.length===rareCap(i)*2){
      for(const side of [null,f.side]){
       const branches=desecrationBranches(i,side,ancient)

@@ -107,6 +107,7 @@ function renderRoutePlan(){
 function showRoutePlan(){
  resetRouteView()
  const i=current(),box=$('routeSteps')
+ if(pendingForgeMarks(i).length){box.textContent='已有熔爐標記，請回做裝模擬使用重鑄台。';return}
  if(i.block||i.fractureHit===false){box.innerHTML='<p class="warn">'+esc(i.block||'破裂未命中，請先處理裝備。')+'</p>';return}
  const context=planningContext()
  if(!goals.length||context.limit==null){box.innerHTML='<p class="warn">'+(!goals.length?'請先新增目標詞綴。':'預算開關已開啟，請設定預算及所選通貨匯率。')+'</p>'+routeItemCard(i,'起始裝備');return}
@@ -148,26 +149,33 @@ $('routeSteps').onclick=safe(e=>{
 })
 
 // Compare a contingent policy separately from the existing linear route cards.
-function showRepair(){
+function showRepair(event){
  resetRepair()
  const box=$('repairResults'),context=planningContext(),base=current()
  const note=message=>box.textContent=message
- if(!context.canRestart)return note('請先選「可更換基底」。此模式以換底作為停損方式。')
+ const keep=!context.canRestart
  if(context.enabled)return note('此比較計算不限總預算的期望支出。請關閉通貨預算後試算。')
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
- if(!$('rebuild').validity.valid||context.rebuildActual==null)return note('請核對換底費用。')
- const graph=(need===3&&repairGraph(base,goals,context.actual))||genericRepairGraph(base,goals,need,context.actual)
- if(!graph)return note('沒有尚待達成且可試算的目標。')
+ if(!keep&&(!$('rebuild').validity.valid||context.rebuildActual==null))return note('請核對換底費用。')
+ const specialized=!keep&&need===3&&repairGraph(base,goals,context.actual)
+ const generic=(!specialized||event)?genericRepairGraph(base,goals,need,context.actual,1200,locked):null
+ const graphs=[specialized,generic].filter(Boolean)
+ if(!graphs.length)return note('沒有尚待達成且可試算的目標。')
  const solutions=[]
- for(const bias of [0,0.01,0.1]){
-  const r=solveRepair(graph,context.rebuildActual,bias*prices[6],graph.generic?9:7)
+ if(keep){const r=solveKeepRepair(generic);if(r)solutions.push({...r,graph:generic})}
+ else for(const bias of [0,0.01,0.1]){
+  const candidates=graphs.map(graph=>{
+   const r=solveRepair(graph,context.rebuildActual,bias*prices[6],graph.generic?9:7)
+   return r&&{...r,graph}
+  }).filter(Boolean).sort((a,b)=>(a.expected+a.penalty*a.swaps)-(b.expected+b.penalty*b.swaps))
+  const r=candidates[0]
   if(r&&(!solutions.length||r.swaps<solutions.at(-1).swaps-1e-6))solutions.push(r)
  }
- if(!solutions.length)return note('未找到可達標的已報價方案。請核對等級、同組衝突及行情。缺價材料　'+graph.missing.join('、'))
+ if(!solutions.length)return note('未找到可達標的已報價方案。請核對等級、同組衝突及行情。缺價材料　'+[...new Set(graphs.flatMap(g=>g.missing))].join('、'))
  let selected=0,trail=[]
- const title=a=>a.items.join(' ＋ ')
+ const title=a=>a.items.join(' ＋ ')||'重鑄台'
  function draw(){
-  const r=solutions[selected]
+  const r=solutions[selected],graph=r.graph
   const h=r.horizon-trail.length,s=trail.at(-1)??0
   const decision=r.layers[h][s]
   const next=decision.a.edges.map(([to,p])=>{
@@ -175,19 +183,19 @@ function showRepair(){
    const label=to===-2?'達成目標':to===-1?'未中或超出搜尋範圍':graph.states[to].label
    return {to,p,label,follow}
   }).sort((a,b)=>Number(!!b.follow)-Number(!!a.follow)||b.p-a.p)
-  const variants=solutions.map((v,n)=>'<button data-policy="'+n+'" class="route-choice '+(selected===n?'active':'')+'"><b>'+(n?'少換底 '+n:'最低估計支出')+' · '+divineMoney(v.expected)+'</b><small>換底 '+formatQuantity(v.swaps)+' 次</small><span>工藝 '+formatQuantity(v.operations)+' 次</span></button>').join('')
-  const options=next.map(x=>'<option value="'+x.to+'" '+(x.follow?'':'disabled')+'>'+esc(x.label)+'（'+pct(x.p)+'） → '+esc(x.follow?title(x.follow.a):x.to===-2?'完成':'換底')+'</option>').join('')
+  const variants=solutions.map((v,n)=>'<button data-policy="'+n+'" class="route-choice '+(selected===n?'active':'')+'"><b>'+(v.keep?'保留原裝備 · 單輪估計':n?'少換底 '+n:'最低估計支出')+' · '+divineMoney(v.expected)+'</b><small>換底 '+formatQuantity(v.swaps)+' 次</small><span>工藝 '+formatQuantity(v.operations)+' 次</span></button>').join('')
+  const options=next.map(x=>'<option value="'+x.to+'" '+(x.follow?'':'disabled')+'>'+esc(x.label)+'（'+pct(x.p)+'） → '+esc(x.follow?title(x.follow.a):x.to===-2?'完成':keep?'停止':'換底')+'</option>').join('')
   const stop=next.filter(x=>!x.follow&&x.to!==-2).reduce((a,x)=>a+x.p,0)
   const previous=trail.length?'<button id="repairPrev">← 上一步</button>':''
   box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><div class="route-choices">'+variants+'</div>'+
-   '<p>每次換底 '+formatDivineCost(context.rebuildD)+'。平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+
+   '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+
    '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
    '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+
-   '<p>此步換底率 '+pct(stop)+'。灰色結果為終點，依標示完成或換底。</p>'+previous+'</div>'+
-   '<details class="planner-notes"><summary>達標前平均用量與搜尋限制</summary>'+routeUsageList(r.usage)+
-   '<p>每輪最多 '+r.horizon+' 步，未達標即換底。'+(graph.generic?'一般通貨、方向預兆、保證精髓、破裂、單標記重鑄及褻瀆的候選失敗分支皆納入有限策略比較；褻瀆未命中合併為清除分支。多標記、深淵重骰與未知分布仍待補齊。':'只搜尋至三條一般詞綴，第四條須湊齊兩個一般目標；血鍛最後進行，未中即換底。含基本與進階通貨、方向預兆及單次指定方向褻瀆。')+'</p>'+
+   '<p>此步'+(keep?'停止率':'換底率')+' '+pct(stop)+'。灰色結果為終點，依標示完成或停損。</p>'+previous+'</div>'+
+   '<details class="planner-notes"><summary>'+(keep?'單輪平均用量與搜尋限制':'達標前平均用量與搜尋限制')+'</summary>'+routeUsageList(r.usage)+
+   '<p>每輪最多 '+r.horizon+' 步，未達標即'+(keep?'停止':'換底')+'。'+(graph.generic?'一般通貨、方向預兆、保證精髓、破裂、逐條標記及一次重鑄、深淵精髓與褻瀆重骰的候選失敗分支皆納入有限策略比較；褻瀆未命中可重骰或清除。超限及未知分布仍待驗證。':'只搜尋至三條一般詞綴，第四條須湊齊兩個一般目標；血鍛最後進行，未中即換底。含基本與進階通貨、方向預兆及單次指定方向褻瀆。')+'</p>'+
    '<p>本方案排序時每次換底額外計入 '+divineMoney(r.penalty)+'，顯示支出已扣除此偏好權重。工藝次數按每步一次，未計更換基底。</p>'+
-   (graph.truncated?'<p>部分補救狀態達到 '+(graph.stateLimit||15000)+' 個搜尋上限，按換底停損估算。</p>':'')+(graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
+   (graph.truncated?'<p>部分補救狀態達到 '+(graph.stateLimit||15000)+' 個搜尋上限，按'+(keep?'停止':'換底')+'估算。</p>':'')+(graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
  }
  box.onclick=e=>{
   const choice=e.target.closest('[data-policy]')

@@ -264,6 +264,13 @@ dialog::backdrop{background:#000b}
 @media(min-height:761px) and (max-height:900px){#tools button .art{width:33px;height:33px}}
 @media(max-height:760px){#tools button .art{width:24px;height:24px}}
 
-#forgeMarks,#historicResults{display:grid;gap:8px;max-height:48vh;overflow:auto}
-#forgeMarks label,#historicResults label{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#historicResults{display:grid;gap:8px;max-height:48vh;overflow:auto}
+#historicResults label{display:flex;gap:8px;align-items:center;justify-content:space-between}
 #historicResults input{width:68px;flex-shrink:0}
+
+#gear .mark-affix{flex:1;color:var(--mod);font-size:inherit;text-align:center;border:1px solid transparent;padding:5px;background:transparent}
+#gear .mark-selectable{background:#201917;border:1px solid #704b34}
+#gear .mark-selected{border-color:#d1ae66;background:#382815}
+#gear .marked{background:#301c1c;border:1px solid #78423a;color:#e99a83}
+#gear .marked span{color:#e99a83}
+#reforgeBench{width:100%;margin-top:12px}
