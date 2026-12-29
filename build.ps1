@@ -62,7 +62,7 @@ Copy-Item web/* "$out\web" -Recurse -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Program.cs desktop\UpdatePackage.cs desktop\LocalAssets.cs build\Version.cs
 if ($LASTEXITCODE){throw 'Compilation failed'}
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.Update.exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\UpdateHost.cs desktop\UpdatePackage.cs build\Version.cs
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.Update.exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll desktop\UpdateHost.cs desktop\UpdatePackage.cs desktop\InstallerMaintenance.cs build\Version.cs
 if($LASTEXITCODE){throw 'Updater compilation failed'}
 $bundle=@("$out\POECraft.exe","$out\POECraft.Update.exe","$out\web","$out\WebView2Loader.dll","$out\Microsoft.Web.WebView2.Core.dll","$out\Microsoft.Web.WebView2.WinForms.dll")
 Set-Content build/output.txt $out
@@ -76,4 +76,11 @@ Get-ChildItem "$out\web" -File | Copy-Item -Destination "$stage\web"
 Copy-Item "$out\web\artwork-cache\index.js" "$stage\web\artwork-cache"
 Copy-Item "$out\web\fonts-cache\NotoSansTC.ttf","$out\web\fonts-cache\NotoSansTC-OFL.txt" "$stage\web\fonts-cache"
 Compress-Archive -Path "$stage\*" -DestinationPath "$release\POECraft-win-x64.zip" -Force
+$uninstaller=Join-Path $stage 'POECraft.Uninstall.exe'
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Uninstall.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
+if($LASTEXITCODE){throw 'Uninstaller compilation failed'}
+$setup=Join-Path $release 'POECraft-Setup-x64.exe'
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$setup" "/resource:$release\POECraft-win-x64.zip,POECraft.package" "/resource:$uninstaller,POECraft.uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Setup.cs desktop\SetupPackage.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
+if($LASTEXITCODE){throw 'Installer compilation failed'}
 Write-Output "Release v$appVersion : $release\POECraft-win-x64.zip"
+Write-Output "Windows installer : $setup"

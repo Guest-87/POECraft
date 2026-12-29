@@ -248,10 +248,33 @@ $('sim').onclick=()=>tab('sim')
 $('plan').onclick=()=>tab('steps')
 $('routePlan').onclick=()=>tab('route')
 $('goPlan').onclick=()=>{tab('route');$('calc').click()}
+const preferenceStorage='poecraft.preferences.v1'
+function savePreferences(){
+ try{
+  localStorage.setItem(preferenceStorage,JSON.stringify({
+   guide:$('guide').checked,grade,unit,preference,restart,
+   budgetEnabled:budgetActive(),budget:$('budget').value
+  }))
+ }catch{}
+}
+function restorePreferences(){
+ let saved
+ try{saved=JSON.parse(localStorage.getItem(preferenceStorage)||'null')}catch{return}
+ if(!saved||typeof saved!=='object')return
+ if(typeof saved.guide==='boolean')$('guide').checked=saved.guide
+ if(typeof saved.budgetEnabled==='boolean')$('budgetEnabled').checked=saved.budgetEnabled
+ if(typeof saved.budget==='string'&&(saved.budget===''||Number.isFinite(+saved.budget)&&+saved.budget>=0))$('budget').value=saved.budget
+ if(Number.isInteger(saved.grade)&&saved.grade>=0&&saved.grade<grades.length)grade=saved.grade
+ if(Number.isInteger(saved.unit)&&saved.unit>=0&&saved.unit<units.length)unit=saved.unit
+ if(Number.isInteger(saved.preference)&&saved.preference>=0&&saved.preference<3)preference=saved.preference
+ if(typeof saved.restart==='boolean')restart=saved.restart
+ for(const [id,n] of [['grades',grade],['units',unit],['preference',preference],['restart',+restart]])
+  [...$(id).children].forEach((b,index)=>b.classList.toggle('active',index===n))
+}
 function choose(id,fn){
  const buttons=[...$(id).children]
  buttons.forEach((b,n)=>b.onclick=safe(()=>{
-  fn(n);buttons.forEach(x=>x.classList.toggle('active',x===b));invalidate()
+  fn(n);buttons.forEach(x=>x.classList.toggle('active',x===b));savePreferences();invalidate()
  }))
 }
 choose('grades',n=>{clearPick();grade=n;render()})
@@ -263,8 +286,9 @@ choose('units',n=>{
  unit=n;render()
 })
 $('rebuild').oninput=invalidate
-$('budget').oninput=invalidate
-$('budgetEnabled').onchange=()=>{updateBudgetVisibility();render()}
+$('budget').oninput=()=>{savePreferences();invalidate()}
+$('budgetEnabled').onchange=()=>{savePreferences();updateBudgetVisibility();render()}
+restorePreferences()
 updateBudgetVisibility()
 $('calc').onclick=safe(()=>{
  invalidate()
@@ -280,7 +304,7 @@ $('calc').onclick=safe(()=>{
   '達標 '+pct(r.hits/r.samples)+'　損失 '+pct(r.loss)+'<br>平均支出 '+money(r.cost)+'<br>每次達標成本 '+(r.hits?money(r.perHit):'未觀察到成功')+'<p>'+r.use.map(([c,k])=>grades[grade]+c+' × '+k.toFixed(2)).join(' → ')+'</p>'+(r.capped?'達步數上限 '+r.capped+' 次':''))+'</div>').join('')
 })
 $('settings').onclick=()=>$('config').showModal()
-$('guide').onchange=render
+$('guide').onchange=()=>{savePreferences();render()}
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 $('prices').innerHTML=names.map((n,k)=>k===3?'':'<label><span class="price-material">'+materialIcon(n)+esc(n)+'</span><input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
 $('prices').oninput=e=>{

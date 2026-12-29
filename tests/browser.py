@@ -263,6 +263,17 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
    p.locator('#bookmarkContents .bookmark-load').filter(has_text='測試鞋').click()
    assert not p.locator('#bookmarkDialog').is_visible()
    assert '壁壘脛甲' in p.inner_text('#gear') and '+159 最大生命' in p.inner_text('#gear') and '+38% 閃電抗性' in p.inner_text('#gear')
+  p.evaluate("""()=>{
+    $('guide').checked=false;$('guide').dispatchEvent(new Event('change'))
+    $('budgetEnabled').checked=true;$('budgetEnabled').dispatchEvent(new Event('change'))
+    $('budget').value='321';$('budget').dispatchEvent(new Event('input'))
+    $('units').children[1].click()
+    $('preference').children[1].click()
+    $('restart').children[1].click()
+    $('grades').children[2].click()
+  }""")
+  p.reload()
+  assert p.evaluate("()=>!$('guide').checked&&$('budgetEnabled').checked&&$('budget').value==='321'&&unit===1&&preference===1&&restart&&grade===2"),'preferences after reload'
   assert not remote_requests,remote_requests
   assert not errors,errors
   print('PASS Chromium: paste, prices, goals, essence, undo, fracture cost, locked fracture, multiple marks and blood reforge')

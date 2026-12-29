@@ -6,7 +6,7 @@
 
 ## 執行與試用
 
-[下載最新 Windows x64 免安裝版](https://github.com/Guest-87/POECraft/releases/latest)。首次解壓縮後執行 POECraft.exe。程式會自動檢查正式版更新，在「設定與行情」可手動檢查及下載安裝。更新會校驗 GitHub 提供的 SHA-256、保存目前版本備份、替換程式並重新啟動；書籤與本機素材保留。未儲存的模擬進度會結束。
+[下載最新 Windows x64 安裝程式](https://github.com/Guest-87/POECraft/releases/latest)（POECraft-Setup-x64.exe）。可自訂安裝根目錄，預設為目前使用者的 LocalAppData，建立 `POECraft\v版本` 資料夾。可建立開始選單或桌面捷徑。亦提供免安裝 ZIP，解壓縮後執行 POECraft.exe。程式會自動檢查正式版更新，在「設定與行情」可手動檢查及下載安裝。更新會校驗 GitHub 提供的 SHA-256、保存目前版本備份、替換程式並重新啟動；書籤、本機素材與已儲存的使用偏好保留。更新在原安裝目錄完成，Windows 解除安裝也保留使用者資料。未儲存的模擬進度會結束。
 
 解壓縮整份 POECraft-win-x64.zip，執行 POECraft.exe。需要 .NET Framework 4.8 與 Microsoft Edge WebView2 Runtime。程式未簽章。執行時不需要安裝 pob2。
 
@@ -37,6 +37,7 @@ node tests/import-composite.js
 node tests/import-special.js
 .\tests\smoke.ps1
 .\tests\update.ps1
+.\tests\installer.ps1
 ```
 
 測試另需 Node.js 22 以上，WebView2 測試會連線台服行情頁。建置輸出在 build/POECraft 和 build/POECraft-win-x64.zip。

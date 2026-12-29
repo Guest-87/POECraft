@@ -25,6 +25,7 @@ static class UpdateHost {
                 var restarted=Process.Start(new ProcessStartInfo(Path.Combine(install,"POECraft.exe")){WorkingDirectory=install,UseShellExecute=true});
                 if(restarted==null)throw new InvalidOperationException("無法重新啟動程式。");
                 restarted.Dispose();
+                try{InstallerMaintenance.RefreshVersion(install,version);}catch{}
             } catch { UpdatePackage.RestoreFiles(install,stage);throw; }
             return 0;
         } catch (Exception error) {
