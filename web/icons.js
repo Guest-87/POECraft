@@ -1,10 +1,11 @@
-// Inventory art is referenced from the public game item pages. Offline and failed images use the existing local symbols.
+// Inventory art is loaded from the installed local cache; missing files use the local symbols.
 const artFiles=new Map(Object.entries(globalThis.ARTWORK||{}))
+const localArtFiles=new Map(Object.entries(globalThis.LOCAL_ARTWORK||{}))
 const failedArt=new Set()
 const artEscape=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function artImage(name,kind='material'){
- const url=artFiles.get(name)
- if(!url||failedArt.has(url))return ''
+ const url=localArtFiles.get(artFiles.get(name))
+ if(!url||failedArt.has(new URL(url,document.baseURI).href))return ''
  return '<img class="art" alt="" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+artEscape(url)+'" data-art-name="'+artEscape(name)+'" data-art-kind="'+artEscape(kind)+'">'
 }
 function materialIcon(name,kind='material'){

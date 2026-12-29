@@ -17,11 +17,11 @@
 
 ## 裝備與通貨圖片
 
-已對應 1,828 個基底名稱及 186 種通貨／工藝材料（共 819 個不同圖示）。基底、裝備欄、工藝選單、路線及書籤使用公開圖片連結。圖示 © Grinding Gear Games，來源為[流亡2編年史](https://poe2db.tw/tw/Modifiers)。POECraft 為獨立工具；圖片由來源網站連線載入，無法載入時使用本機備用圖示。GitHub 保存圖片網址對照表，不包含第三方圖檔。
+已對應 1,828 個基底名稱及 186 種通貨／工藝材料（共 819 個不同圖示）。基底、裝備欄、工藝選單、路線及書籤使用本機預先快取圖檔。圖示 © Grinding Gear Games，來源為[流亡2編年史](https://poe2db.tw/tw/Modifiers)。POECraft 為獨立工具。首次建置下載並校驗 819 張圖檔，執行 EXE 時不需連線取得圖片。GitHub 保存圖片網址對照表及下載工具，原圖檔只保存在本機試用套件及未追蹤的 `web/artwork-cache`。
 
 ## 從原始碼建置
 
-若原程式開啟中，建置改輸出至 build/POECraft-next。使用 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，資料 1.0.0）。在專案根目錄執行以下指令。初次建置會取得並校驗 WebView2 SDK，透過本機 pob2 與 Python 3 下載並產生詞綴資料（需 curl）。重新取得編年史和 pob2 資料請加 -Refresh。圖片網址對照可另以 `python scripts/generate-artwork.py --refresh` 更新（需 Node.js），已生成的對照表為 web/artwork.js。生成資料存於 web/data.js，原始頁面快取於 build/poedb。
+若原程式開啟中，建置改輸出至 build/POECraft-next。使用 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，資料 1.0.0）。在專案根目錄執行以下指令。初次建置會取得並校驗 WebView2 SDK，透過本機 pob2 與 Python 3 下載並產生詞綴資料（需 curl）。重新取得編年史和 pob2 資料請加 -Refresh。圖片網址對照可另以 `python scripts/generate-artwork.py --refresh` 更新（需 Node.js），已生成的對照表為 web/artwork.js。建置自動執行 `node scripts/cache-artwork.js`，僅下載本機缺少或格式異常的圖檔，使用已有快取時無需連線下載圖片。生成資料存於 web/data.js，原始頁面快取於 build/poedb。
 
 ```powershell
 .\build.ps1

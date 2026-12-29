@@ -11,12 +11,22 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  errors=[]
  p.on('pageerror',lambda e:errors.append(e))
  import http.server, threading, functools
- server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root)))
+ class TestHandler(http.server.SimpleHTTPRequestHandler):
+  def log_request(self,code='-',size='-'):
+   if str(code).startswith(('4','5')): super().log_request(code,size)
+ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(TestHandler,directory=str(root)))
  threading.Thread(target=server.serve_forever,daemon=True).start()
+ remote_requests=[]
+ p.on('request', lambda request: remote_requests.append(request.url) if request.url.startswith('https://cdn.poe2db.tw/') else None)
  p.route('https://cdn.poe2db.tw/**', lambda route: route.abort())
  p.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
  assert p.locator('#gear .art').count()==1
- p.locator('#gear svg.art').wait_for(state='visible')
+ if (root/'artwork-cache/index.js').exists():
+  art=p.locator('#gear img.art')
+  assert art.get_attribute('src').startswith('artwork-cache/')
+  assert art.evaluate('(img) => img.decode().then(() => img.naturalWidth)')>0
+ else:
+  p.locator('#gear svg.art').wait_for(state='visible')
  assert p.locator('#tools [data-action] .art').count()==6
  def paste(r,mods,level=82):
   s='物品種類: 鞋子\n稀有度: '+r+'\n鐵鍛脛甲\n--------\n物品等級: '+str(level)+'\n--------\n'+mods
@@ -180,6 +190,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
    p.locator('#bookmarkContents .bookmark-load').filter(has_text='測試鞋').click()
    assert not p.locator('#bookmarkDialog').is_visible()
    assert '壁壘脛甲' in p.inner_text('#gear') and '+159 最大生命' in p.inner_text('#gear') and '+38% 閃電抗性' in p.inner_text('#gear')
+  assert not remote_requests,remote_requests
   assert not errors,errors
   print('PASS Chromium: paste, prices, goals, essence, undo, fracture cost, locked fracture, multiple marks and blood reforge')
  finally:

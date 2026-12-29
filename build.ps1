@@ -46,7 +46,9 @@ if ($Refresh -or !(Test-Path web/artwork.js)) {
     python scripts/generate-artwork.py
     if ($LASTEXITCODE) { throw 'Artwork reference generation failed' }
 }
-Copy-Item web/* "$out\web" -Force
+node scripts/cache-artwork.js
+if ($LASTEXITCODE) { throw 'Artwork cache incomplete' }
+Copy-Item web/* "$out\web" -Recurse -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll desktop\Program.cs
 if ($LASTEXITCODE){throw 'Compilation failed'}

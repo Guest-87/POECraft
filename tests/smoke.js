@@ -5,9 +5,9 @@
   const sample=['鐵鍛脛甲','蛻變石','高階肉體精髓','保存良好的顱骨']
   check(sample.every(n=>ARTWORK[n]),'artwork catalog')
   const images=[$('gear').querySelector('img[data-art-name]'),$('tools').querySelector('[data-action="0"] img[data-art-name]')]
-  check(images.every(Boolean),'equipment and currency images')
+  check(images.every(img=>img?.src.startsWith('https://poecraft.invalid/artwork-cache/')),'local equipment and currency images')
   await Promise.race([Promise.all(images.map(img=>img.decode())),new Promise((_,reject)=>setTimeout(()=>reject(Error('public artwork load timeout')),12000))])
-  check(images.every(img=>img.naturalWidth>0),'real public artwork loaded')
+  check(images.every(img=>img.naturalWidth>0),'real offline artwork loaded')
   const buttons=[...$('units').children]
   check(buttons.map(b=>b.textContent).join(',')==='D,C,Ex','currency order')
   check(buttons[0].classList.contains('active')&&$('preference').hidden&&$('budgetFields').hidden,'default D and budget disabled')
@@ -270,7 +270,7 @@
    $('gear').scrollTop=$('gear').scrollHeight
    $('gear').scrollTop=0
    const beltImages=[$('gear').querySelector('img[data-art-name="華麗腰帶"]'),$('baseList').querySelector('[data-base="華麗腰帶"] img')]
-   check(beltImages.every(Boolean),'belt artwork reference')
+   check(beltImages.every(img=>img?.src.startsWith('https://poecraft.invalid/artwork-cache/')),'local belt artwork reference')
    await Promise.race([Promise.all(beltImages.map(img=>img.decode())),new Promise((_,reject)=>setTimeout(()=>reject(Error('belt artwork load timeout')),10000))])
    check(beltImages.every(img=>img.naturalWidth>0),'belt artwork loaded')
   }
