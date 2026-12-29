@@ -25,6 +25,19 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   art=p.locator('#gear img.art')
   assert art.get_attribute('src').startswith('artwork-cache/')
   assert art.evaluate('(img) => img.decode().then(() => img.naturalWidth)')>0
+  # Simulate an absent first-run image, then restore it without reloading or rebuilding the item.
+  image_path=art.get_attribute('src').split('?')[0]
+  original=root/image_path
+  saved=original.with_suffix(original.suffix+'.held')
+  original.rename(saved)
+  p.reload()
+  p.locator('#gear [data-art-name]:not(img)').wait_for(state='visible')
+  before=p.evaluate('JSON.stringify(current())')
+  saved.rename(original)
+  p.evaluate('(file)=>refreshArtwork(file)',original.name)
+  refreshed=p.locator('#gear img[data-art-name]')
+  assert refreshed.evaluate('(img) => img.decode().then(() => img.naturalWidth)')>0
+  assert p.evaluate('JSON.stringify(current())')==before,'artwork update must preserve the item'
  else:
   p.locator('#gear svg.art').wait_for(state='visible')
  assert p.locator('#tools [data-action] .art').count()==6

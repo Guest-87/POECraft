@@ -60,12 +60,27 @@ static class UpdatePackage {
         throw new InvalidDataException("新版尚未提供 Windows x64 更新套件。");
     }
     internal static async Task<Release> Latest() {
-        using (var client = Client())
-        using (var response = await client.GetAsync("https://api.github.com/repos/" + Repo + "/releases/latest")) {
-            if (response.StatusCode == HttpStatusCode.NotFound) return null;
-            response.EnsureSuccessStatusCode();
-            return ParseRelease(await response.Content.ReadAsStringAsync());
+        using(var client=Client()){
+            client.Timeout=TimeSpan.FromSeconds(30);
+            client.MaxResponseContentBufferSize=1024*1024;
+            client.DefaultRequestHeaders.CacheControl=new System.Net.Http.Headers.CacheControlHeaderValue{NoCache=true};
+            // A small public release asset avoids the unauthenticated REST quota.
+            using(var manifest=await client.GetAsync("https://github.com/"+Repo+"/releases/latest/download/POECraft-update.json")){
+                if(manifest.IsSuccessStatusCode)return ParseRelease(await manifest.Content.ReadAsStringAsync());
+                if(manifest.StatusCode!=HttpStatusCode.NotFound)ThrowUpdateResponse(manifest);
+            }
+            // Older releases may not yet have a version manifest.
+            using(var response=await client.GetAsync("https://api.github.com/repos/"+Repo+"/releases/latest")){
+                if(response.StatusCode==HttpStatusCode.NotFound)return null;
+                ThrowUpdateResponse(response);
+                return ParseRelease(await response.Content.ReadAsStringAsync());
+            }
         }
+    }
+    static void ThrowUpdateResponse(HttpResponseMessage response){
+        if(response.StatusCode==HttpStatusCode.Forbidden||(int)response.StatusCode==429)
+            throw new InvalidOperationException("GitHub 暫時限制更新查詢，請稍後重試。");
+        response.EnsureSuccessStatusCode();
     }
     internal static async Task Download(Release release, string archive, Action<string> progress) {
         using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5)))

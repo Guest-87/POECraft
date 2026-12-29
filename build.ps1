@@ -76,6 +76,17 @@ Get-ChildItem "$out\web" -File | Copy-Item -Destination "$stage\web"
 Copy-Item "$out\web\artwork-cache\index.js" "$stage\web\artwork-cache"
 Copy-Item "$out\web\fonts-cache\NotoSansTC.ttf","$out\web\fonts-cache\NotoSansTC-OFL.txt" "$stage\web\fonts-cache"
 Compress-Archive -Path "$stage\*" -DestinationPath "$release\POECraft-win-x64.zip" -Force
+$releaseZip=Get-Item "$release\POECraft-win-x64.zip"
+$manifest=@{
+    tag_name="v$appVersion"; draft=$false; prerelease=$false
+    assets=@(@{
+        name=$releaseZip.Name
+        browser_download_url="https://github.com/Guest-87/POECraft/releases/download/v$appVersion/$($releaseZip.Name)"
+        size=$releaseZip.Length
+        digest='sha256:'+ (Get-FileHash -LiteralPath $releaseZip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    })
+}
+$manifest | ConvertTo-Json -Depth 6 | Set-Content "$release\POECraft-update.json" -Encoding utf8NoBOM
 $uninstaller=Join-Path $stage 'POECraft.Uninstall.exe'
 & $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Uninstall.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
 if($LASTEXITCODE){throw 'Uninstaller compilation failed'}

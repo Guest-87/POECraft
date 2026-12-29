@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Linq;
 
 static class SetupPackage {
     internal static string Install(string root) {
@@ -25,7 +26,17 @@ static class SetupPackage {
             UpdatePackage.Extract(archive,payload,UpdatePackage.Current);
             WriteResource("POECraft.uninstaller",Path.Combine(payload,"POECraft.Uninstall.exe"));
             File.WriteAllText(Path.Combine(payload,InstallerMaintenance.Marker),"POECraft");
-            if(!exists)Directory.Move(payload,install);
+            if(!exists){
+                // A user installing the next version manually can still reuse
+                // the previous version's local material cache.
+                var previous=Directory.GetDirectories(parent,"v*")
+                    .Where(path=>File.Exists(Path.Combine(path,InstallerMaintenance.Marker))&&File.Exists(Path.Combine(path,"POECraft.exe")))
+                    .Select(path=>new{Path=path,Version=ParseDirectoryVersion(path)})
+                    .Where(entry=>entry.Version!=null&&entry.Version<UpdatePackage.Current)
+                    .OrderByDescending(entry=>entry.Version).FirstOrDefault();
+                if(previous!=null)UpdatePackage.KeepLocalAssets(previous.Path,payload);
+                Directory.Move(payload,install);
+            }
             else{
                 UpdatePackage.KeepLocalAssets(install,payload);
                 UpdatePackage.ReplaceFiles(install,stage);
@@ -40,6 +51,11 @@ static class SetupPackage {
                 try{Directory.Delete(stage,true);}catch{}
             }
         }
+    }
+    static Version ParseDirectoryVersion(string path){
+        Version version;
+        string name=Path.GetFileName(path);
+        return Version.TryParse(name.Substring(1),out version)?version:null;
     }
     static void WriteResource(string name,string path){
         using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)){

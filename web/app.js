@@ -385,7 +385,18 @@ bridge?.addEventListener('message',e=>{
   $('updateCheck').disabled=state==='checking'||state==='installing'
   $('updateInstall').disabled=state!=='available'
  }
- if(kind==='assetState')$('assetStatus').textContent=s
+ if(kind==='assetState'){
+  $('assetStatus').textContent=s
+  const notice=$('assetNotice')
+  const ready=s.includes('已備妥')
+  notice.hidden=ready
+  notice.textContent=ready?'':s.startsWith('下載本機圖示')?s:s.includes('失敗')?'素材未齊 · 設定內重試':'正在檢查本機素材…'
+ }
+ if(kind==='assetMap'){try{updateArtworkMap(JSON.parse(s))}catch{}}
+ if(kind==='assetReady'){
+  if(s==='fonts')refreshCachedFonts()
+  else refreshArtwork(s)
+ }
  if(kind==='item'){
   if($('importDialog').open){$('importText').value=s;$('importError').hidden=true}
   else receive(s)

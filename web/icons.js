@@ -2,15 +2,22 @@
 const artFiles=new Map(Object.entries(globalThis.ARTWORK||{}))
 const localArtFiles=new Map(Object.entries(globalThis.LOCAL_ARTWORK||{}))
 const failedArt=new Set()
+let artSequence=Date.now()
+const assetVersions=new Map()
+const artSession=artSequence
 const artEscape=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function artSource(url){return url+'?cache='+(assetVersions.get(url)||artSession)}
+function taggedFallback(name,kind,html){
+ return html.replace(/^<([a-zA-Z]+)/,'<$1 data-art-name="'+artEscape(name)+'" data-art-kind="'+artEscape(kind)+'"')
+}
 function artImage(name,kind='material'){
  const url=localArtFiles.get(artFiles.get(name))
- if(!url||failedArt.has(new URL(url,document.baseURI).href))return ''
- return '<img class="art" alt="" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+artEscape(url)+'" data-art-name="'+artEscape(name)+'" data-art-kind="'+artEscape(kind)+'">'
+ if(!url||failedArt.has(new URL(artSource(url),document.baseURI).href))return ''
+ return '<img class="art" alt="" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+artEscape(artSource(url))+'" data-art-name="'+artEscape(name)+'" data-art-kind="'+artEscape(kind)+'">'
 }
 function materialIcon(name,kind='material'){
  const art=artImage(name,kind)
- return art||materialFallback(name,kind)
+ return art||taggedFallback(name,kind,materialFallback(name,kind))
 }
 function materialFallback(name,kind){
  const coin=coins.findIndex(c=>name===c||name==='高階'+c||name==='完美'+c)
@@ -23,8 +30,44 @@ document.addEventListener('error',event=>{
  if(!(target instanceof HTMLImageElement)||!target.dataset.artName)return
  failedArt.add(target.src)
  const {artName,artKind}=target.dataset
- target.outerHTML=artKind==='base'?baseFallback(artName):materialFallback(artName,artKind)
+ target.outerHTML=taggedFallback(artName,artKind,artKind==='base'?baseFallback(artName):materialFallback(artName,artKind))
 },true)
+function refreshArtwork(filename){
+ // Replace only affected icons. Do not render or invalidate an active craft plan.
+ const urlForName=name=>localArtFiles.get(artFiles.get(name))
+ const changed=new Set()
+ const nodes=[...document.querySelectorAll('[data-art-name]')].filter(node=>{
+  const url=urlForName(node.dataset.artName)
+  if(!url||filename&&url.split('/').at(-1)!==filename)return false
+  if(filename||node.tagName!=='IMG'||node.complete&&!node.naturalWidth){changed.add(url);return true}
+  return false
+ })
+ for(const url of changed){
+  failedArt.delete(new URL(artSource(url),document.baseURI).href)
+  assetVersions.set(url,++artSequence)
+ }
+ for(const node of nodes){
+  const {artName,artKind}=node.dataset
+  const html=artImage(artName,artKind)
+  if(html)node.outerHTML=html
+ }
+}
+function updateArtworkMap(mapping){
+ for(const [url,path] of Object.entries(mapping)){
+  if(/^artwork-cache\/[a-f0-9]{32}\.(?:webp|png)$/.test(path))localArtFiles.set(url,path)
+ }
+ refreshArtwork()
+}
+async function refreshCachedFonts(){
+ if(!document.fonts||typeof FontFace==='undefined')return
+ for(const [name,file,weight] of [['Fontin','Fontin-Regular.ttf','400'],['Fontin','Fontin-Bold.ttf','700'],['Fontin SmallCaps','Fontin-SmallCaps.ttf','400']]){
+  try{
+   const face=new FontFace(name,'url(fonts-cache/'+file+'?cache='+(++artSequence)+')',{weight})
+   await face.load()
+   document.fonts.add(face)
+  }catch{}
+ }
+}
 const bootTypes={
  Boots_str:'護甲',Boots_dex:'閃避值',Boots_int:'能量護盾',
  Boots_str_dex:'護甲與閃避值',Boots_str_int:'護甲與能量護盾',Boots_dex_int:'閃避值與能量護盾'
@@ -45,7 +88,7 @@ function iconDefs(){
  '<linearGradient id="leather"><stop stop-color="#100f0d"/><stop offset=".45" stop-color="#615446"/><stop offset=".68" stop-color="#332b23"/><stop offset="1" stop-color="#0d0c0a"/></linearGradient>'+
  '<radialGradient id="stone" cx=".38" cy=".3" r=".7"><stop stop-color="#524940"/><stop offset=".55" stop-color="#29251f"/><stop offset="1" stop-color="#090808"/></radialGradient></defs></svg>'
 }
-function bootIcon(name){return artImage(name,'base')||baseFallback(name)}
+function bootIcon(name){return artImage(name,'base')||taggedFallback(name,'base',baseFallback(name))}
 function baseFallback(name){
  const n=Object.keys(bootTypes).indexOf(baseMap[name])
  if(n<0)return '<span aria-hidden="true" class="art base-placeholder">◇</span>'
@@ -63,7 +106,7 @@ function baseFallback(name){
 function orbIcon(n,grade=0){
  if(n==null)return ''
  const name=(n===4?'':grades[grade]||'')+coins[n]
- return artImage(name,'material')||orbFallback(n)
+ return artImage(name,'material')||taggedFallback(name,'material',orbFallback(n))
 }
 function orbFallback(n){
  const g='url(#g'+(6+n)+')'

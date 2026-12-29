@@ -113,8 +113,8 @@ class CraftWindow : Form {
         cachingAssets=true;
         Send("assetState","正在檢查本機圖示及字型…");
         try{
-            int failed=await LocalAssets.Fetch(Path.Combine(Application.StartupPath,"web"),s=>Send("assetState",s));
-            Send("assetState",failed==0?"本機圖示與字型已備妥；首次下載後重開即可完整顯示。":"部分素材下載失敗（"+failed+" 項），可按下載重試。");
+            int failed=await LocalAssets.Fetch(Path.Combine(Application.StartupPath,"web"),s=>Send("assetState",s),name=>Send("assetReady",name),map=>Send("assetMap",map));
+            Send("assetState",failed==0?"本機圖示與字型已備妥。":"部分素材下載失敗（"+failed+" 項），可按下載重試。");
         }catch(Exception ex){Send("assetState","素材下載失敗："+ex.Message);}
         finally{cachingAssets=false;}
     }

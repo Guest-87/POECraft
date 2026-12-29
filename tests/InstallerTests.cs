@@ -35,7 +35,15 @@ static class InstallerTests {
         string profile=Path.Combine(root,"POECraft","Browser");
         Directory.CreateDirectory(profile);
         File.WriteAllText(Path.Combine(profile,"bookmarks-probe"),"saved");
+        string older=Path.Combine(root,"POECraft","v0.0.0");
+        string olderCache=Path.Combine(older,"web","artwork-cache");
+        Directory.CreateDirectory(olderCache);
+        File.WriteAllText(Path.Combine(older,".poecraft-installed"),"POECraft");
+        File.WriteAllText(Path.Combine(older,"POECraft.exe"),"old");
+        string priorFile=new string('b',32)+".webp";
+        File.WriteAllText(Path.Combine(olderCache,priorFile),"prior local cache");
         string installed=(string)install.Invoke(null,new object[]{root});
+        Assert(File.ReadAllText(Path.Combine(installed,"web","artwork-cache",priorFile))=="prior local cache","previous version cache reused");
         Assert(installed==Path.Combine(root,suffix),"custom path");
         Assert(File.Exists(Path.Combine(installed,"POECraft.exe")),"installed executable");
         Assert(File.Exists(Path.Combine(installed,"POECraft.Uninstall.exe")),"installed uninstaller");
