@@ -156,11 +156,11 @@ function showRepair(){
  if(context.enabled)return note('此比較計算不限總預算的期望支出。請關閉通貨預算後試算。')
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
  if(!$('rebuild').validity.valid||context.rebuildActual==null)return note('請核對換底費用。')
- const graph=need===3&&repairGraph(base,goals,context.actual)
- if(!graph)return note('適用於物品等級 65 以上、具有血鍛詞池的普通裝備，指定兩個不同的一般詞綴與一個血鍛後綴，三項皆須達成。')
+ const graph=(need===3&&repairGraph(base,goals,context.actual))||genericRepairGraph(base,goals,need,context.actual)
+ if(!graph)return note('沒有尚待達成且可試算的目標。')
  const solutions=[]
  for(const bias of [0,0.01,0.1]){
-  const r=solveRepair(graph,context.rebuildActual,bias*prices[6])
+  const r=solveRepair(graph,context.rebuildActual,bias*prices[6],graph.generic?9:7)
   if(r&&(!solutions.length||r.swaps<solutions.at(-1).swaps-1e-6))solutions.push(r)
  }
  if(!solutions.length)return note('未找到可達標的已報價方案。請核對等級、同組衝突及行情。缺價材料　'+graph.missing.join('、'))
@@ -185,9 +185,9 @@ function showRepair(){
    '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+
    '<p>此步換底率 '+pct(stop)+'。灰色結果為終點，依標示完成或換底。</p>'+previous+'</div>'+
    '<details class="planner-notes"><summary>達標前平均用量與搜尋限制</summary>'+routeUsageList(r.usage)+
-   '<p>每輪最多 '+r.horizon+' 步，未達標即換底。只搜尋至三條一般詞綴，第四條須湊齊兩個一般目標；後綴容量依目標位置限制。血鍛最後進行，未中即換底。含基本與進階通貨、方向預兆及單次指定方向褻瀆。精髓只計保證達標且不限階級者。已破裂裝備無法進行此處的血鍛，故不先破裂。未比較先血鍛及全部工藝順序。</p>'+
+   '<p>每輪最多 '+r.horizon+' 步，未達標即換底。'+(graph.generic?'一般通貨、方向預兆、保證精髓、破裂、單標記重鑄及褻瀆的候選失敗分支皆納入有限策略比較；褻瀆未命中合併為清除分支。多標記、深淵重骰與未知分布仍待補齊。':'只搜尋至三條一般詞綴，第四條須湊齊兩個一般目標；血鍛最後進行，未中即換底。含基本與進階通貨、方向預兆及單次指定方向褻瀆。')+'</p>'+
    '<p>本方案排序時每次換底額外計入 '+divineMoney(r.penalty)+'，顯示支出已扣除此偏好權重。工藝次數按每步一次，未計更換基底。</p>'+
-   (graph.truncated?'<p>部分補救狀態達到 15,000 個搜尋上限，按換底停損估算。</p>':'')+(graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
+   (graph.truncated?'<p>部分補救狀態達到 '+(graph.stateLimit||15000)+' 個搜尋上限，按換底停損估算。</p>':'')+(graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
  }
  box.onclick=e=>{
   const choice=e.target.closest('[data-policy]')

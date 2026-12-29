@@ -28,14 +28,17 @@ function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
  return stepButton(reason,items,()=>openWell(i,side,ancient,[...items]))
 }
 function openWell(i,side,ancient,items){
+  const branches=desecrationBranches(i,side,ancient)
+  if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))throw Error('褻瀆無合法結果或可能移除保留詞綴')
+  const prepared=branches[Math.floor(Math.random()*branches.length)]
   let rerolled=false
   const draw=()=>{
-   const picks=reveal(i,side,ancient)
+   const picks=reveal(prepared.item,side,ancient)
    if(!picks.length)throw Error('沒有合法的褻瀆候選')
    $('offers').replaceChildren()
    for(const mod of picks){
     const b=document.createElement('button')
-    const next={...i,mods:[...i.mods,mod]}
+    const next={...prepared.item,mods:[...prepared.item.mods,mod]}
     const hit=goals.some(g=>matches(next,g)&&!matches(i,g))
     b.textContent=mod.text+(hit?'　✓ 命中目標':'')
     for(const g of goals.filter(g=>!matches(next,g))){
@@ -47,6 +50,7 @@ function openWell(i,side,ancient,items){
     $('offers').append(b)
    }
   }
+  $('well').querySelector('p').textContent=(prepared.removed?'已模擬移除 '+prepared.removed.text+'。':'')+'以經驗權重抽樣三選一，實際揭露機率未知。'
   $('again').disabled=false
   $('again').textContent=materialLabel(echo)+' · 重骰一次'
   $('again').onclick=safe(()=>{

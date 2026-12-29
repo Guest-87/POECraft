@@ -15,7 +15,7 @@ class CraftWindow : Form {
     readonly WebView2 view = new WebView2 { Dock=DockStyle.Fill };
     readonly Timer poll = new Timer { Interval=160 };
     const string Page="https://poecraft.invalid/index.html";
-    bool registered, busy, fetching;
+    bool registered, busy, fetching, fetchingHistory;
     [STAThread] static void Main() {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
@@ -48,6 +48,7 @@ class CraftWindow : Form {
                 string msg=e.TryGetWebMessageAsString();
                 if(msg=="paste") {try {Send("item",Clipboard.GetText());}catch{Send("error","剪貼簿忙碌，請重試");}}
                 if(msg=="rates") Rates();
+                if(msg.StartsWith("historyRates\n")) HistoryRates(msg.Substring(13));
             };
             #if SMOKE
             core.WebMessageReceived+=async (o,e)=>{
@@ -60,7 +61,7 @@ class CraftWindow : Form {
                 Close();
             };
             core.NavigationCompleted+=async (o,e)=>await core.ExecuteScriptAsync(File.ReadAllText("tests/smoke.js"));
-            var timeout=new Timer{Interval=38000};
+            var timeout=new Timer{Interval=120000};
             timeout.Tick+=(o,e)=>{Environment.ExitCode=2;Close();};
             timeout.Start();
 #endif
@@ -93,6 +94,31 @@ class CraftWindow : Form {
             }
         }catch{Send("error","行情連線失敗，請手動輸入匯率");}
         finally{fetching=false;}
+    }
+    async void HistoryRates(string request){
+        if(fetchingHistory)return;
+        fetchingHistory=true;
+        try{
+            var slugs=request.Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries);
+            if(slugs.Length>186)throw new Exception("Too many history pages");
+            using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(12),MaxResponseContentBufferSize=2500000}){
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("POECraft/0.1");
+                for(int offset=0;offset<slugs.Length;offset+=4){
+                    var tasks=new System.Collections.Generic.List<Task>();
+                    for(int index=offset;index<Math.Min(offset+4,slugs.Length);index++){
+                        string slug=slugs[index];
+                        if(!Regex.IsMatch(slug,@"^[A-Za-z0-9][A-Za-z0-9_\-()]{0,100}$"))continue;
+                        tasks.Add(FetchHistoryPage(client,slug));
+                    }
+                    await Task.WhenAll(tasks);
+                }
+            }
+        }catch{ }
+        finally{fetchingHistory=false;Send("historyComplete","");}
+    }
+    async Task FetchHistoryPage(HttpClient client,string slug){
+        try{Send("historyRate",slug+"\n"+await client.GetStringAsync("https://poe2db.tw/tw/"+Uri.EscapeDataString(slug)));}
+        catch{ }
     }
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();

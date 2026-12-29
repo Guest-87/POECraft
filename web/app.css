@@ -263,3 +263,7 @@ dialog::backdrop{background:#000b}
 
 @media(min-height:761px) and (max-height:900px){#tools button .art{width:33px;height:33px}}
 @media(max-height:760px){#tools button .art{width:24px;height:24px}}
+
+#forgeMarks,#historicResults{display:grid;gap:8px;max-height:48vh;overflow:auto}
+#forgeMarks label,#historicResults label{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#historicResults input{width:68px;flex-shrink:0}

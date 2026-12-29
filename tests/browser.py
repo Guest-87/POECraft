@@ -151,6 +151,48 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   if Path('web/data.js').exists():
    shutil.copyfile('web/data.js',root/'data.js')
    p.reload()
+   p.evaluate("""()=>{
+    let i={...create('鐵鍛脛甲',82),rarity:2}
+    for(let n=0;n<3;n++)i=roll(i,3,outcomes(i,3).filter(o=>o.f.side==='suffix'),()=>0)
+    loadItem(i)
+   }""")
+   p.click('[data-material="不死皮革"]')
+   p.locator('#pickList button:enabled').filter(has_text='不死皮革').first.click()
+   p.click('#apply')
+   assert p.locator('#forgeDialog').is_visible()
+   selectors=p.locator('#forgeMarks select')
+   assert selectors.count()==3
+   for select in selectors.all():select.select_option(label='不死皮革')
+   assert p.locator('#forgeConfirm').inner_text()=='重鑄 3 條'
+   p.click('#forgeConfirm')
+   assert p.inner_text('#gear').count('破裂')==3
+   p.click('#undo')
+   p.click('[data-material="保存良好的肋骨"]')
+   p.locator('#pickList button:enabled').filter(has_text='保存良好的肋骨').first.click()
+   assert p.evaluate('()=>selection.items.length')==1
+   p.click('[data-section="omen"]')
+   p.locator('#pickList button:enabled').filter(has_text='左旋死靈術之兆').first.click()
+   assert p.evaluate('()=>selection.items.length')==2
+   p.click('#apply')
+   p.locator('#offers button').first.click()
+   assert '褻瀆' in p.inner_text('#gear')
+   p.evaluate("()=>loadItem(create('不朽恨意',82))")
+   p.click('[data-material="保存良好的顱骨"]')
+   p.locator('#pickList button:enabled').filter(has_text='保存良好的顱骨').first.click()
+   p.click('#apply')
+   assert p.locator('#historicDialog').is_visible()
+   p.locator('#historicResults button').first.click()
+   assert '褻瀆' in p.inner_text('#gear') and p.evaluate('()=>current().historic.length')==1
+   p.click('[data-material="保存良好的顱骨"]')
+   p.locator('#pickList button:enabled').filter(has_text='保存良好的顱骨').first.click()
+   p.click('#apply');p.click('#historicDestroy')
+   assert '珠寶已被摧毀' in p.inner_text('#gear')
+   p.click('#undo')
+   assert p.evaluate('()=>current().historic.length')==1
+   p.evaluate("()=>loadItem(create('鐵鍛脛甲',82))")
+   p.select_option('#baseSockets','1')
+   p.click('#startBase')
+   assert '插槽：S' in p.inner_text('#gear')
    p.click('#paste')
    p.fill('#importText','Rarity: MAGIC\nDragonscale Boots\nItem Level: 75\nLevelReq: 75\nImplicits: 0\n+153 to maximum Life')
    p.click('#importConfirm')

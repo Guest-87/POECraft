@@ -46,7 +46,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   const natural=f.tiers.some(t=>t.ilvlReq<=start.level&&t.weight>0&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)
   if(f.blood)return !natural||start.mods.some(m=>m.fractured)||!bloodMarks(start,null,f).length
   if(f.abyss)return !natural||!supportsReveal(start)
-  return !natural&&(g.tier||!essenceRulesFor(start).some(r=>!r.special&&!ambiguousEssence(start,r)&&essenceFamily(start,r)?.key===g.key&&r.range[0]>=g.min))
+  return !natural&&(g.tier||!essenceRulesFor(start).some(r=>supportedEssence(r)&&!ambiguousEssence(start,r)&&essenceFamily(start,r)?.key===g.key&&r.range[0]>=g.min))
  })
  if(goals.length-unreachable.length<need)return {paths,missing:[],truncated:false,expanded:0,reason:'物品等級、數值門檻或工藝限制使目標無法達成：'+unreachable.map(g=>g.title).join('、')}
  if(need===goals.length&&!supportsReveal(start)&&wanted.some(f=>f.abyss&&!f.blood))return {paths,missing:[],truncated:false,expanded:0,reason:'此部位的褻瀆規則尚未核對，不能計算該專屬目標。'}
@@ -199,14 +199,20 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     }
     push(next,items,p,'重鑄 '+marks.map(m=>(m.mod.text||m.mod.title||m.mod.key)+' → '+m.g.title).join('、'),true,null,null,marks)
    }
-   for(const mark of choices)plan([mark])
-   if(need-goals.filter(g=>matches(i,g)).length>=2){
-    for(let a=0;a<choices.length;a++)for(let b=a+1;b<choices.length;b++){
-     const first=choices[a],second=choices[b]
-     if(first.mod===second.mod||first.f.id===second.f.id)continue
-     plan([first,second])
+   const limit=Math.min(junk.length,need-goals.filter(g=>matches(i,g)).length)
+   let combinationCount=0
+   function combinations(marks,from){
+    if(combinationCount>=1024){truncated=true;return}
+    if(marks.length){plan(marks);combinationCount++}
+    if(marks.length>=limit)return
+    for(let n=from;n<choices.length&&combinationCount<1024;n++){
+     const mark=choices[n]
+     if(marks.some(m=>m.mod===mark.mod||m.f.id===mark.f.id||m.grade===4&&mark.grade===4))continue
+     combinations([...marks,mark],n+1)
     }
    }
+   combinations([],0)
+   if(combinationCount>=1024)truncated=true
   }
   // 大幅提升之兆：兩次逐序抽選，第二次重新排除已占群組並檢查空位。
   if(i.rarity===2&&i.mods.length<=rareCap(i)*2-2&&need-goals.filter(g=>matches(i,g)).length===2){
@@ -333,7 +339,23 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    if(i.rarity!==2||bone||!supportsReveal(i))continue
    for(const ancient of [false,true])for(const material of revealMaterials(i,ancient)){
     const items=s=>[...(count(i,opposite(s))===rareCap(i)?[]:[omen(s,'死靈術')]),material]
+    if(i.mods.length===rareCap(i)*2){
+     for(const side of [null,f.side]){
+      const branches=desecrationBranches(i,side,ancient)
+      if(branches.some(b=>locked.includes(b.removed)||!b.rows.length))continue
+      const materials=side?[omen(side,'死靈術'),material]:[material]
+      for(const branch of branches){
+       if(goals.some(t=>matches({mods:[branch.removed]},t)))continue
+       const p=branch.p*revealChance(branch.rows,g)
+       const added=add(2,true).mods.at(-1)
+       const next={...branch.item,mods:[...branch.item.mods,added]}
+       push(next,materials,p,g.title+'（滿詞替換 '+(branch.removed.text||branch.removed.key)+'）',true)
+      }
+     }
+     continue
+    }
     revealRoute(add(2,true),items(f.side),ribPool(i,f.side,ancient),g,g.title)
+    if(count(i,opposite(f.side))!==rareCap(i))revealRoute(add(2,true),[material],ribPool(i,null,ancient),g,g.title+'（不限方向）')
     const s=opposite(f.side)
     if(count(i,s)!==rareCap(i)-1||f.abyss)continue
     // 卡滿另一側後，指定一個非目標群組作為暫用詞。

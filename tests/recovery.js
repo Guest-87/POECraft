@@ -78,3 +78,11 @@ for(const [obs,pred] of [[won/rounds,paid.p],[cost/won,paid.expected],[steps/won
  close(obs/pred,1,.06)
 }
 console.log('PASS exhaustive, transition mass, real pools, reload accounting, Monte Carlo',won,rounds,cost/won/D,steps/won,recovered/won)
+
+const generic=genericRepairGraph(base,[goals[1]],1,prices,150)
+assert(generic.states.length&&generic.generic)
+for(const state of generic.states)for(const action of state.actions)close(action.edges.reduce((n,e)=>n+e[1],0),1)
+const policy=solveRepair(generic,0,0,5)
+assert(policy&&policy.p>0&&Number.isFinite(policy.expected))
+close(policy.expected,policy.usage.reduce((n,[name,qty])=>n+qty*prices[name],0))
+console.log('PASS generic contingent policy with bounded states and complete modeled transition mass')

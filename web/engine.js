@@ -31,10 +31,12 @@ function initPools(){
   for(const f of rows){f.key=f.id+'|'+f.name; f.title=label(f)}
   for(const name of BASES[k])baseMap[name]=k
  }
+ if(typeof verifiedSpecialBases!=='undefined')for(const [base,slug] of Object.entries(verifiedSpecialBases))if(POOLS[slug])baseMap[base]=slug
 }
 function create(base,level){
  if(!Number.isInteger(level)||level<1||level>100)throw Error('物品等級須為 1～100')
- return {base,level,rarity:0,mods:[],extra:[],block:typeof specialBases!=='undefined'&&specialBases.has(base)?'特殊基底目前只供檢視，獨有詞池尚待驗證':''}
+ if(base==='不朽恨意')return {base,level,rarity:3,mods:[],extra:[],historic:[],block:'歷史珠寶特殊褻瀆：摧毀及揭露機率待驗證，暫不計入最低期望成本。'}
+ return {base,level,rarity:0,mods:[],extra:[],block:typeof specialBases!=='undefined'&&specialBases.has(base)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]===baseMap[base])?'特殊基底目前只供檢視，獨有詞池尚待驗證':''}
 }
 function importedModText(f,line,values){
  if(!f||values.length!==1||!/[a-z]/i.test(line))return line
@@ -249,6 +251,19 @@ function parse(raw){
  const head=lines.slice(ri+1,headerEnd).filter(line=>!importedProperty(line)),last=head.at(-1)
  if(!last)throw Error('無法辨識裝備基底')
  const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>last.toLowerCase().includes(name.toLowerCase()))
+ if(head.some(n=>/^(不朽恨意|Undying Hate)$/i.test(n))){
+  const item=create('不朽恨意',Number(lines[li].split(/[:：]/)[1]))
+  for(const line of lines.slice(li+1).filter(line=>!line.startsWith('{')&&!/^-{4,}$/.test(line))){
+   const row=historicPool.find(([template])=>templateMatcher(template)(line))
+   if(row){
+    const value=Number(line.match(/\d+/)?.[0])
+    if(value>=row[1]&&value<=row[2])item.historic.push({template:row[0],value,text:line})
+   }
+   item.extra.push(line)
+  }
+  if(item.historic.length>4||lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)))item.historicBlocked=true
+  return item
+ }
  const base=baseMap[last]?last:(english?ENGLISH_BASES[english]:Object.keys(baseMap).sort((a,b)=>b.length-a.length).find(x=>last.includes(x))||last)
  const item=create(base,Number(lines[li].split(/[:：]/)[1]))
  const itemClass=lines.find(line=>/^(物品種類|Item Class)\s*[:：]/i.test(line))
@@ -261,7 +276,7 @@ function parse(raw){
  const r=lines[ri].split(/[:：]/)[1].trim()
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
  const rows=POOLS[baseMap[base]]||[]
- if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last))item.block='此基底或稀有度目前只供檢視'
+ if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]))item.block='此基底或稀有度目前只供檢視'
  if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
  let meta='',group=[],ungrouped=[],implicitCount=0
  function flush(){
@@ -361,7 +376,7 @@ function daily(html,quotes,unit='崇高石'){
  return result
 }
 function rates(html,now=Date.now()){
- const result={}
+ const result={},historical={}
  for(const match of html.matchAll(/\.setOption\((\{[^\n]{1,64000}?\})\);/g)){
   let c
   try{c=JSON.parse(match[1])}catch{continue}
@@ -372,8 +387,36 @@ function rates(html,now=Date.now()){
   dates.forEach((d,n)=>{
    if(!/^\d{4}-\d\d-\d\d \d\d:00:00 GMT\+8$/.test(d))return
    const time=Date.parse(d.slice(0,19).replace(' ','T')+'+08:00'),age=(now-time)/36e5,v=Number(c.series[0].data[n])
-   if(age>=1&&age<3&&v>0&&v<1e9&&Number(c.series[1].data[n])>0&&time>(result[unit]?.time||0))result[unit]={time,v}
+   const volume=Number(c.series[1].data[n])
+   if(age>=1&&age<3&&v>0&&v<1e9&&volume>0&&time>(result[unit]?.time||0))result[unit]={time,v}
+   if(age>=1&&age<=7*24&&v>0&&v<1e9&&volume>0){
+    const h=historical[unit]??={sum:0,volume:0,time:0,samples:0}
+    h.sum+=v*volume;h.volume+=volume;h.time=Math.max(h.time,time);h.samples++
+   }
   })
  }
+ for(const [unit,h] of Object.entries(historical))if(!result[unit])result[unit]={v:h.sum/h.volume,time:h.time,historical:true,samples:h.samples}
  return result
+}
+
+// PoE2DB item-vs-DIV hourly series quotes quantities of the item per Divine.
+// Use only the hourly chart; daily series can have the reverse quote orientation.
+function historicalDivineRate(html,name,now=Date.now()){
+ if(!html.includes('TW Realm Economy'))return null
+ for(const match of html.matchAll(/\.setOption\((\{[^\n]{1,64000}?\})\);/g)){
+  let c
+  try{c=JSON.parse(match[1])}catch{continue}
+  if(c.title?.text!==name+' <-> 神聖石 hour'||c.series?.[0]?.name!=='rate'||c.series[1]?.name!=='volume traded')continue
+  const dates=c.xAxis?.[0]?.data
+  if(!Array.isArray(dates)||JSON.stringify(dates)!==JSON.stringify(c.xAxis[1]?.data)||c.series.some(s=>s.data.length!==dates.length))continue
+  let sum=0,volume=0,samples=0,time=0
+  dates.forEach((d,n)=>{
+   if(!/^\d{4}-\d\d-\d\d \d\d:00:00 GMT\+8$/.test(d))return
+   const stamp=Date.parse(d.slice(0,19).replace(' ','T')+'+08:00'),age=(now-stamp)/36e5,rate=Number(c.series[0].data[n]),weight=Number(c.series[1].data[n])
+   if(age<1||age>30*24||!(rate>0)||!Number.isFinite(rate)||!(weight>0)||!Number.isFinite(weight))return
+   sum+=weight/rate;volume+=weight;samples++;time=Math.max(time,stamp)
+  })
+  if(volume)return {v:sum/volume,samples,time}
+ }
+ return null
 }

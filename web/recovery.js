@@ -178,3 +178,111 @@ function solveRepair(graph,fee,penalty=0,horizon=7){
  const swaps=(1-root.p)/root.p
  return {fee,penalty,swaps,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:root.cost/root.p+fee*swaps}
 }
+// Bounded contingent policy for arbitrary goals. Every ordinary roll/removal branch is retained
+// until the state budget is exhausted; a truncated state becomes the explicit replacement exit.
+function genericRepairGraph(start,goals,need,prices,stateLimit=1200){
+ if(start.block||!goals.length||achieved(start,goals,need))return null
+ const states=[],seen=new Map(),missing=new Set(),queue=searchHeap(true)
+ let truncated=false
+ const hitCount=i=>goals.filter(g=>matches(i,g)).length
+ const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal])
+ function intern(item){
+  if(achieved(item,goals,need))return -2
+  const key=item.rarity+'|'+item.mods.map(modKey).sort().join('|')
+  if(seen.has(key))return seen.get(key)
+  if(states.length>=stateLimit){truncated=true;return -1}
+  const n=states.length
+  seen.set(key,n);states.push({item,actions:[],label:rarities[item.rarity]+' · '+(item.mods.map(m=>m.text||m.key).join('、')||'空白')})
+  queue.push({n,remaining:need-hitCount(item),score:item.mods.length})
+  return n
+ }
+ intern(start)
+ function targetMod(f,t,hit,g,extra={}){
+  const [lo,hi]=ranges(t)[0]||[0,0]
+  const value=hit?Math.max(lo,g.min):lo
+  return {id:f.id,key:f.key,side:f.side,value,tier:t.displayTier,blood:!!f.blood,text:f.title+(g?hit?'（達標）':'（未達標）':''),...extra}
+ }
+ function rolled(item,rows,rarity,emit,extra={}){
+  // Process target results first so a useful continuation survives a small state budget.
+  const ordered=[...rows].sort((a,b)=>Number(goals.some(g=>g.key===b.f?.key))-Number(goals.some(g=>g.key===a.f?.key)))
+  for(const row of ordered){
+   const mods=item.mods.filter((m,n)=>n!==row.remove)
+   if(!row.f){emit({...item,mods,rarity},row.p);continue}
+   const {f,t}=row,g=goals.find(g=>g.key===f.key),p=g?targetChance([{f,t,p:1}],g):0
+   for(const hit of [true,false]){
+    const probability=row.p*(hit?p:1-p)
+    if(probability>0)emit({...item,rarity,mods:[...mods,targetMod(f,t,hit,g,extra)]},probability)
+   }
+  }
+ }
+ while(queue.length){
+  const state=states[queue.pop().n],i=state.item
+  function offer(items,build){
+   const absent=items.filter(n=>!priceOf(prices,n))
+   if(absent.length){absent.forEach(n=>missing.add(n));return}
+   const edges=new Map()
+   build((next,p)=>{if(p>0){const to=next?intern(next):-1;edges.set(to,(edges.get(to)||0)+p)}})
+   const total=[...edges.values()].reduce((a,b)=>a+b,0)
+   if(!edges.size||Math.abs(total-1)>1e-7) return
+   if(edges.size===1&&edges.has(seen.get(i.rarity+'|'+i.mods.map(modKey).sort().join('|'))))return
+   state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges]})
+  }
+  const failed=i.mods.find(m=>m.failedReveal)
+  if(failed){offer(cleanup,emit=>emit({...i,mods:i.mods.filter(m=>m!==failed)},1));continue}
+  for(const action of actions(i))for(let grade=0;grade<(action===4?1:3);grade++){
+   const rows=outcomes(i,action,grade)
+   for(const side of action<2?[null]:[null,'prefix','suffix']){
+    const directedRows=side?normalize(rows.filter(r=>(action>=4?i.mods[r.remove]?.side:r.f?.side)===side)):rows
+    if(!directedRows.length)continue
+    const kind=['','','加冕','提升','廢止','抺除'][action]
+    const items=[...(side?[omen(side,kind)]:[]),grades[grade]+coins[action]]
+    offer(items,emit=>rolled(i,directedRows,action===0?1:action===2?2:i.rarity,emit))
+   }
+  }
+  for(const g of goals.filter(g=>!matches(i,g)&&!g.tier))for(const rule of essenceRulesFor(i).filter(r=>supportedEssence(r)&&essenceFamily(i,r)?.key===g.key&&r.range[0]>=g.min)){
+   for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){
+    const analysis=essenceAnalysis(i,rule.id,side)
+    if(!analysis.legal)continue
+    const items=[...(side?[crystalOmens[side]]:[]),rule.name]
+    offer(items,emit=>{
+     const count=analysis.removals.length||1
+     for(let n=0;n<count;n++)emit(applyEssence(i,rule.id,side,[],()=>(n+0.5)/count),1/count)
+    })
+   }
+  }
+  const fracture=fractureAnalysis(i)
+  if(fracture.legal)offer(['破裂石'],emit=>{
+   for(const mod of fracture.eligible)emit({...i,mods:i.mods.map(m=>m===mod?{...m,fractured:true}:m)},1/fracture.eligible.length)
+  })
+  for(const mod of i.mods)for(const mark of forgeMarks(i,mod).filter(m=>m.grade!==3)){
+   const prepared=forgePreparation(i,[mark]),rows=prepared?forgePool(prepared,mark):[]
+   if(!rows.some(r=>goals.some(g=>g.key===r.f.key&&!matches(i,g))))continue
+   offer([forgeMaterial(i,mark)],emit=>rolled(prepared,rows,i.rarity,emit,{fractured:true}))
+  }
+  const revealed=i.mods.find(m=>m.desecrated)
+  if(revealed&&!revealed.fractured)offer(cleanup,emit=>emit({...i,mods:i.mods.filter(m=>m!==revealed)},1))
+  if(!revealed&&supportsReveal(i)&&i.rarity===2)for(const g of goals.filter(g=>!matches(i,g))){
+   const f=allFamilies(i).find(f=>f.key===g.key)
+   if(!f||f.blood||f.essenceOnly)continue
+   for(const ancient of [false,true])for(const material of revealMaterials(i,ancient))for(const side of [null,f.side]){
+    const branches=desecrationBranches(i,side,ancient)
+    if(!branches.length||branches.some(b=>!b.rows.length))continue
+    if(!branches.some(b=>revealChance(b.rows,g)>0))continue
+    const items=[...(side?[omen(side,'死靈術')]:[]),material]
+    offer(items,emit=>{
+     for(const branch of branches){
+      const p=revealChance(branch.rows,g)
+      const row=branch.rows.find(r=>targetChance([{...r,p:1}],g)>0)
+      if(p>0)emit({...branch.item,mods:[...branch.item.mods,targetMod(f,row.t,true,g,{desecrated:true})]},branch.p*p)
+      if(p<1){
+       // Misses are aggregated because the actual three-offer selection distribution is unknown.
+       const wrong={id:'failedReveal',key:'failedReveal',side:side||branch.removed?.side||f.side,value:0,desecrated:true,failedReveal:true,text:'褻瀆未命中（可清除）'}
+       emit({...branch.item,mods:[...branch.item.mods,wrong]},branch.p*(1-p))
+      }
+     }
+    })
+   }
+  }
+ }
+ return {states,missing:[...missing],truncated,generic:true,stateLimit}
+}

@@ -70,6 +70,9 @@
   $('settings').click()
   $('fetch').click()
   for(let k=0;k<160&&!$('source').textContent.includes('神聖石直接成交');k++)await new Promise(resolve=>setTimeout(resolve,200))
+  for(let k=0;k<350&&$('fetch').disabled;k++)await new Promise(resolve=>setTimeout(resolve,200))
+  check(!$('fetch').disabled,'historical quote request completed')
+  check(!$('source').textContent.includes('正在補查')||$('source').textContent.includes('歷史成交補價'),'history completion visible')
   $('config').close()
   receive('稀有度：稀有\n雷霆\n鐵鍛脛甲\n--------\n物品等級：82\n--------\n+145 最大生命\n+43% 火焰抗性\n+42% 冰冷抗性')
   check(!current().block,'rare sample')
@@ -102,9 +105,7 @@
   check(selectedBase==='優雅脛甲'&&current().base==='鐵鍛脛甲','preview without resetting')
   $('lookup').value=''
   syncBase(current())
-  $('switchGoals').click()
-  check(!$('targets').hidden&&$('bench').hidden,'target view')
-  $('backOdds').click()
+  check(!$('switchGoals')&&$('targets').hidden,'targets only in planning')
   $('findMod').value='移動速度'
   $('findMod').dispatchEvent(new Event('input'))
   check($('odds').querySelectorAll('details:not([hidden])').length===1,'mod filter')
@@ -159,7 +160,7 @@
   $('sim').click()
   loadItem(create('鐵鍛脛甲',82))
   function menu(kind,term=''){
-   document.querySelector('[data-section="'+kind+'"]'+(kind==='bone'?'[data-material="保存良好的肋骨"]':'' )).click()
+   document.querySelector('[data-section="'+kind+'"]'+(kind==='bone'?'[data-material="保存良好的肋骨"]':kind==='blood'?'[data-material="艾爾德拉的血瓶"]':'' )).click()
    $('pickFind').value=term
    $('pickFind').dispatchEvent(new Event('input'))
    return [...$('pickList').querySelectorAll('button:enabled')]
@@ -192,7 +193,7 @@
   $('apply').click()
   check(count(current(),'suffix')===2&&log[0].length===3,'double')
   pick('blood','血瓶')
-  $('apply').click()
+  $('apply').click();check($('forgeDialog').open,'forge selection');$('forgeConfirm').click()
   check(current().mods.some(m=>m.fractured),'blood')
   $('undo').click()
   check($('tools').querySelector('[data-material="破碎的肋骨"]').disabled,'broken rib level cap')
@@ -200,6 +201,8 @@
   check(partMaterials({itemClass:'戒指'}).bone==='鎖骨','ring bone')
   check(partMaterials({itemClass:'武器'}).blood[0]==='科馬凱的血瓶','weapon blood')
   pick('bone','保存良好')
+  check(selection.items.length===1&&!selection.side,'bone without forced omen')
+  pick('omen','左旋死靈術');check(selection.side==='prefix'&&selection.items.length===2,'optional necromancy omen')
   $('apply').click()
   check($('well').open,'well opened')
   $('offers').firstElementChild.click()
@@ -226,7 +229,7 @@
    check(current().mods.some(m=>m.crafted),'helmet guaranteed')
    const suffix=roll({...create('鏽蝕巨盔',82),rarity:2},3,outcomes({...create('鏽蝕巨盔',82),rarity:2},3).filter(o=>o.f.side==='suffix'),()=>0)
    loadItem(suffix)
-   pick('blood','血瓶');$('apply').click()
+   pick('blood','血瓶');$('apply').click();$('forgeConfirm').click()
    check(current().mods.some(m=>m.fractured),'helmet blood')
    $('undo').click()
    pick('bone','保存良好');$('apply').click()

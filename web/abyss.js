@@ -64,11 +64,19 @@ function directed(i,grade,side){
  return side?normalize(rows.filter(x=>x.f.side===side)):rows
 }
 function ribPool(i,side,ancient=false){
- if(!supportsReveal(i)||i.block||i.rarity!==2||count(i,side)>=rareCap(i)||i.mods.some(m=>m.desecrated))return []
+ if(!supportsReveal(i)||i.block||i.rarity!==2||side&&count(i,side)>=rareCap(i)||i.mods.some(m=>m.desecrated))return []
  const special=ABYSS[baseMap[i.base]].flatMap(f=>f.tiers.map(t=>({f,t})))
  return normalize([...pool(i,rareCap(i),ancient?40:0),...special]
-  .filter(({f,t})=>f.side===side&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&t.weight>0&&!i.mods.some(m=>m.id===f.id))
+  .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i)&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&t.weight>0&&!i.mods.some(m=>m.id===f.id))
   .map(({f,t})=>({f,t,p:t.weight})))
+}
+function desecrationBranches(i,side,ancient=false){
+ if(i.mods.length<rareCap(i)*2)return [{item:i,p:1,rows:ribPool(i,side,ancient)}].filter(b=>b.rows.length)
+ const removable=i.mods.filter(m=>!m.fractured&&(!side||side===m.side))
+ return removable.map(mod=>{
+  const item={...i,mods:i.mods.filter(m=>m!==mod)}
+  return {item,removed:mod,p:1/removable.length,rows:ribPool(item,side,ancient)}
+ })
 }
 function reveal(i,side,ancient,rng=Math.random){
  let pool=ribPool(i,side,ancient)

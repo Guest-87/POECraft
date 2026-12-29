@@ -6,17 +6,22 @@ function layout(plan,targets,route=false){
  $('library').hidden=plan
  $('work').hidden=route
  $('craft').hidden=plan
- $('switchGoals').hidden=plan||targets
  $('targets').hidden=!plan&&!targets
  $('backOdds').hidden=plan
  $('bench').hidden=plan||targets
  $('planner').hidden=!plan
  $('targetActions').hidden=plan
 }
-$('switchGoals').onclick=()=>layout(false,true)
 $('backOdds').onclick=()=>layout(false,false)
 $('history').onclick=()=>$('record').showModal()
+function refreshBaseSockets(value=+$('baseSockets').value){
+ const select=$('baseSockets'),limit=baseSocketLimit(selectedBase)
+ select.replaceChildren(...Array.from({length:limit+1},(_,n)=>new Option(String(n),String(n))))
+ select.value=String(Math.min(value,limit))
+ select.disabled=!limit
+}
 function filterBases(){
+ refreshBaseSockets()
  const term=$('lookup').value.trim(),type=$('defence').value,part=$('part').value
  const list=Object.keys(baseMap).filter(n=>(!part||basePart(baseMap[n])===part)&&(!type||baseMap[n]===type)&&n.includes(term))
  $('baseCount').textContent=list.length+' 種'
@@ -27,6 +32,7 @@ function filterBases(){
 function syncBase(item){
  selectedBase=baseMap[item.base]?item.base:''
  $('baseLevel').value=item.level
+ refreshBaseSockets(emptySocketCount(item)||0)
  if(selectedBase){
   $('part').value=basePart(baseMap[item.base]);refreshDefences()
   if($('defence').value&&$('defence').value!==baseMap[item.base])$('defence').value=''
@@ -36,12 +42,12 @@ function syncBase(item){
  const active=$('baseList').querySelector('.active')
  if(active)active.scrollIntoView({block:'nearest'})
 }
-const basePart=k=>equipmentCatalog[k]?.part||(k?.startsWith('Boots')?'鞋子':'其他')
+const basePart=k=>k==='Historic_Jewels'?'珠寶':equipmentCatalog[k]?.part||(k?.startsWith('Boots')?'鞋子':'其他')
 function refreshDefences(){
  const old=$('defence').value,part=$('part').value
  $('defence').replaceChildren(new Option('所有基底類型',''))
  for(const k of Object.keys(BASES).filter(k=>basePart(k)===part)){
-  $('defence').add(new Option(bootTypes[k]||equipmentCatalog[k]?.title||k,k))
+  $('defence').add(new Option(bootTypes[k]||equipmentCatalog[k]?.title||(k==='Historic_Jewels'?'歷史珠寶':k),k))
  }
  $('defence').value=[...$('defence').options].some(o=>o.value===old)?old:''
 }
@@ -57,7 +63,11 @@ $('baseList').onclick=e=>{
  selectedBase=b.dataset.base
  filterBases()
 }
-$('startBase').onclick=safe(()=>loadItem(create(selectedBase,+$('baseLevel').value)))
+$('startBase').onclick=safe(()=>{
+ const item=create(selectedBase,+$('baseLevel').value),sockets=+$('baseSockets').value
+ if(sockets)item.extra.push('插槽：'+Array(sockets).fill('S').join(' '))
+ loadItem(item)
+})
 function filterMods(){
  const term=$('findMod').value.trim()
  const list=[...$('odds').querySelectorAll('details')]

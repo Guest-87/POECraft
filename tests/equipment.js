@@ -93,3 +93,17 @@ assert(policy&&graph.states.some(s=>s.actions.some(a=>a.items.includes('瑟薇�
 for(const state of graph.states)for(const action of state.actions){assert(Math.abs(action.edges.reduce((sum,[,p])=>sum+p,0)-1)<1e-7);if(action.items.includes('瑟薇拉的血瓶')){assert(state.item.mods.some(m=>m.id==='FireResistance'&&m.hit));assert(state.item.mods.some(m=>m.side==='suffix'&&!m.hit))}}
 assert(Math.abs(policy.expected-policy.usage.reduce((sum,[name,n])=>sum+graphPrices[name]*n,0)-policy.swaps)<1e-7)
 console.log('PASS belt adaptive policy with one prefix, one preserved suffix and one blood suffix')
+
+const qualityBase={...create(Object.keys(EQUIPMENT.Amulets.bases)[0],82),rarity:2}
+const amuletWithSuffix=roll(qualityBase,3,outcomes(qualityBase,3).filter(r=>r.f.side==='suffix'),()=>0)
+const breach=essenceRulesFor(qualityBase).find(r=>fractureEssence(r))
+assert(breach&&essenceAnalysis(amuletWithSuffix,breach.id).legal)
+const quality=applyEssence(amuletWithSuffix,breach.id,null,[],()=>0)
+assert(quality.mods.some(m=>m.crafted&&m.fractured&&m.value===20))
+let full={...create('鐵鍛脛甲',82),rarity:2}
+for(let n=0;n<6;n++)full=roll(full,3,outcomes(full,3),()=>0)
+const branches=desecrationBranches(full,null)
+assert.equal(branches.length,6)
+assert(Math.abs(branches.reduce((v,b)=>v+b.p,0)-1)<1e-9)
+assert(branches.every(b=>b.rows.length&&b.item.mods.length===5&&b.rows.every(r=>r.f.side===b.removed.side)))
+console.log('PASS fractured quality essence and six full-item desecration removal branches')

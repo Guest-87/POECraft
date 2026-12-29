@@ -101,6 +101,8 @@ function essenceFamily(i,rule){
  if(slug.startsWith('Boots')&&candidates.length===1)return candidates[0]
  return {id:rule.family,key:rule.family+'|'+rule.template,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true}
 }
+const fractureEssence=rule=>rule?.name==='裂痕精髓'&&rule.family==='LocalMaximumQuality'
+const supportedEssence=rule=>!rule.special||fractureEssence(rule)
 function ambiguousEssence(i,rule){return !!rule.slug&&new Set(essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>r.family+'|'+r.template)).size>1}
 const essenceTargetCache=new Map()
 function essenceTargets(i){
@@ -109,7 +111,7 @@ function essenceTargets(i){
  if(!essenceTargetCache.has(slug)){
   const families=new Map()
   for(const rule of essenceRulesFor(i)){
-   if(rule.special||ambiguousEssence(i,rule))continue
+   if(!supportedEssence(rule)||ambiguousEssence(i,rule))continue
    const f=essenceFamily(i,rule)
    if(f?.essenceOnly)families.set(f.key,{...f,title:rule.text})
   }
@@ -121,11 +123,12 @@ function removableMods(i,side){return i.mods.filter(m=>!m.fractured&&(!side||m.s
 function essenceAnalysis(i,id,omenSide=null,locked=[]){
  const rule=essenceRule(i,id)
  if(!rule)return {legal:false,reason:'未知精髓'}
- if(rule.special)return {legal:false,reason:'特殊精髓規則待核對',rule}
+ if(!supportedEssence(rule))return {legal:false,reason:'特殊精髓規則待核對',rule}
  if(ambiguousEssence(i,rule))return {legal:false,reason:'此精髓有多種可能效果，抽選規則待核對',rule}
  const f=essenceFamily(i,rule)
  if(!f||f.abyss)return {legal:false,reason:'基底缺少對應一般詞綴',rule}
  if(i.block)return {legal:false,reason:i.block,rule,f}
+ if(fractureEssence(rule)&&i.mods.some(m=>m.fractured))return {legal:false,reason:'已有破裂詞綴，裂痕精髓資格待確認',rule,f}
  if(omenSide&&rule.mode!=='replace')return {legal:false,reason:'升級精髓不移除詞綴',rule,f}
  if(i.mods.some(m=>m.crafted))return {legal:false,reason:'一件物品只能有一條工藝詞綴；請先移除既有精髓工藝詞綴',rule,f}
  if(i.mods.some(m=>m.id===f.id))return {legal:false,reason:'同組詞綴已存在，無法再加入保證詞綴',rule,f}
@@ -159,7 +162,7 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  }
  const vals=a.rule.ranges?.map(range=>essenceValue({range},rng))
  const value=vals?.[0]??essenceValue(a.rule,rng)
- mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,values:vals||[value],tier:null,crafted:true,fracturable:!!a.f.tiers?.length,essence:a.rule.id,
+ mods.push({id:a.f.id,key:a.f.key,side:a.f.side,value,values:vals||[value],tier:null,crafted:true,fractured:fractureEssence(a.rule),fracturable:!!a.f.tiers?.length,essence:a.rule.id,
   text:a.rule.template?a.rule.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }

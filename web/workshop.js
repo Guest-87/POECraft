@@ -21,26 +21,39 @@ function craftTiles(i,c){
   const name=cleanup.join(' ＋ '),choice=boneChoices(i).find(x=>x.name===name)
   bones.push(tile('bone',name,!choice||!!choice.reason,choice?.reason))
  }
- const blood=partMaterials(i).blood.map(name=>{
+ const blood=[...new Set([...forgeMarks(i,null).map(mark=>forgeMaterial(i,mark)),...partMaterials(i).blood])].map(name=>{
   const rows=bloodChoices(i).filter(x=>x.name===name)
-  return tile('blood',name,!rows.some(x=>!x.reason),rows[0]?.reason||'需要可標記的後綴及已支援的詞池')
+  return tile('blood',name,!rows.some(x=>!x.reason),rows[0]?.reason||'需要可標記的詞綴及已支援的詞池')
  })
  return [...bones,...blood].join('')
 }
 const sides=['prefix','suffix']
 let selection=null
 function clearPick(){selection=null}
+function baseSocketLimit(base){
+ const type=baseMap[base]||''
+ if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave/i.test(type))return 2
+ if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
+ return 0
+}
+function emptySocketCount(i){
+ const slots=i.extra.find(t=>t.startsWith('插槽：'))?.slice(3)
+ if(!slots||slots==='無')return 0
+ if(slots==='空')return 1
+ if(/^S(?:\s+S)*$/i.test(slots))return slots.split(/\s+/).length
+ return null
+}
 function socketState(i){
- const filled=i.extra.some(t=>/符文|rune/i.test(t))
- const line=i.extra.find(t=>/^插槽：/.test(t))
- return filled?'filled':!line||line==='插槽：無'?'none':/^插槽：(S|空)$/i.test(line)?'empty':'unknown'
+ if(i.extra.some(t=>/符文|rune/i.test(t)))return 'filled'
+ const sockets=emptySocketCount(i)
+ return sockets===null?'unknown':sockets?'empty':'none'
 }
 function socketChoices(i){
- const state=socketState(i)
+ const state=socketState(i),sockets=emptySocketCount(i),limit=baseSocketLimit(i.base)
  return [{name:'巧匠石',effect:'增加一個增幅插槽'},...runeList].map(({name,effect},n)=>({
   kind:'socket',name,effect,group:n?'符文 · 護甲效果':'開啟插槽',items:[name],
-  reason:i.block||(!baseMap[i.base]?.startsWith('Boots')?'此部位插槽規則待核對':'')||(state==='unknown'?'匯入插槽狀態待確認':n===0?(state!=='none'?'已經有插槽':''):state==='none'?'請先使用巧匠石':state==='filled'?'已有符文，暫不支援替換':''),
-  run:()=>({...i,extra:[...i.extra.filter(t=>!t.startsWith('插槽：')),n?'插槽：'+name+' · '+effect:'插槽：空']})
+  reason:i.block||(!limit?'此基底沒有已核對的增幅插槽':state==='unknown'?'匯入插槽狀態待確認':n===0?(state==='filled'?'已有鑲嵌物，插槽數量待確認':sockets>=limit?'已達插槽上限':''):!baseMap[i.base]?.startsWith('Boots')?'此部位符文效果待核對':state==='none'?'請先使用巧匠石':state==='filled'?'已有符文，暫不支援替換':''),
+  run:()=>({...i,extra:[...i.extra.filter(t=>!t.startsWith('插槽：')),n?'插槽：'+name+' · '+effect:sockets?'插槽：'+Array(sockets+1).fill('S').join(' '):'插槽：空']})
  }))
 }
 function essenceChoice(i,r,side){
@@ -49,19 +62,41 @@ function essenceChoice(i,r,side){
  const items=[...(side?[crystalOmens[side]]:[]),r.name]
  return {kind:'essence',name:r.name,effect,items,side,rule:r,group:replace?'稀有 · 移除一條並保證新增':'魔法 → 稀有 · 保證新增',
   reason:a.reason||(a.risk?'可能移除保留詞綴':''),
-  hint:replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再加入保證詞綴。':'升級為稀有並加入保證詞綴。',
+  hint:fractureEssence(r)?'移除一條詞綴並加入破裂工藝詞綴（+20% 最大品質）。':replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再加入保證詞綴。':'升級為稀有並加入保證詞綴。',
   rows:(a.removals||[]).map(m=>({remove:i.mods.indexOf(m),p:1/a.removals.length})),
   run:()=>applyEssence(i,r.id,side,locked)}
 }
+function openHistoric(i){
+ const panel=$('historicDialog'),list=$('historicResults'),existing=i.historic||[]
+ list.replaceChildren()
+ $('historicHint').textContent='已褻瀆 '+existing.length+' / 4 次。後續摧毀機率上升，實際百分比及揭露分布尚未知。請選擇欲模擬的結果分支。'
+ for(const [template,lo,hi] of historicPool){
+  if(existing.some(m=>m.template===template))continue
+  const label=document.createElement('label'),value=document.createElement('input'),choose=document.createElement('button')
+  label.textContent=template.replace('{0}','['+lo+'–'+hi+']')
+  value.type='number';value.min=lo;value.max=hi;value.value=lo;value.step='1'
+  choose.textContent='模擬取得'
+  choose.onclick=safe(()=>{
+   if(!value.validity.valid||value.value==='')throw Error('請輸入詞綴合法數值')
+   const text=template.replace('{0}',value.value)
+   panel.close();commitStep({...i,historic:[...existing,{template,value:+value.value,text}],extra:[...i.extra,'褻瀆 · '+text]},['保存良好的顱骨'])
+  })
+  label.append(value,choose);list.append(label)
+ }
+ $('historicDestroy').onclick=safe(()=>{panel.close();commitStep({...i,destroyed:true,block:'珠寶已被摧毀，請復原或建立新基底。'},['保存良好的顱骨'])})
+ panel.showModal()
+}
 function boneChoices(i){
+ if(i.base==='不朽恨意')return [{kind:'bone',name:'保存良好的顱骨',items:['保存良好的顱骨'],group:'不穩定的褻瀆',effect:'最多四次褻瀆，摧毀機率遞增',reason:i.destroyed?'珠寶已被摧毀':i.historicBlocked?'特殊狀態或詞綴數量待核對':(i.historic||[]).length>=4?'已達四次褻瀆上限':'',hint:'選擇已知結果分支，摧毀及揭露機率仍待驗證。',open:()=>openHistoric(i)}]
  const supported=supportsReveal(i)
- const choices=partBones(i).flatMap(name=>sides.map(side=>{
+ const choices=partBones(i).flatMap(name=>[null,...sides].map(side=>{
   const ancient=name.startsWith('古老'),broken=name.startsWith('破碎')
-  const rows=supported?ribPool(i,side,ancient):[]
-  const items=count(i,opposite(side))===rareCap(i)?[name]:[omen(side,'死靈術'),name]
-  return {kind:'bone',name,side,items,group:'揭露'+sideName[side],effect:items.length>1?'搭配'+items[0]:'另一側已滿，省下預兆',
-   hint:'列出首抽機率。揭露後選一條，可用深淵迴響之兆重骰一次。',rows,
-   reason:i.block||(i.rarity!==2?'需要稀有裝備':broken&&i.level>64?'物品等級超過 64':ancient&&i.level<40?'物品等級不足 40':!supported?'此部位褻瀆規則待驗證':i.mods.some(m=>m.desecrated)?'已有褻瀆詞綴':!rows.length?'沒有可用位置或候選':''),
+  const branches=supported?desecrationBranches(i,side,ancient):[]
+  const rows=branches.flatMap(b=>b.rows.map(r=>({...r,p:r.p*b.p})))
+  const items=side?[omen(side,'死靈術'),name]:[name]
+  return {kind:'bone',name,side,items,group:'褻瀆',effect:side?'只揭露'+sideName[side]:'不限方向（未使用預兆）',
+   hint:(i.mods.length===rareCap(i)*2?'滿詞褻瀆將先移除一條隨機可移除詞綴，方向預兆的替換分布為估計。':'列出首抽機率。')+'揭露後選一條，可用深淵迴響之兆重骰一次。',rows,
+   reason:i.block||(i.rarity!==2?'需要稀有裝備':broken&&i.level>64?'物品等級超過 64':ancient&&i.level<40?'物品等級不足 40':!supported?'此部位褻瀆規則待驗證':i.mods.some(m=>m.desecrated)?'已有褻瀆詞綴':branches.some(b=>locked.includes(b.removed))?'可能移除保留詞綴':!rows.length||branches.some(b=>!b.rows.length)?'沒有可用位置或候選':''),
    open:()=>openWell(i,side,ancient,[...items])}
  }))
  const m=i.mods.find(m=>m.desecrated)
@@ -70,14 +105,43 @@ function boneChoices(i){
  return choices
 }
 function bloodChoices(i){
- return partMaterials(i).blood.flatMap(name=>i.mods.filter(m=>m.side==='suffix').map(mod=>{
-  const vial=bloodVialFaction[name]
-  const mark={mod,grade:4,vial},base=forgePreparation(i,[mark],locked)
+ return i.mods.flatMap(mod=>forgeMarks(i,mod).map(mark=>{
+  const name=forgeMaterial(i,mark),base=forgePreparation(i,[mark],locked)
   const rows=base?forgePool(base,mark):[]
-  return {kind:'blood',name,group:'選擇後綴 · 標記並重鑄',effect:mod.text,items:[name],rows,
-   reason:i.block||(i.rarity!==2?'需要稀有裝備':i.level<65?'物品等級需達 65':!bloodFamilies(i).length?'此部位沒有已收錄的鮮血詞綴':locked.includes(mod)?'此詞綴已保留':!rows.length?'不能標記工藝、褻瀆或已有破裂的裝備':''),
-   hint:'重鑄後會破裂。鮮血詞綴依列出的權重估算，實際分布待核對。',run:()=>forgeRoll(i,[mark],locked)}
+  return {kind:'blood',name,group:mark.grade===4?'鮮血標記 · 後綴':'熔爐標記 · '+sideName[mod.side],effect:mod.text,items:[name],rows,
+   reason:i.block||(locked.includes(mod)?'此詞綴已保留':!rows.length?'此詞綴或物品等級無法使用此標記':''),
+   hint:'可同時選擇其他熔爐標記。每件裝備限一個鮮血標記，重鑄結果會破裂。',open:()=>openForge(i,mark)}
  }))
+}
+function openForge(i,initial){
+ const box=$('forgeMarks'),dialog=$('forgeDialog'),controls=[]
+ box.replaceChildren()
+ for(const mod of i.mods){
+  const choices=forgeMarks(i,mod).filter(mark=>{
+   const prepared=forgePreparation(i,[mark],locked)
+   return prepared&&forgePool(prepared,mark).length
+  })
+  if(!choices.length)continue
+  const label=document.createElement('label'),select=document.createElement('select')
+  label.textContent=mod.text||mod.key
+  select.add(new Option('不標記',''))
+  choices.forEach((mark,n)=>select.add(new Option(forgeMaterial(i,mark),String(n))))
+  if(mod===initial.mod)select.value=String(choices.findIndex(m=>m.grade===initial.grade&&m.vial===initial.vial))
+  label.append(select);box.append(label);controls.push({select,choices})
+ }
+ const selected=()=>controls.filter(x=>x.select.value!=='').map(x=>x.choices[+x.select.value])
+ const refresh=()=>{
+  const marks=selected(),valid=forgePreparation(i,marks,locked)
+  $('forgeConfirm').disabled=!valid
+  $('forgeHint').textContent=!valid&&marks.length?'每件裝備限一個鮮血標記，請確認標記組合。':marks.map(m=>materialLabel(forgeMaterial(i,m))).join(' ＋ ')
+  $('forgeConfirm').textContent='重鑄 '+marks.length+' 條'
+ }
+ controls.forEach(({select})=>select.onchange=refresh)
+ $('forgeConfirm').onclick=safe(()=>{
+  const marks=selected(),next=forgeRoll(i,marks,locked)
+  dialog.close();commitStep(next,marks.map(m=>forgeMaterial(i,m)))
+ })
+ refresh();dialog.showModal()
 }
 function omenChoice(i,side,double){
  const type=[null,null,'加冕','提升','廢止','抺除'][action]
@@ -94,7 +158,8 @@ function omenChoice(i,side,double){
 function choicesFor(kind,i=current()){
  if(kind==='socket')return socketChoices(i)
  if(kind==='blood')return bloodChoices(i)
- if(kind==='bone')return boneChoices(i)
+ if(kind==='bone')return boneChoices(i).filter(c=>!c.side)
+ if(kind==='omen'&&selection?.kind==='bone'&&selection.open)return boneChoices(i).filter(c=>c.name===selection.name).map(c=>({...c,label:c.side?omen(c.side,'死靈術'):'不限方向',group:'死靈術之兆'}))
  if(kind==='essence')return essenceRulesFor(i).map(r=>{
   const choice=essenceChoice(i,r)
   if(r.mode==='replace'&&choice.reason)return sides.map(s=>essenceChoice(i,r,s)).find(c=>!c.reason)||choice
@@ -116,7 +181,7 @@ function workshopPreview(i){
  const c=selection
  if(c.kind==='omen')return omenChoice(i,c.side,c.double)
  if(c.kind==='essence')return essenceChoice(i,c.rule,c.side)
- return choicesFor(c.kind,i).find(x=>x.name===c.name&&x.effect===c.effect&&x.side===c.side)
+ return (c.kind==='bone'?boneChoices(i):choicesFor(c.kind,i)).find(x=>x.name===c.name&&x.effect===c.effect&&x.side===c.side)
 }
 function usePick(){
  const c=workshopPreview(current())
@@ -142,7 +207,7 @@ function drawWorkshop(c){
  const i=current(),slot=socketState(i)
  $('tools').insertAdjacentHTML('beforeend',craftTiles(i,c))
  const hints={
-  omen:c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&c.items[0].includes('之兆')?c.items[0]:
+  omen:c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&c.open?(c.side?c.items[0]:'可選擇死靈術之兆'):
    c?.kind==='essence'?'依精髓選擇搭配':action>=2?'選擇'+coins[action]+'的預兆':'目前通貨沒有搭配預兆',
   essence:'選擇精髓與保證詞綴',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
   blood:'選擇後綴並重鑄',bone:'選擇肋骨與揭露方向'}
@@ -158,7 +223,7 @@ function drawWorkshop(c){
  $('preview').innerHTML='<div class="preview-icons">'+c.items.map(name=>materialIcon(name,c.kind)).join('<span aria-hidden="true">＋</span>')+'</div><div class="band">'+esc(title)+'</div>'
  $('hint').textContent=c.reason||c.hint||c.effect
  $('apply').disabled=!!c.reason
- $('apply').textContent=c.reason?'請重新選擇工藝':(c.open?'揭露　':'使用　')+title
+ $('apply').textContent=c.reason?'請重新選擇工藝':(c.kind==='blood'?'選擇標記　':c.open?'揭露　':'使用　')+title
  if(!c.rows?.length||c.reason){
   $('sum').textContent=c.reason?'無法使用':'固定效果'
   $('odds').innerHTML='<p>'+esc(c.reason||c.effect)+'</p>'
