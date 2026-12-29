@@ -2,6 +2,10 @@ param([switch]$Refresh)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $version='1.0.4402.50'
+$appVersion=(Get-Content VERSION -Raw).Trim()
+if($appVersion -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid application version'}
+New-Item -ItemType Directory -Force build | Out-Null
+Set-Content -Encoding utf8NoBOM build/Version.cs ('[assembly: System.Reflection.AssemblyVersion("'+$appVersion+'.0")]')
 $out='build\POECraft'
 if(Get-Process POECraft -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$PSScriptRoot\$out\POECraft.exe" }){
     $out='build\POECraft-next'
@@ -36,7 +40,7 @@ if ($Refresh -or !(Test-Path web/data.js) -or !(Select-String -Quiet -Path web/d
     $abyss=ConvertTo-Json $bones -Depth 12 -Compress
     Set-Content web/data.js "globalThis.POOLS=$json;globalThis.ABYSS=$abyss" -Encoding UTF8
 }
-if ($Refresh -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThis.EQUIPMENT)) {
+if ($Refresh -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThis.EQUIPMENT) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch Grasping_Mail)) {
     if ($Refresh) { python scripts/fetch-equipment.py --refresh } else { python scripts/fetch-equipment.py }
     if ($LASTEXITCODE) { throw 'Equipment download failed' }
     python scripts/generate-equipment.py
@@ -56,8 +60,20 @@ python scripts/cache-fonts.py
 if ($LASTEXITCODE) { throw 'Font cache incomplete' }
 Copy-Item web/* "$out\web" -Recurse -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll desktop\Program.cs
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Program.cs desktop\UpdatePackage.cs desktop\LocalAssets.cs build\Version.cs
 if ($LASTEXITCODE){throw 'Compilation failed'}
-$bundle=@("$out\POECraft.exe","$out\web","$out\WebView2Loader.dll","$out\Microsoft.Web.WebView2.Core.dll","$out\Microsoft.Web.WebView2.WinForms.dll")
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.Update.exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\UpdateHost.cs desktop\UpdatePackage.cs build\Version.cs
+if($LASTEXITCODE){throw 'Updater compilation failed'}
+$bundle=@("$out\POECraft.exe","$out\POECraft.Update.exe","$out\web","$out\WebView2Loader.dll","$out\Microsoft.Web.WebView2.Core.dll","$out\Microsoft.Web.WebView2.WinForms.dll")
 Set-Content build/output.txt $out
 Compress-Archive -Path $bundle -DestinationPath build\POECraft-win-x64.zip -Force
+# Public release excludes the separately licensed local game artwork and Fontin downloads.
+$release=Join-Path $PWD 'build\release'
+$stage=Join-Path $release ('package-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force "$stage\web\artwork-cache","$stage\web\fonts-cache" | Out-Null
+foreach($file in $bundle | Where-Object { $_ -notlike '*\web' }){Copy-Item -LiteralPath $file -Destination $stage}
+Get-ChildItem "$out\web" -File | Copy-Item -Destination "$stage\web"
+Copy-Item "$out\web\artwork-cache\index.js" "$stage\web\artwork-cache"
+Copy-Item "$out\web\fonts-cache\NotoSansTC.ttf","$out\web\fonts-cache\NotoSansTC-OFL.txt" "$stage\web\fonts-cache"
+Compress-Archive -Path "$stage\*" -DestinationPath "$release\POECraft-win-x64.zip" -Force
+Write-Output "Release v$appVersion : $release\POECraft-win-x64.zip"

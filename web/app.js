@@ -321,6 +321,15 @@ function setMarketQuote(name,k,price,source='當前成交'){
  currentMarket?.add(name)
 }
 const bridge=window.chrome?.webview
+$('updateCheck').disabled=!bridge
+$('assetCache').disabled=!bridge
+$('updateCheck').onclick=()=>bridge?.postMessage('updateCheck')
+$('updateInstall').onclick=()=>{
+ $('updateInstall').disabled=true
+ $('updateCheck').disabled=true
+ bridge?.postMessage('updateInstall')
+}
+$('assetCache').onclick=()=>bridge?.postMessage('assetCache')
 $('fetch').onclick=()=>{if(!bridge)return;$('fetch').disabled=true;bridge.postMessage('rates');$('source').textContent='正在讀取流亡2編年史…'}
 $('paste').onclick=()=>{
  $('importText').value=''
@@ -345,6 +354,14 @@ document.addEventListener('keydown',e=>{
 })
 bridge?.addEventListener('message',e=>{
  const n=e.data.indexOf('\n'),kind=e.data.slice(0,n),s=e.data.slice(n+1)
+ if(kind==='updateVersion')$('appVersion').textContent=s
+ if(kind==='updateState'){
+  const split=s.indexOf('\n'),state=s.slice(0,split)
+  $('updateStatus').textContent=s.slice(split+1)
+  $('updateCheck').disabled=state==='checking'||state==='installing'
+  $('updateInstall').disabled=state!=='available'
+ }
+ if(kind==='assetState')$('assetStatus').textContent=s
  if(kind==='item'){
   if($('importDialog').open){$('importText').value=s;$('importError').hidden=true}
   else receive(s)

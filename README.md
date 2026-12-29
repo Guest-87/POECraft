@@ -6,6 +6,8 @@
 
 ## 執行與試用
 
+[下載最新 Windows x64 免安裝版](https://github.com/Guest-87/POECraft/releases/latest)。首次解壓縮後執行 POECraft.exe。程式會自動檢查正式版更新，在「設定與行情」可手動檢查及下載安裝。更新會校驗 GitHub 提供的 SHA-256、保存目前版本備份、替換程式並重新啟動；書籤與本機素材保留。未儲存的模擬進度會結束。
+
 解壓縮整份 POECraft-win-x64.zip，執行 POECraft.exe。需要 .NET Framework 4.8 與 Microsoft Edge WebView2 Runtime。程式未簽章。執行時不需要安裝 pob2。
 
 1. 在「選擇基底」依部位建立普通裝備，或點「匯入裝備」，在視窗貼上文字後按「匯入」。亦可在遊戲內 Ctrl+C、Ctrl+Alt+C 後回到程式按 Ctrl+V，支援台服繁中及英文基底，並保留鞋子精簡匯出格式。多數值與多行複合詞綴依台服詞池辨識，Ctrl+Alt+C 可保留詞綴分組及階級。普通複製若有多種合法分組，會提示使用進階複製。遊戲前景的 Ctrl+N 快速匯入待實機驗證。
@@ -17,7 +19,7 @@
 
 ## 裝備與通貨圖片
 
-已對應 1,828 個基底名稱及 186 種通貨／工藝材料（共 819 個不同圖示）。基底、裝備欄、工藝選單、路線及書籤使用本機預先快取圖檔。圖示 © Grinding Gear Games，來源為[流亡2編年史](https://poe2db.tw/tw/Modifiers)。POECraft 為獨立工具。首次建置下載並校驗 819 張圖檔，執行 EXE 時不需連線取得圖片。GitHub 保存圖片網址對照表及下載工具，原圖檔只保存在本機試用套件及未追蹤的 `web/artwork-cache`。
+已對應 1,828 個基底名稱及 186 種通貨／工藝材料（共 819 個不同圖示）。基底、裝備欄、工藝選單、路線及書籤使用本機預先快取圖檔。圖示 © Grinding Gear Games，來源為[流亡2編年史](https://poe2db.tw/tw/Modifiers)。POECraft 為獨立工具。本機建置會下載及校驗圖檔。公開 Release 包含圖示對照表及下載功能，首次執行由來源下載本機圖示及 Fontin 字型，完成後重新開啟程式即可完整離線顯示。Noto Sans TC 與 OFL 授權隨發布套件提供。原圖檔和 Fontin 僅保存在本機快取及本機試用包。
 
 ## 從原始碼建置
 
@@ -34,6 +36,7 @@ node tests/equipment.js
 node tests/import-composite.js
 node tests/import-special.js
 .\tests\smoke.ps1
+.\tests\update.ps1
 ```
 
 測試另需 Node.js 22 以上，WebView2 測試會連線台服行情頁。建置輸出在 build/POECraft 和 build/POECraft-win-x64.zip。

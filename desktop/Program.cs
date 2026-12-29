@@ -15,14 +15,15 @@ class CraftWindow : Form {
     readonly WebView2 view = new WebView2 { Dock=DockStyle.Fill };
     readonly Timer poll = new Timer { Interval=160 };
     const string Page="https://poecraft.invalid/index.html";
-    bool registered, busy, fetching, fetchingHistory;
+    bool registered, busy, fetching, fetchingHistory, checkingUpdate, installingUpdate, cachingAssets;
+    UpdatePackage.Release availableUpdate;
     [STAThread] static void Main() {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.Run(new CraftWindow());
     }
     CraftWindow() {
-        Text="POECraft  ·  台服做裝工作台";
+        Text="POECraft v"+UpdatePackage.Current+"  ·  台服做裝工作台";
         MinimumSize=new Size(940,680);
         Size=new Size(1360,860);
         StartPosition=FormStartPosition.CenterScreen;
@@ -48,6 +49,9 @@ class CraftWindow : Form {
                 string msg=e.TryGetWebMessageAsString();
                 if(msg=="paste") {try {Send("item",Clipboard.GetText());}catch{Send("error","剪貼簿忙碌，請重試");}}
                 if(msg=="rates") Rates();
+                if(msg=="updateCheck") CheckUpdate();
+                if(msg=="updateInstall") InstallUpdate();
+                if(msg=="assetCache") CacheAssets();
                 if(msg.StartsWith("historyRates\n")) HistoryRates(msg.Substring(13));
             };
             #if SMOKE
@@ -65,6 +69,17 @@ class CraftWindow : Form {
             timeout.Tick+=(o,e)=>{Environment.ExitCode=2;Close();};
             timeout.Start();
 #endif
+#if !SMOKE
+            core.NavigationCompleted+= (o,e)=>{
+                if(e.IsSuccess){
+                    Send("updateVersion","v"+UpdatePackage.Current);
+                    CheckUpdate();
+                    CacheAssets();
+                }
+            };
+#else
+            core.NavigationCompleted+=(o,e)=>Send("updateVersion","v"+UpdatePackage.Current);
+#endif
             core.Navigate(Page);
             poll.Tick+=(o,e)=>{
                 bool game=Game(GetForegroundWindow());
@@ -80,6 +95,59 @@ class CraftWindow : Form {
     }
     void Send(string type,string value){
         if(!IsDisposed && view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsString(type+"\n"+value);
+    }
+    async void CheckUpdate(){
+        if(checkingUpdate||installingUpdate)return;
+        checkingUpdate=true;
+        availableUpdate=null;
+        Send("updateState","checking\n正在檢查 GitHub 最新正式版…");
+        try{
+            availableUpdate=await UpdatePackage.Latest();
+            if(availableUpdate==null)Send("updateState","current\n已是最新版本 v"+UpdatePackage.Current);
+            else Send("updateState","available\n可更新至 v"+availableUpdate.Version);
+        }catch(Exception ex){Send("updateState","error\n檢查更新失敗："+ex.Message);}
+        finally{checkingUpdate=false;}
+    }
+    async void CacheAssets(){
+        if(cachingAssets||installingUpdate)return;
+        cachingAssets=true;
+        Send("assetState","正在檢查本機圖示及字型…");
+        try{
+            int failed=await LocalAssets.Fetch(Path.Combine(Application.StartupPath,"web"),s=>Send("assetState",s));
+            Send("assetState",failed==0?"本機圖示與字型已備妥；首次下載後重開即可完整顯示。":"部分素材下載失敗（"+failed+" 項），可按下載重試。");
+        }catch(Exception ex){Send("assetState","素材下載失敗："+ex.Message);}
+        finally{cachingAssets=false;}
+    }
+    async void InstallUpdate(){
+        if(installingUpdate||checkingUpdate||availableUpdate==null)return;
+        if(cachingAssets){Send("updateState","available\n本機素材正在處理，完成後即可更新。");return;}
+        var release=availableUpdate;
+        installingUpdate=true;
+        string install=Application.StartupPath;
+        try{
+            // The helper must run from a separate file because Windows locks running executables.
+            string stage=Path.Combine(install,".poecraft-update-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stage);
+            string archive=Path.Combine(stage,"update.zip"),payload=Path.Combine(stage,"payload");
+            await UpdatePackage.Download(release,archive,s=>Send("updateState","installing\n"+s));
+            Send("updateState","installing\n正在驗證並解壓更新…");
+            await Task.Run(()=>UpdatePackage.Extract(archive,payload,release.Version));
+            await Task.Run(()=>UpdatePackage.KeepLocalAssets(install,payload));
+            if(MessageBox.Show(this,"已驗證 v"+release.Version+" 更新套件。\n現在重啟以完成更新？未儲存的模擬進度將結束，書籤會保留。",
+                "POECraft 更新",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK){
+                Send("updateState","available\n更新已取消，可稍後重新下載。");return;
+            }
+            string helper=Path.Combine(stage,"POECraft.Update.exe");
+            File.Copy(Path.Combine(install,"POECraft.Update.exe"),helper);
+            var process=Process.Start(new ProcessStartInfo(helper){
+                WorkingDirectory=stage,UseShellExecute=false,
+                Arguments="\""+install+"\" "+Process.GetCurrentProcess().Id+" "+release.Version
+            });
+            if(process==null)throw new InvalidOperationException("無法啟動更新程式。");
+            process.Dispose();
+            Close();
+        }catch(Exception ex){Send("updateState","available\n更新失敗，原版本仍可使用："+ex.Message);}
+        finally{installingUpdate=false;}
     }
     async void Rates(){
         if(fetching)return;
