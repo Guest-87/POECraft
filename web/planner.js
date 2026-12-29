@@ -7,13 +7,13 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
  if(start.block)throw Error(start.block)
  if(!Number.isFinite(limit)||limit<=0)throw Error('請設定正數預算')
  if(achieved(start,goals,need))throw Error('目前已達標，無須消耗通貨')
- const rows=POOLS[baseMap[start.base]]
+ const rows=POOLS[baseMap[start.base]],cap=magicOnly(baseMap[start.base])?1:rareCap(start)
  const possible=goals.filter(g=>matches(start,g)||rows.find(f=>f.key===g.key)?.tiers.some(t=>
    t.ilvlReq<=start.level&&(!g.tier||t.displayTier<=g.tier)&&ranges(t)[0][1]>=g.min))
  if(possible.length<need)throw Error('物品等級或數值限制使目標無法達成')
  if(need===goals.length){
   const wanted=goals.map(g=>rows.find(f=>f.key===g.key))
-  if(new Set(wanted.map(f=>f.id)).size<wanted.length||['prefix','suffix'].some(s=>wanted.filter(f=>f.side===s).length>3))
+  if(new Set(wanted.map(f=>f.id)).size<wanted.length||['prefix','suffix'].some(s=>wanted.filter(f=>f.side===s).length>cap))
    throw Error('目標互斥或超過可用位置')
  }
  const strategies=[
@@ -33,8 +33,14 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
    for(let step=0;step<36;step++){
     let a
     if(i.rarity===0)a=0
-    else if(i.rarity===1)a=i.mods.length<2?1:2
-    else if(i.mods.length<6&&!(early&&i.mods.length))a=3
+    else if(i.rarity===1){
+     if(i.mods.length<2)a=1
+     else if(!magicOnly(baseMap[i.base]))a=2
+     else if(replace)a=4
+     else if(renew){i=create(start.base,start.level);a=0}
+     else break
+    }
+    else if(i.mods.length<cap*2&&!(early&&i.mods.length))a=3
     else if(replace)a=5
     else if(renew){i=create(start.base,start.level);a=0}
     else break
@@ -47,7 +53,7 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
      const removed=removable[Math.floor(random()*removable.length)]
      next={...i,mods:i.mods.filter(m=>m!==removed)}
     }
-    const choices=pool(next,a<2?1:3,floorFor(a,grade))
+    const choices=a===4?outcomes(next,a,grade):pool(next,a<2?1:rareCap(next),floorFor(a,grade))
     if(!choices.length)break
     i=roll(next,a,choices,random)
     cost+=prices[a]

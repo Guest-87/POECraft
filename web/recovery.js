@@ -4,17 +4,19 @@ function repairGraph(start,goals,prices){
  const families=allFamilies(start)
  const wanted=goals.map(g=>({g,f:families.find(f=>f.key===g.key)}))
  const blood=wanted.find(x=>x.f?.blood)
- const targets=wanted.filter(x=>x.f?.side==='prefix'&&!x.f.abyss)
- if(start.block||start.rarity!==0||start.mods.length||start.level<65||!blood||targets.length!==2||
+ const targets=wanted.filter(x=>x.f&&!x.f.abyss&&!x.f.essenceOnly)
+ if(start.block||start.rarity!==0||start.mods.length||rareCap(start)!==3||start.level<65||!blood||targets.length!==2||
     goals.length!==3||targets[0].f.id===targets[1].f.id)return null
  const states=[],seen=new Map(),missing=new Set(),cache=new Map()
- const key=m=>m.id+(m.hit?'✓':'')+(m.crafted?'*':'')
+ let truncated=false
+ const key=m=>m.id+(m.hit?'✓':'')+(m.crafted?'*':'')+(m.desecrated?'~':'')
  const ids=mods=>mods.map(key).sort().join(',')
- const suffix=m=>m.side==='suffix'
+ const suffix=m=>m.side==='suffix',suffixLimit=Math.max(2,targets.filter(x=>x.f.side==='suffix').length+1)
  function intern(rarity,mods){
-  if(mods.filter(suffix).length>2||mods.length>3&&mods.filter(m=>m.hit).length<2)return -1
+  if(mods.filter(suffix).length>suffixLimit||mods.length>3&&mods.filter(m=>m.hit).length<2)return -1
   const id=rarity+':'+ids(mods)
   if(!seen.has(id)){
+   if(states.length>=15000){truncated=true;return -1}
    seen.set(id,states.length)
    states.push({item:{...start,rarity,mods},actions:[],label:rarities[rarity]+' · '+(mods.map(m=>m.text).join('、')||'空白')})
   }
@@ -54,20 +56,23 @@ function repairGraph(start,goals,prices){
    if(Math.abs([...edges.values()].reduce((a,b)=>a+b,0)-1)>1e-7)throw Error('補救分支機率異常')
    state.actions.push({items,cost:items.reduce((v,n)=>v+priceOf(prices,n),0),edges:[...edges]})
   }
-  const temp=mods.find(suffix)
+  const temp=mods.find(m=>suffix(m)&&!m.hit&&!m.crafted&&!m.desecrated)
   if(i.rarity===2&&good===2&&temp){
-   const mark={mod:temp,grade:4},next=forgePreparation(i,[mark])
-   if(next)offer([forgeMaterials[4]],add=>{
-    const p=targetChance(forgePool(next,mark),blood.g)
-    add(-2,p);add(-1,1-p)
-   })
+   for(const mark of bloodMarks(i,temp,blood.f)){
+    const next=forgePreparation(i,[mark])
+    if(next)offer([forgeMaterial(i,mark)],add=>{
+     const p=targetChance(forgePool(next,mark),blood.g)
+     add(-2,p);add(-1,1-p)
+    })
+   }
    continue
   }
-  if(i.rarity===2&&good===1&&temp&&count(i,'prefix')<3){
-   const target=targets.find(x=>!mods.some(m=>m.hit&&m.id===x.f.id))
-   if(!mods.some(m=>m.id===target.f.id))for(const ancient of [false,true]){
-    offer([omen('prefix','死靈術'),ribs[+ancient]],add=>{
-     const p=revealChance(ribPool(i,'prefix',ancient),target.g)
+  if(i.rarity===2&&good===1&&temp&&supportsReveal(i)){
+   const target=targets.find(x=>!mods.some(m=>m.hit&&m.id===x.f.id)),side=target.f.side
+   if(count(i,side)<rareCap(i)&&!mods.some(m=>m.id===target.f.id))for(const ancient of [false,true]){
+    const items=[...(count(i,opposite(side))===rareCap(i)?[]:[omen(side,'死靈術')]),boneFor(i,ancient)]
+    offer(items,add=>{
+     const p=revealChance(ribPool(i,side,ancient),target.g)
      const m={...target.f,hit:true,desecrated:true,text:target.f.title+'達標'}
      add(intern(2,[...mods,m]),p);add(-1,1-p)
     })
@@ -84,7 +89,7 @@ function repairGraph(start,goals,prices){
   // Only guaranteed threshold hits. A crafted affix does not grant a natural tier.
   if(i.rarity>0&&!mods.some(m=>m.crafted))for(const {f,g} of targets){
    if(g.tier||mods.some(m=>m.id===f.id))continue
-   for(const rule of ESSENCE_RULES.filter(r=>r.family===f.id&&r.range[0]>=g.min)){
+   for(const rule of essenceRulesFor(i).filter(r=>r.family===f.id&&essenceFamily(i,r)?.key===f.key&&r.range[0]>=g.min)){
     for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){
      const analysis=essenceAnalysis(i,rule.id,side)
      if(!analysis.legal)continue
@@ -117,7 +122,7 @@ function repairGraph(start,goals,prices){
    }
   }
  }
- return {states,missing:[...missing]}
+ return {states,missing:[...missing],truncated}
 }
 
 // Minimize (round expense + replacement fee) / success probability.

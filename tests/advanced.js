@@ -9,6 +9,8 @@ global.allFamilies=()=>families
 global.count=(i,s)=>i.mods.filter(m=>m.side===s).length
 global.matches=(i,g)=>i.mods.some(m=>m.key===g.key&&m.value>=g.min)
 global.grades=['','高階','完美']
+global.rareCap=()=>3
+global.bloodVialFaction={}
 global.directed=()=>[]
 global.targetChance=()=>0
 vm.runInThisContext(fs.readFileSync('web/advanced.js','utf8'))

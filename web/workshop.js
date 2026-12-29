@@ -10,21 +10,6 @@ const runeList=[
 const socketNames=['巧匠石',...runeList.map(r=>r.name)]
 const sections={omen:'預兆',essence:'精髓',socket:'插槽'}
 const extraCraftNames=['破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
-function partMaterials(i){
- const type=baseMap[i.base]||i.itemClass||''
- if(/Boots|Helmet|Gloves|Body.Armour|Shield|Focus|Foci|Targes|Bucklers|鞋|靴|頭盔|手套|胸甲|身體護甲|盾牌|法器/i.test(type))return {bone:'肋骨',blood:[forgeMaterials[4]]}
- if(/Amulet|項鍊/i.test(type))return {bone:'鎖骨',blood:['瑞瑟瓦的血瓶','瑟薇拉的血瓶']}
- if(/Ring|戒指/i.test(type))return {bone:'鎖骨',blood:['瑞瑟瓦的血瓶']}
- if(/Belt|腰帶/i.test(type))return {bone:'鎖骨',blood:['瑟薇拉的血瓶']}
- if(/Quiver|箭袋/i.test(type))return {bone:'顎骨',blood:[]}
- if(/Weapon|Bow|Crossbow|Sword|Axe|Mace|Staff|Stave|Wand|Sceptre|Spear|Dagger|Claw|Flail|Talisman|Trap|武器|弓|劍|斧|錘|杖|矛|匕首|爪/i.test(type))return {bone:'顎骨',blood:['科馬凱的血瓶']}
- if(/Jewel|珠寶|Ruby|Emerald|Sapphire|Diamond/i.test(type))return {bone:'顱骨',blood:[]}
- return {blood:[]}
-}
-function partBones(i){
- const {bone}=partMaterials(i)
- return !bone?[]:bone==='顱骨'?['保存良好的顱骨']:['破碎的','保存良好的','古老的'].map(p=>p+bone)
-}
 function craftTiles(i,c){
  const tile=(kind,name,disabled,title)=>'<button data-section="'+kind+'" data-material="'+esc(name)+'" '+(disabled?'disabled':'')+' title="'+esc(title||name)+'" class="'+(c?.kind===kind&&c.name===name?'active':'')+'">'+craftIcon(kind)+esc(name)+'</button>'
  const bones=partBones(i).map(name=>{
@@ -69,11 +54,11 @@ function essenceChoice(i,r,side){
   run:()=>applyEssence(i,r.id,side,locked)}
 }
 function boneChoices(i){
- const supported=!!baseMap[i.base]&&!!ABYSS[baseMap[i.base]]&&!jewelPool(baseMap[i.base])
+ const supported=supportsReveal(i)
  const choices=partBones(i).flatMap(name=>sides.map(side=>{
   const ancient=name.startsWith('古老'),broken=name.startsWith('破碎')
   const rows=supported?ribPool(i,side,ancient):[]
-  const items=count(i,opposite(side))===3?[name]:[omen(side,'死靈術'),name]
+  const items=count(i,opposite(side))===rareCap(i)?[name]:[omen(side,'死靈術'),name]
   return {kind:'bone',name,side,items,group:'揭露'+sideName[side],effect:items.length>1?'搭配'+items[0]:'另一側已滿，省下預兆',
    hint:'列出首抽機率。揭露後選一條，可用深淵迴響之兆重骰一次。',rows,
    reason:i.block||(i.rarity!==2?'需要稀有裝備':broken&&i.level>64?'物品等級超過 64':ancient&&i.level<40?'物品等級不足 40':!supported?'此部位褻瀆規則待驗證':i.mods.some(m=>m.desecrated)?'已有褻瀆詞綴':!rows.length?'沒有可用位置或候選':''),
@@ -86,7 +71,7 @@ function boneChoices(i){
 }
 function bloodChoices(i){
  return partMaterials(i).blood.flatMap(name=>i.mods.filter(m=>m.side==='suffix').map(mod=>{
-  const vial={'科馬凱的血瓶':'conquerors_karui_mod','艾爾德拉的血瓶':'conquerors_ezomyte_mod','瑞瑟瓦的血瓶':'conquerors_maraketh_mod','瑟薇拉的血瓶':'conquerors_vampire_mod'}[name]
+  const vial=bloodVialFaction[name]
   const mark={mod,grade:4,vial},base=forgePreparation(i,[mark],locked)
   const rows=base?forgePool(base,mark):[]
   return {kind:'blood',name,group:'選擇後綴 · 標記並重鑄',effect:mod.text,items:[name],rows,
@@ -100,7 +85,7 @@ function omenChoice(i,side,double){
  const draw=item=>normalize(outcomes(item,action,grade).filter(o=>!side||(action>=4?item.mods[o.remove]:o.f).side===side))
  const rows=draw(i)
  const reason=!rows.length?'沒有符合的詞綴':rows.some(o=>locked.includes(i.mods[o.remove]))?'可能移除保留詞綴':
-  double&&(side?count(i,side)>1:i.mods.length>4)?'至少需要兩個符合方向的空位':''
+  double&&(side?count(i,side)>rareCap(i)-2:i.mods.length>rareCap(i)*2-2)?'至少需要兩個符合方向的空位':''
  return {kind:'omen',side,double,items,name:items[0],rows,reason,group:'選擇一種方向',
   effect:coins[action]+(action>=4?'只移除':'只新增')+(sideName[side]||'詞綴'),
   hint:double?'新增兩條，以下為首抽機率。第二抽依第一抽結果重算。':'',

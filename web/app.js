@@ -68,7 +68,7 @@ function filterFamilies(){
  rows().forEach((f,n)=>{
   const side=sideName[f.side]
   if(!side)return
-  const category=(f.blood?'血鍛':f.abyss?'褻瀆':'普通')+side
+  const category=(f.blood?'血鍛':f.abyss?'褻瀆':f.essenceOnly?'精髓':'普通')+side
   const label='【'+category+'】'+f.title
   const search=[label,f.name,f.id,...f.tiers.map(t=>t.statText)].join(' ').toLowerCase()
   if(!terms.every(term=>search.includes(term)))return
@@ -76,7 +76,7 @@ function filterFamilies(){
   groups.get(category).push(new Option(label,String(n)))
  })
  select.replaceChildren()
- for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴']){
+ for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴']){
   if(!groups.has(category))continue
   const group=document.createElement('optgroup')
   group.label=category
@@ -198,7 +198,7 @@ $('undo').onclick=()=>rewind(log.length-1)
 $('reset').onclick=()=>rewind(0)
 $('batch').onclick=safe(()=>{
  if(!goals.length)throw Error('請先在右側新增目標')
- if(goals.some(g=>rows().find(f=>f.key===g.key)?.abyss))throw Error('特殊工藝目標請使用路線規劃')
+ if(goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly)))throw Error('特殊工藝目標請使用路線規劃')
  let hits=0
  for(let n=0;n<10000;n++)if(achieved(roll(current(),action,options),goals,need))hits++
  $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'
@@ -251,9 +251,8 @@ $('calc').onclick=safe(()=>{
  invalidate()
  if(plannerMode==='route'){showRoutePlan();return}
  showGuide()
- if(!baseMap[current().base]?.startsWith('Boots'))return
  const context=planningContext()
- if(!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>rows().find(f=>f.key===g.key)?.abyss)||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
+ if(!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly))||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
  $('legacy').hidden=false
  const table=coins.map((_,a)=>prices[coinIndex(a)])
  const results=compareRoutes(current(),goals,need,locked,table,context.limit,restart,preference,Math.random,grade)

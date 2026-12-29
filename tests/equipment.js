@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
-for(const name of ['data','bases','engine','planner','abyss','advanced'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
+for(const name of ['data','bases','engine','planner','abyss','advanced','mixed','recovery'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
 initPools()
 assert(Object.keys(equipmentCatalog).length>=63)
 let tested=0
@@ -37,3 +37,59 @@ assert(bloodFamilies(amulet).some(f=>f.factions.includes('conquerors_vampire_mod
 assert(ribPool({...helmet,rarity:2},'prefix').length)
 assert(ribPool({...amulet,rarity:2},'suffix').length)
 console.log('PASS',tested,'catalog pools, Taiwan bases, odds, rarity limits, essence, blood and desecration')
+
+const priceMap=Object.fromEntries([...coins,...grades.slice(1).flatMap(g=>coins.map(c=>g+c)),...materials,...advancedMaterials].map(name=>[name,1]))
+function goalFor(f){return {key:f.key,title:f.title,tier:0,min:0}}
+function routeFor(item,goals,map=priceMap){const result=mixedSearch(item,goals,goals.length,[],map,Infinity,0,{stateLimit:4000});assert(result.paths.length,item.base+' '+goals.map(g=>g.title));return result.paths[0]}
+for(const [slug,bone,forge] of [['Helmets_str','保存良好的肋骨','無救皮革'],['Body_Armours_str','保存良好的肋骨','無救皮革'],['Gloves_dex','保存良好的肋骨','無救皮革'],['Rings','保存良好的鎖骨','燦燿金錠'],['Belts','保存良好的鎖骨','無救皮革'],['Amulets','保存良好的鎖骨','燦燿金錠'],['Bows','保存良好的顎骨','緋紅鐵錠'],['Tower_Shields','保存良好的肋骨','無救皮革'],['Quivers','保存良好的顎骨','緋紅鐵錠']]){
+ const i=create(Object.keys(equipmentCatalog[slug].bases)[0],82),rare={...i,rarity:2}
+ assert.equal(boneFor(i),bone);assert.equal(forgeMaterial(i,{grade:1}),forge)
+ const f=POOLS[slug].find(f=>f.tiers.some(t=>t.ilvlReq<=82&&t.weight>0&&ranges(t)[0][1]>=0))
+ assert(achieved(routeFor(i,[goalFor(f)]).path.at(-1).after,[goalFor(f)],1))
+ const abyss=ABYSS[slug].find(f=>f.tiers.some(t=>t.ilvlReq<=82&&t.weight>0&&ranges(t)[0][1]>=0))
+ const abyssRoute=routeFor(rare,[goalFor(abyss)])
+ assert(abyssRoute.path.some(s=>s.items.includes(bone)||s.items.includes(boneFor(i,true))))
+ const blood=bloodFamilies(i).find(f=>bloodMarks(i,null,f).length&&ranges(f.tiers[0])[0][1]>=0)
+ if(blood){const junk=POOLS[slug].find(f=>f.side==='suffix'&&f.id!==blood.id),prepared={...rare,mods:[{id:junk.id,key:junk.key,side:'suffix',value:1,tier:1}]};const route=routeFor(prepared,[goalFor(blood)]);assert(route.path.some(s=>s.forge?.some(m=>m.grade===4&&s.items.includes(forgeMaterial(i,m)))))}
+}
+// Same material carries a different guarantee depending on the actual slot.
+const helmRule=essenceRulesFor(helmet).find(r=>r.name==='高階肉體精髓'&&r.family==='IncreasedLife')
+assert.equal(helmRule.range[0],120)
+const life=POOLS.Helmets_str.find(f=>f.id==='IncreasedLife'),blood=bloodFamilies(helmet).find(f=>f.id==='ShrinesBecomeVampireShrines'),abyss=ABYSS.Helmets_str.find(f=>f.id==='PresenceRadius')
+const junk=POOLS.Helmets_str.find(f=>f.side==='suffix'&&f.id!==blood.id&&f.id!==abyss.id)
+const start={...helmet,rarity:1,mods:[{id:junk.id,key:junk.key,side:junk.side,value:1,tier:1}]}
+const goals=[{...goalFor(life),min:120},goalFor(blood),goalFor(abyss)],mixedPrices={...Object.fromEntries(Object.keys(priceMap).map(n=>[n,100])),'高階肉體精髓':.01,'艾爾德拉的血瓶':1,'右旋死靈術之兆':.01,'古老的肋骨':.01,'深淵迴響之兆':.01,'光明之兆':.01,'無效石':.01}
+const mixed=routeFor(start,goals,mixedPrices),usage=routeQuantities(mixed.path,0)
+assert(achieved(mixed.path.at(-1).after,goals,3))
+assert(mixed.path.some(s=>s.items.includes('高階肉體精髓'))&&mixed.path.some(s=>s.items.includes('艾爾德拉的血瓶'))&&mixed.path.some(s=>s.items.includes(boneFor(helmet))||s.items.includes(boneFor(helmet,true))))
+assert(Math.abs(mixed.expected-usage.totals.reduce((v,[name,n])=>v+mixedPrices[name]*n,0))<1e-8)
+console.log('PASS mixed helmet crafting:',mixed.path.map(s=>s.title).join(' → '),mixed.expected.toFixed(4))
+const jewel=create(Object.keys(equipmentCatalog.Ruby.bases)[0],82)
+assert.equal(rareCap(jewel),2);assert.equal(forgeMaterial(jewel,{grade:0}),'粗劣血石');assert.equal(forgeMaterial(jewel,{grade:1}),null)
+assert(ribPool({...jewel,rarity:2},'prefix').length>0)
+const jewelAbyss=ABYSS.Ruby.find(f=>f.tiers.some(t=>t.weight>0&&ranges(t)[0][1]>=0));const jewelReveal=routeFor({...jewel,rarity:2},[goalFor(jewelAbyss)])
+assert(jewelReveal.path.some(s=>s.items.includes('保存良好的顱骨')))
+const timeLost=create(Object.keys(equipmentCatalog['Time-Lost_Ruby'].bases)[0],82);assert.equal(ribPool({...timeLost,rarity:2},'prefix').length,0)
+const jGoals=POOLS.Ruby.filter(f=>f.side==='prefix').slice(0,3).map(goalFor)
+assert(mixedSearch(jewel,jGoals,3,[],priceMap,Infinity,0).reason)
+const flask=create(Object.keys(equipmentCatalog.Life_Flasks.bases)[0],82),flaskGoals=['prefix','suffix'].map(side=>goalFor(POOLS.Life_Flasks.find(f=>f.side===side&&f.tiers.some(t=>t.ilvlReq<=82&&ranges(t)[0][1]>=0))))
+const flaskRoute=routeFor(flask,flaskGoals)
+assert(flaskRoute.path.every(s=>s.after.rarity<=1&&s.after.mods.length<=2))
+assert(flaskRoute.path.every(s=>!s.items.some(n=>/富豪石|崇高石|褻瀆|血瓶|破裂石/.test(n))))
+const dual= bloodFamilies(amulet).find(f=>f.factions.length===1),mark=bloodMarks(amulet,{side:'suffix'},dual)
+assert.equal(mark.length,1)
+assert.equal(forgeMaterial(amulet,mark[0]),dual.factions[0]==='conquerors_maraketh_mod'?'瑞瑟瓦的血瓶':'瑟薇拉的血瓶')
+console.log('PASS cross-equipment mixed routes, distinct vial factions, jewel/flask capacity and materials')
+
+const essenceOnly=allFamilies(helmet).find(f=>f.essenceOnly&&essenceRulesFor(helmet).some(r=>r.mode==='upgrade'&&essenceFamily(helmet,r)?.key===f.key&&!ambiguousEssence(helmet,r)))
+assert(essenceOnly);{const rule=essenceRulesFor(helmet).find(r=>r.mode==='upgrade'&&essenceFamily(helmet,r)?.key===essenceOnly.key&&!ambiguousEssence(helmet,r));const chosenGoal=goalFor(essenceOnly);const route=routeFor({...helmet,rarity:1},[chosenGoal],{[rule.name]:1});assert.deepEqual(route.path[0].items,[rule.name]);assert(achieved(route.path.at(-1).after,[chosenGoal],1))}
+const belt80=create('華麗腰帶',80),fire=allFamilies(belt80).find(f=>f.id==='FireResistance');const impossible=mixedSearch(belt80,[{...goalFor(fire),tier:1}],1,[],priceMap,Infinity,0);assert.equal(impossible.expanded,0);assert.match(impossible.reason,/物品等級/)
+
+const belt=create('華麗腰帶',82),beltLife=allFamilies(belt).find(f=>f.id==='IncreasedLife'),beltFire=allFamilies(belt).find(f=>f.id==='FireResistance'),beltBlood=bloodFamilies(belt).find(f=>f.id==='AdditionalCharm')
+const beltGoals=[{...goalFor(beltLife),min:120},{...goalFor(beltFire),tier:1},goalFor(beltBlood)]
+const graphPrices={'蛻變石':1,'高階蛻變石':2,'增幅石':1,'富豪石':1,'崇高石':1,'無效石':1,'混沌石':1,'高階肉體精髓':2,'瑟薇拉的血瓶':2}
+const graph=repairGraph(belt,beltGoals,graphPrices),policy=solveRepair(graph,1)
+assert(policy&&graph.states.some(s=>s.actions.some(a=>a.items.includes('瑟薇拉的血瓶'))))
+for(const state of graph.states)for(const action of state.actions){assert(Math.abs(action.edges.reduce((sum,[,p])=>sum+p,0)-1)<1e-7);if(action.items.includes('瑟薇拉的血瓶')){assert(state.item.mods.some(m=>m.id==='FireResistance'&&m.hit));assert(state.item.mods.some(m=>m.side==='suffix'&&!m.hit))}}
+assert(Math.abs(policy.expected-policy.usage.reduce((sum,[name,n])=>sum+graphPrices[name]*n,0)-policy.swaps)<1e-7)
+console.log('PASS belt adaptive policy with one prefix, one preserved suffix and one blood suffix')
