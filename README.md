@@ -65,6 +65,7 @@ node tests/community-weights.js
 node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js
+node tests/craft-record.js
 .\tests\smoke.ps1
 .\tests\update.ps1
 .\tests\installer.ps1
@@ -77,3 +78,9 @@ node tests/recovery.js
 - [開發進度](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發同步.md)
 - [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/做裝規劃演算法.md)
 - [問題回報](https://github.com/Guest-87/POECraft/issues)
+
+### 實戰做裝紀錄
+
+先載入實際裝備並設定目標。按上方「實戰紀錄」，以目前裝備建立計畫並選填底材實付金額。遊戲內完成工藝後，從計畫按「匯入本次工藝結果」，貼上同一件裝備的進階複製文字。確認差異、通貨數量和本次實付 D 後入帳。空白價格表示未知，零代表確認無支出。
+
+多筆計畫及歷程保存在本機應用程式。可復原最近一筆入帳，或載入最新紀錄重新規劃。模擬中的通貨消耗不會寫入實戰紀錄。現階段支援同基底、同物等的製作追蹤。
