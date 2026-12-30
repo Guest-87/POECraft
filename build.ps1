@@ -42,10 +42,10 @@ if ($Refresh -or !(Test-Path web/data.js) -or !(Select-String -Quiet -Path web/d
     $abyss=ConvertTo-Json $bones -Depth 12 -Compress
     Set-Content web/data.js "globalThis.POOLS=$json;globalThis.ABYSS=$abyss" -Encoding UTF8
 }
-if ($Refresh -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThis.EQUIPMENT) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch Grasping_Mail)) {
+if ($Refresh -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThis.EQUIPMENT) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch Grasping_Mail) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch englishTemplate) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch corruptions)) {
     if ($Refresh) { python scripts/fetch-equipment.py --refresh } else { python scripts/fetch-equipment.py }
     if ($LASTEXITCODE) { throw 'Equipment download failed' }
-    python scripts/generate-equipment.py
+    if ($Refresh) { python scripts/generate-equipment.py --refresh-english } else { python scripts/generate-equipment.py }
     if ($LASTEXITCODE) { throw 'Equipment data generation failed' }
 }
 if ($Refresh -or !(Test-Path web/artwork.js)) {

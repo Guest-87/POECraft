@@ -89,8 +89,8 @@ function matchingTiers(f,level,value){
 }
 // Older shoe pools from PoB use English stat text. Match them to the corresponding
 // Taiwan template by family, side, level and the complete set of numeric bounds.
-function catalogTemplates(slug,f,t){
- if(t.template)return [t.template]
+function catalogTiers(slug,f,t){
+ if(t.template)return [t]
  const entry=globalThis.EQUIPMENT?.[slug]
  if(!entry)return []
  const source=f.blood?entry.blood:f.abyss?entry.abyss:entry.normal
@@ -104,8 +104,9 @@ function catalogTemplates(slug,f,t){
   families=families.filter(row=>row.name.includes(ailment))
  }
  return families.flatMap(row=>row.tiers.filter(other=>
-  other.ilvlReq===t.ilvlReq&&JSON.stringify(ranges(other))===JSON.stringify(ranges(t))).map(other=>other.template))
+  other.ilvlReq===t.ilvlReq&&JSON.stringify(ranges(other))===JSON.stringify(ranges(t))))
 }
+function catalogTemplates(slug,f,t){return catalogTiers(slug,f,t).map(other=>other.template)}
 function legacyTemplate(t){
  let index=0
  const bounds=ranges(t)
@@ -121,7 +122,8 @@ function legacyTemplate(t){
  return index===bounds.length?text:null
 }
 function templatesFor(slug,f,t){
- const templates=catalogTemplates(slug,f,t)
+ const localized=catalogTiers(slug,f,t)
+ const templates=localized.flatMap(other=>[other.template,other.englishTemplate])
  const legacy=legacyTemplate(t)
  if(legacy)templates.push(legacy)
  // Existing compact exports use simplified localized one-value labels.
@@ -155,6 +157,15 @@ function importFlags(meta){
   blood:/鮮血|血鍛|bloodmark/i.test(meta)
  }
 }
+function localizedImportText(slug,f,t,source,values,rule){
+ if(!/[a-z]/i.test(source))return source
+ if(f.blood&&!t.template)return t.statText
+ if(!rule&&!f.localizedTitle&&!f.blood&&values.length===1)return importedModText(f,source,values)
+ const templates=rule?[rule.template]:catalogTemplates(slug,f,t)
+ const distinct=[...new Set(templates.filter(Boolean))]
+ if(distinct.length!==1)return source
+ return distinct[0].replace(/\{(\d+)\}/g,(_,n)=>String(values[+n]))
+}
 function importCandidates(item,source,meta=''){
  const slug=baseMap[item.base],flags=importFlags(meta)
  const ordinary=POOLS[slug]||[]
@@ -172,8 +183,12 @@ function importCandidates(item,source,meta=''){
   if(flags.side&&flags.side!==f.side)continue
   for(const t of f.tiers){
    if(t.ilvlReq>item.level||flags.tier&&flags.tier!==t.displayTier)continue
-   if(f.blood&&!t.template&&normalizeModText(t.statText)===normalizeModText(source)){
-    add(f,t,ranges(t).map(([lo])=>lo));continue
+   if(f.blood&&!t.template){
+    const fixed=globalThis.EQUIPMENT?.[slug]?.blood.find(row=>row.id===f.id&&row.side===f.side&&row.name===f.name)
+    const texts=[t.statText,...(fixed?.tiers||[]).map(t=>t.englishTemplate)].filter(Boolean)
+    if(texts.some(text=>normalizeModText(text)===normalizeModText(source))){
+     add(f,t,ranges(t).map(([lo])=>lo));continue
+    }
    }
    for(const template of templatesFor(slug,f,t)){
     const values=templateMatcher(template)(source)
@@ -186,7 +201,7 @@ function importCandidates(item,source,meta=''){
    if(!rule.template||flags.side&&rule.side!==flags.side)continue
    const f=essenceFamily(item,rule)
    if(!f)continue
-   const values=templateMatcher(rule.template)(source)
+   const values=templateMatcher(rule.template)(source)||(rule.englishTemplate&&templateMatcher(rule.englishTemplate)(source))
    if(!values||values.length!==rule.ranges.length||!values.every((v,n)=>v>=rule.ranges[n][0]&&v<=rule.ranges[n][1]))continue
    add(f,{displayTier:null},values,rule)
   }
@@ -196,7 +211,7 @@ function importCandidates(item,source,meta=''){
  return [...candidates.values()].map(({f,tiers,values,rule})=>{
   const possible=[...new Set(tiers.map(t=>t.displayTier).filter(Number.isInteger))].sort((a,b)=>a-b)
   const tier=flags.crafted?null:flags.tier|| (possible.length===1?possible[0]:null)
-  return {text:values.length===1&&!f.localizedTitle&&!f.blood?importedModText(f,source,values):source,id:f.id,key:f.key,side:f.side,
+  return {text:localizedImportText(slug,f,tiers[0],source,values,rule),id:f.id,key:f.key,side:f.side,
    value:values[0]??0,values,tier,tierSource:!flags.tier&&tier?'inferred':undefined,
    tierCandidates:!tier&&!flags.crafted&&possible.length?possible:undefined,
    ...(rule?{essence:rule.id,groups:rule.families,abyssMark:abyssEssence(rule),fracturable:!!f.tiers.length}:{}),
@@ -277,6 +292,7 @@ function parse(raw){
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
  const rows=POOLS[baseMap[base]]||[]
  if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]))item.block='此基底或稀有度目前只供檢視'
+ item.corrupted=lines.some(line=>/^(?:已[汙污]染|Corrupted)$/i.test(line))
  if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
  let meta='',group=[],ungrouped=[],implicitCount=0
  function flush(){
@@ -292,6 +308,16 @@ function parse(raw){
   }
   if(implicitCount>0){item.extra.push(line);implicitCount--;continue}
   if(line.startsWith('{')){flush();meta=line;continue}
+  if(item.corrupted&&(/corruption enchant|汙染附魔|污染附魔/i.test(meta)||/\((?:enchant|附魔)\)\s*$/i.test(line))){
+   const source=line.replace(/\s*\((?:enchant|附魔)\)\s*$/i,'')
+   const recognized=(globalThis.EQUIPMENT?.[baseMap[base]]?.corruptions||[]).flatMap(row=>{
+    if(row.level>item.level)return []
+    const values=templateMatcher(row.template)(source)||(row.englishTemplate&&templateMatcher(row.englishTemplate)(source))
+    if(!values||values.length!==row.ranges.length||!values.every((v,n)=>v>=row.ranges[n][0]&&v<=row.ranges[n][1]))return []
+    return [{id:row.id,values,text:row.template.replace(/\{(\d+)\}/g,(_,n)=>String(values[+n]))}]
+   })
+   if(recognized.length===1&&!item.corruptionEnchant){flush();item.corruptionEnchant=recognized[0];continue}
+  }
   if((!/前綴|後綴|prefix|suffix/i.test(meta)&&/implicit|固定|基礎詞綴|附魔|enchant|插槽|需求|品質|rune/i.test(meta))||
      /\((?:implicit|enchant|rune|固定(?:詞綴)?|附魔|符文)\)\s*$/i.test(line.normalize('NFKC'))||
      /^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)){
@@ -343,6 +369,25 @@ function outcomes(i,a,grade=0){
   const copy={...i,mods:i.mods.filter(x=>x!==m)}
   return pool(copy,rareCap(i),floor).map(o=>({...o,remove:n,p:o.p/removable.length}))
  })
+}
+// Omen of Whittling uses modifier required level, not the displayed tier.
+function whittlingOutcomes(i,grade=0){
+ if(!actions(i).includes(5))return []
+ const removable=i.mods.map((mod,index)=>({mod,index})).filter(x=>!x.mod.fractured)
+ const levels=removable.map(({mod})=>{
+  if(mod.crafted||mod.desecrated||mod.blood||mod.forgemark)return null
+  const family=POOLS[baseMap[i.base]]?.find(f=>f.key===mod.key)
+  const tiers=mod.tier?[mod.tier]:mod.tierCandidates||[]
+  const requirements=[...new Set((family?.tiers||[]).filter(t=>tiers.includes(t.displayTier)).map(t=>t.ilvlReq))]
+  return requirements.length===1?requirements[0]:null
+ })
+ if(!levels.length||levels.some(level=>level==null))return []
+ const minimum=Math.min(...levels)
+ const eligible=removable.filter((_,n)=>levels[n]===minimum).map(x=>x.index)
+ const rows=outcomes(i,5,grade).filter(row=>eligible.includes(row.remove))
+ if(eligible.some(index=>!rows.some(row=>row.remove===index)))return []
+ const total=rows.reduce((sum,row)=>sum+row.p,0)
+ return rows.map(row=>({...row,p:row.p/total}))
 }
 function roll(i,a,options=outcomes(i,a),rng=Math.random){
  if(!options.length)throw Error('無可用結果')

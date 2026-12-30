@@ -55,6 +55,9 @@ node tests/check.js
 node tests/equipment.js
 node tests/import-composite.js
 node tests/import-special.js
+node tests/import-english.js
+node tests/corruption.js
+node tests/whittling.js
 node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js

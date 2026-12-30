@@ -22,7 +22,7 @@ function materialIcon(name,kind='material'){
 function materialFallback(name,kind){
  const coin=coins.findIndex(c=>name===c||name==='高階'+c||name==='完美'+c)
  if(coin>=0)return orbFallback(coin)
- if(typeof craftGlyph==='function'&&['omen','essence','socket','blood','bone'].includes(kind))return craftGlyph(kind)
+ if(typeof craftGlyph==='function'&&['omen','essence','socket','blood','bone','corruption'].includes(kind))return craftGlyph(kind)
  return '<span class="art material-placeholder" aria-hidden="true">◈</span>'
 }
 document.addEventListener('error',event=>{

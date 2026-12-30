@@ -12,22 +12,23 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "build" / "poedb"
 CACHE.mkdir(parents=True, exist_ok=True)
 REFRESH = '--refresh' in sys.argv
+REFRESH_ENGLISH = '--refresh-english' in sys.argv
 CURL = shutil.which('curl.exe') or shutil.which('curl') or 'curl'
 
-def fetch(slug):
-    path = CACHE / (slug + ".html")
-    if REFRESH or not path.exists():
+def fetch(slug, locale="tw"):
+    path = CACHE / (slug + ("" if locale == "tw" else "." + locale) + ".html")
+    if REFRESH or (locale == "us" and REFRESH_ENGLISH) or not path.exists():
         temporary = path.with_suffix(".download")
         subprocess.run([CURL, "-fsSL", "--retry", "2", "--max-time", "45",
-                        "https://poe2db.tw/tw/" + slug, "-o", str(temporary)], check=True)
+                        "https://poe2db.tw/" + locale + "/" + slug, "-o", str(temporary)], check=True)
         temporary.replace(path)
     return path.read_text(encoding="utf-8")
 
 def text(markup):
     return html.unescape(re.sub(r"<[^>]+>", "", markup.replace("<br/>", "\n").replace("<br>", "\n"))).strip()
 
-def parse(slug):
-    page = fetch(slug)
+def parse(slug, locale="tw"):
+    page = fetch(slug, locale)
     data = json.JSONDecoder().raw_decode(page.split("new ModsView(", 1)[1])[0]
     item_class = data["opt"]["ItemClassesCode"].replace(" ", "")
     bases = dict((html.unescape(n), href.replace("_", " ")) for cls, href, n in re.findall(

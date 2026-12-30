@@ -276,6 +276,10 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
     const items=[...(side?[omen(side,kind)]:[]),grades[grade]+coins[action]]
     offer(items,emit=>rolled(i,directedRows,action===0?1:action===2?2:i.rarity,emit))
    }
+   if(action===5){
+    const lowest=whittlingOutcomes(i,grade)
+    if(lowest.length)offer(['削切之兆',grades[grade]+coins[action]],emit=>rolled(i,lowest,i.rarity,emit))
+   }
   }
   for(const g of goals.filter(g=>!matches(i,g)&&!g.tier))for(const rule of essenceRulesFor(i).filter(r=>supportedEssence(r)&&essenceFamily(i,r)?.key===g.key&&r.range[0]>=g.min)){
    for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){

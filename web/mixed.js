@@ -264,13 +264,14 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     for(let k=0;k<grades.length;k++){
      const name=grades[k]+coins[5]
      if(!priceOf(prices,name)){missing.add(name);continue}
-     for(const side of [null,'prefix','suffix']){
-     const candidates=removableMods(i,side)
-     if(!candidates.length||candidates.some(m=>locked.includes(m)))continue
-     const rows=outcomes(i,5,k).filter(o=>candidates.includes(i.mods[o.remove]))
+     for(const side of [null,'prefix','suffix','lowest']){
+     const candidates=side==='lowest'?[]:removableMods(i,side)
+     if(side!=='lowest'&&(!candidates.length||candidates.some(m=>locked.includes(m))))continue
+     const raw=side==='lowest'?whittlingOutcomes(i,k):outcomes(i,5,k).filter(o=>candidates.includes(i.mods[o.remove]))
        .map(o=>({...o,p:o.p*removableMods(i).length/candidates.length}))
-       .filter(o=>o.f.key===g.key&&!goals.some(t=>matches({mods:[i.mods[o.remove]]},t)))
-     const items=side?[omen(side,'抺除'),name]:[name]
+     if(!raw.length||raw.some(o=>locked.includes(i.mods[o.remove])))continue
+     const rows=raw.filter(o=>o.f.key===g.key&&!goals.some(t=>matches({mods:[i.mods[o.remove]]},t)))
+     const items=side==='lowest'?['削切之兆',name]:side?[omen(side,'抺除'),name]:[name]
      const after=remove=>({...i,mods:[...i.mods.filter((_,n)=>n!==remove),{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier}]})
      if(rows.length&&achieved(after(rows[0].remove),goals,need))push(after(rows[0].remove),items,targetChance(rows,g),g.title)
      else for(const remove of new Set(rows.map(o=>o.remove)))push(after(remove),items,targetChance(rows.filter(o=>o.remove===remove),g),g.title+'（移除 '+(i.mods[remove].text||i.mods[remove].title||i.mods[remove].key)+'）')

@@ -2,6 +2,7 @@
 Run fetch-equipment.py first. The existing PoB shoe pools are retained for regression tests.
 """
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 import importlib
 import json
@@ -54,6 +55,53 @@ def stat(row):
     parser.feed(row["str"])
     return parser.template.strip(), parser.values
 
+def row_identity(row):
+    # The detail hover identifies a concrete modifier across locales. Essences
+    # have no hover on the row; use the linked currency and structural fields.
+    material = re.search(r'href="([^"]+)"', row.get("Name", ""))
+    return (row.get("hover") or (material.group(1) if material else None),
+            tuple(row.get("ModFamilyList", [])), str(row.get("ModGenerationTypeID")),
+            str(row.get("Level")), str(row.get("Removes", "")), str(row.get("IsAlloy", "")))
+
+
+def english_templates(rows, english_rows):
+    lookup = defaultdict(list)
+    for row in english_rows:
+        lookup[row_identity(row)].append(stat(row))
+    matched = {}
+    for row in rows:
+        _, bounds = stat(row)
+        options = set()
+        for template, other_bounds in lookup[row_identity(row)]:
+            # Map values by range, including translated multi-stat lines that
+            # change order. Never infer across inconsistent numeric ranges.
+            if len(bounds) != len(other_bounds):
+                continue
+            if bounds == other_bounds:
+                options.add(template)
+                continue
+            indices = []
+            for other in other_bounds:
+                choices = [i for i, bound in enumerate(bounds) if bound == other]
+                if len(choices) != 1:
+                    break
+                indices.append(choices[0])
+            if len(indices) == len(bounds) and len(set(indices)) == len(bounds):
+                options.add(re.sub(r"\{(\d+)\}", lambda m: "{" + str(indices[int(m[1])]) + "}", template))
+        if len(options) == 1:
+            matched[id(row)] = options.pop()
+    return matched
+
+
+def bilingual_rows(data, english):
+    for kind in ("normal", "desecrated", "bloodmark", "essence", "perfect_essence", "corrupted"):
+        templates = english_templates(data[kind], english[kind])
+        for row in data[kind]:
+            if id(row) in templates:
+                row["englishTemplate"] = templates[id(row)]
+    return data
+
+
 def groups(rows):
     grouped = defaultdict(list)
     for row in rows:
@@ -70,9 +118,21 @@ def groups(rows):
         for index, (row, bounds) in enumerate(members, 1):
             tiers.append(dict(displayTier=index, ilvlReq=int(row["Level"]), weight=float(row.get("DropChance", 0)),
                               valueRange=bounds or [[0, 0]], statText=source.text(row["str"]),
-                              template=template, fixed=not bounds))
+                              template=template, fixed=not bounds,
+                              **({"englishTemplate": row["englishTemplate"]} if row.get("englishTemplate") else {})))
         result.append(dict(id=family, name=template, localizedTitle=re.sub(r"\{\d+\}", "#", template), side=side, factions=sorted(set(tag for row, _ in members for tag in row.get("fossil_no", []) if tag.startswith("conquerors_"))), tiers=tiers))
     return result
+
+def corruptions(rows):
+    result = []
+    for row in rows:
+        template, bounds = stat(row)
+        if template:
+            result.append(dict(id=row["Name"], level=int(row["Level"]), template=template,
+                               ranges=bounds, weight=float(row.get("DropChance", 0)),
+                               **({"englishTemplate": row["englishTemplate"]} if row.get("englishTemplate") else {})))
+    return result
+
 
 def essences(slug, rows):
     result = []
@@ -90,7 +150,8 @@ def essences(slug, rows):
                            side=side, template=template, text=source.text(row["str"]),
                            alloy=bool(row.get("IsAlloy")), families=row["ModFamilyList"],
                            ranges=bounds, range=(bounds[0] if bounds else [0, 0]), crafted=True,
-                           special=family in ("EssenceAbyss", "LocalMaximumQuality")))
+                           special=family in ("EssenceAbyss", "LocalMaximumQuality"),
+                           **({"englishTemplate": row["englishTemplate"]} if row.get("englishTemplate") else {})))
     return result
 
 def fill_unknown_weights(slug, families, english):
@@ -125,10 +186,14 @@ def fill_unknown_weights(slug, families, english):
 def main():
     index = json.loads((source.CACHE / "index.json").read_text(encoding="utf-8"))
     catalog = {}
+    slugs = list(index["classes"]) + ["Grasping_Mail"]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        english = dict(zip(slugs, pool.map(lambda slug: source.parse(slug, "us")[1], slugs)))
     for slug, title in index["classes"].items():
         if slug not in index["results"]:
             continue
         _, data, bases = source.parse(slug)
+        bilingual_rows(data, english[slug])
         # Keep unique/enchanted special bases as view-only, not random crafting targets.
         special_bases = {n: en for n, en in bases.items() if en.startswith(("Runeforged ", "Runemastered ", "Runefather"))}
         bases = {n: en for n, en in bases.items() if n not in special_bases}
@@ -141,14 +206,17 @@ def main():
         fill_unknown_weights(slug, normal, next(iter(bases.values())))
         catalog[slug] = dict(title=title, part=source.text(data["baseitem"]["link_name"]), bases=bases,
                              normal=normal, specialBases=special_bases, abyss=groups(data["desecrated"]), blood=groups(data["bloodmark"]),
-                             essences=essences(slug, data["essence"] + data["perfect_essence"]))
+                             essences=essences(slug, data["essence"] + data["perfect_essence"]),
+                             corruptions=corruptions(data["corrupted"]))
     # Grasping Mail has its own documented combined armour/ring affix pool.
     _, mail, _ = source.parse("Grasping_Mail")
+    bilingual_rows(mail, english["Grasping_Mail"])
     mail_slug = "Body_Armours_Grasping_Mail"
     catalog[mail_slug] = dict(title="貪婪鎧甲（戒指詞池）", part="胸甲",
                              bases={"貪婪鎧甲": "Grasping Mail", "符鍛貪婪鎧甲": "Runeforged Grasping Mail"},
                              specialBases={}, normal=groups(mail["normal"]), abyss=groups(mail["desecrated"]),
-                             blood=groups(mail["bloodmark"]), essences=essences(mail_slug, mail["essence"]+mail["perfect_essence"]))
+                             blood=groups(mail["bloodmark"]), essences=essences(mail_slug, mail["essence"]+mail["perfect_essence"]),
+                             corruptions=corruptions(mail["corrupted"]))
     for slug, entry in catalog.items():
         if slug == mail_slug:
             continue
@@ -160,6 +228,10 @@ def main():
     path = source.ROOT / "web" / "data.js"
     previous = path.read_text(encoding="utf-8-sig").split(MARKER)[0].rstrip()
     path.write_text(previous + MARKER + "globalThis.EQUIPMENT=" + json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    for kind in ("normal", "abyss", "blood", "essences"):
+        rows = [row for c in catalog.values() for row in c[kind]]
+        tiers = rows if kind == "essences" else [tier for row in rows for tier in row["tiers"]]
+        print("English templates", kind, sum(bool(t.get("englishTemplate")) for t in tiers), "/", len(tiers))
     print("Catalog:", len(catalog), "pools,", sum(len(c["bases"]) for c in catalog.values()), "base records")
     print("View-only special base records:", sum(len(c["specialBases"]) for c in catalog.values()))
     for kind in ("normal", "abyss", "blood", "essences"):

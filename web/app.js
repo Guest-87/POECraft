@@ -147,6 +147,7 @@ function render(){
  const cap=i.rarity===2?rareCap(i):i.rarity===1?1:0
  let html='<div class="item">'+(baseMap[i.base]?bootIcon(i.base):'')+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
+ if(i.corruptionEnchant)html+='<p class="warn">汙染附魔：'+esc(i.corruptionEnchant.text)+'</p>'
  for(const side of ['prefix','suffix',undefined]){
   const mods=i.mods.filter(m=>m.side===side)
   if(!mods.length&&!cap)continue
