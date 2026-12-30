@@ -1,6 +1,16 @@
 (async()=>{
  try{
   function check(v,msg){if(!v)throw Error(msg)}
+  await new Promise((resolve,reject)=>{
+   const deadline=Date.now()+5000
+   const wait=setInterval(()=>{
+    if($('releaseNotesDialog').open){clearInterval(wait);resolve()}
+    else if(Date.now()>deadline){clearInterval(wait);reject(Error('release notes startup timeout'))}
+   },50)
+  })
+  check($('releaseNotesVersion').textContent===$('appVersion').textContent,'release notes version')
+  $('releaseNotesDialog').querySelector('.close').click()
+  check(localStorage.getItem('poecraft.releaseNotes.readVersion')===$('appVersion').textContent.slice(1),'release notes acknowledged')
   check($('odds').children.length===19,'pool')
   const sample=['鐵鍛脛甲','蛻變石','高階肉體精髓','保存良好的顱骨']
   check(sample.every(n=>ARTWORK[n]),'artwork catalog')

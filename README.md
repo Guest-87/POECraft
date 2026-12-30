@@ -65,7 +65,7 @@ node tests/recovery.js
 .\tests\hotkey.ps1
 ```
 
-初次建置會下載並校驗 WebView2 SDK、詞池資料、圖示及字型快取。使用 `-Refresh` 可重新取得資料。發布安裝程式及 ZIP 位於 `build/release/`，本機離線包位於 `build/POECraft-win-x64.zip`。
+初次建置會下載並校驗 WebView2 SDK、詞池資料、圖示及字型快取。使用 `-Refresh` 可重新取得資料。每次新增 VERSION 時，同步維護 `web/release-notes.js` 的繁中更新摘要。發布安裝程式及 ZIP 位於 `build/release/`，本機離線包位於 `build/POECraft-win-x64.zip`。
 
 - [開發進度](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發同步.md)
 - [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/做裝規劃演算法.md)

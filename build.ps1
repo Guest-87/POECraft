@@ -4,6 +4,8 @@ Set-Location $PSScriptRoot
 $version='1.0.4402.50'
 $appVersion=(Get-Content VERSION -Raw).Trim()
 if($appVersion -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid application version'}
+node -e "require('./web/release-notes.js'); const v=process.argv[1]; if(!globalThis.RELEASE_NOTES[v]?.length) process.exit(1)" $appVersion
+if($LASTEXITCODE){throw 'Missing Traditional Chinese release notes for current VERSION'}
 New-Item -ItemType Directory -Force build | Out-Null
 Set-Content -Encoding utf8NoBOM build/Version.cs ('[assembly: System.Reflection.AssemblyVersion("'+$appVersion+'.0")]')
 $out='build\POECraft'

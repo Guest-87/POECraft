@@ -384,7 +384,7 @@ bridge?.addEventListener('message',e=>{
  if(kind==='hotkeyValue')$('importHotkeyValue').textContent=$('importHotkeyBadge').textContent=s
  if(kind==='hotkeyStatus')$('hotkeyStatus').textContent=s
  if(kind==='hotkeyNotice')msg(s)
- if(kind==='updateVersion')$('appVersion').textContent=s
+ if(kind==='updateVersion'){$('appVersion').textContent=s;showReleaseNotes(s)}
  if(kind==='updateState'){
   const split=s.indexOf('\n'),state=s.slice(0,split)
   $('updateStatus').textContent=s.slice(split+1)

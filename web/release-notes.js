@@ -1,0 +1,51 @@
+'use strict'
+
+// Keep the published notes here when adding a VERSION for the next release.
+globalThis.RELEASE_NOTES = {
+ '0.0.1': ['新增 Windows 安裝、程式內更新、裝備書籤及全裝備混合工藝規劃。'],
+ '0.0.2': ['修正首次下載遊戲圖示及字型。','改善 GitHub 更新查詢，避免公開 API 速率限制。'],
+ '0.0.3': ['新增可自訂的遊戲內匯入快捷鍵與 Windows 占用檢查。'],
+ '0.0.4': ['新增繁體中文更新內容視窗，支援跨版本摘要及已讀紀錄。']
+}
+
+function compareReleaseVersions(a,b){
+ const left=a.split('.').map(Number),right=b.split('.').map(Number)
+ for(let n=0;n<3;n++)if(left[n]!==right[n])return left[n]-right[n]
+ return 0
+}
+
+function showReleaseNotes(version){
+ const current=version.replace(/^v/,'')
+ if(!/^\d+\.\d+\.\d+$/.test(current)||!RELEASE_NOTES[current])return
+ const key='poecraft.releaseNotes.readVersion'
+ let last=''
+ try{last=localStorage.getItem(key)||''}catch{}
+ if(/^\d+\.\d+\.\d+$/.test(last)&&compareReleaseVersions(last,current)>=0)return
+ const dialog=document.getElementById('releaseNotesDialog')
+ if(dialog.open)return
+ const versions=Object.keys(RELEASE_NOTES).filter(v=>compareReleaseVersions(v,current)<=0&&
+  (!/^\d+\.\d+\.\d+$/.test(last)||compareReleaseVersions(v,last)>0)).sort((a,b)=>compareReleaseVersions(b,a))
+ document.getElementById('releaseNotesVersion').textContent='v'+current
+ const contents=document.getElementById('releaseNotesContents')
+ contents.replaceChildren()
+ for(const v of versions){
+  const heading=document.createElement('h3')
+  heading.textContent='v'+v
+  const list=document.createElement('ul')
+  for(const note of RELEASE_NOTES[v]){
+   const item=document.createElement('li')
+   item.textContent=note
+   list.append(item)
+  }
+  contents.append(heading,list)
+ }
+ function markRead(){
+  try{
+   const seen=localStorage.getItem(key)||''
+   if(!/^\d+\.\d+\.\d+$/.test(seen)||compareReleaseVersions(seen,current)<0)localStorage.setItem(key,current)
+  }catch{}
+ }
+ dialog.querySelector('.close').onclick=()=>{markRead();dialog.close()}
+ dialog.oncancel=markRead
+ dialog.showModal()
+}

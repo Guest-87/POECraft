@@ -20,6 +20,19 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  p.on('request', lambda request: remote_requests.append(request.url) if request.url.startswith('https://cdn.poe2db.tw/') else None)
  p.route('https://cdn.poe2db.tw/**', lambda route: route.abort())
  p.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
+ # Verify first launch, dismissal, skipped versions, downgrade and retained preferences.
+ p.evaluate("showReleaseNotes('v0.0.4')")
+ assert p.locator('#releaseNotesDialog').is_visible()
+ assert p.locator('#releaseNotesContents h3').all_inner_texts()==['v0.0.4','v0.0.3','v0.0.2','v0.0.1']
+ p.locator('#releaseNotesDialog .close').click()
+ p.wait_for_function("()=>localStorage.getItem('poecraft.releaseNotes.readVersion')==='0.0.4'")
+ p.reload()
+ p.evaluate("showReleaseNotes('v0.0.4');showReleaseNotes('v0.0.3')")
+ assert p.locator('#releaseNotesDialog').is_hidden()
+ p.evaluate("localStorage.setItem('poecraft.releaseNotes.readVersion','0.0.2');showReleaseNotes('v0.0.4')")
+ assert p.locator('#releaseNotesContents h3').all_inner_texts()==['v0.0.4','v0.0.3']
+ p.keyboard.press('Escape')
+ p.wait_for_function("()=>localStorage.getItem('poecraft.releaseNotes.readVersion')==='0.0.4'")
  assert p.locator('#gear .art').count()==1
  if (root/'artwork-cache/index.js').exists():
   art=p.locator('#gear img.art')
