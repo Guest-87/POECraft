@@ -129,20 +129,6 @@ function affixPicker(select,fields,choices){
  }
 }
 
-function openChronomancyDialog(){
- const item=current()
- const read=affixPicker($('chronoAffix'),$('chronoValues'),chronomancyScenarios(item))
- $('applyChrono').onclick=()=>{
-  try{
-   const {key,tierNumber,values}=read()
-   commitStep(applyChronomancy(item,key,tierNumber,values),['崇高石'],'已套用崇高石時空術師情境')
-   $('chronoDialog').close()
-  }catch(error){$('chronoError').textContent=error.message}
- }
- $('chronoError').textContent=''
- $('chronoDialog').showModal()
-}
-
 $('openCustomBase').onclick=()=>{
  const menu=$('customBaseName')
  menu.replaceChildren(...Object.keys(baseMap).map(base=>new Option(base,base)))

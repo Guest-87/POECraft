@@ -76,9 +76,13 @@ function ribPool(i,side,ancient=false,boosted=false,variant=null){
  const floor=Math.max(ancient?40:0,boosted?Math.floor(i.level*.4):0)
  return normalize([...(variant?[]:pool(i,rareCap(i),floor)),...special]
   .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i,f.side)&&(!faction||t.tags?.includes(faction))&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&(!boosted||t.ilvlReq>=Math.min(floor,Math.max(...f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0).map(t=>t.ilvlReq))))&&t.weight>0&&!i.mods.some(m=>modGroupConflict(m,f)))
-  .map(({f,t})=>({f,t,p:t.weight})))
+  .map(({f,t})=>({f,t,p:typeof chronomancyActive==='function'&&chronomancyActive(i)?1:t.weight})))
 }
 function desecrationBranches(i,side,ancient=false,variant=null){
+ if(variant==='altered'){
+  const pools=[null,'otherworldly'].map(kind=>desecrationBranches(i,side,ancient,kind)).filter(rows=>rows.length)
+  return pools.flatMap(rows=>rows.map(row=>({...row,p:row.p/pools.length})))
+ }
  const marker=i.mods.find(m=>m.abyssMark)
  if(marker){
   if(side&&side!==marker.side)return []

@@ -37,7 +37,8 @@ function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
 function openWell(i,side,ancient,items,variant=null){
   const branches=desecrationBranches(i,side,ancient,variant)
   if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))throw Error('褻瀆無合法結果或可能移除保留詞綴')
-  const prepared=branches[Math.floor(Math.random()*branches.length)]
+  let sample=Math.random()
+  const prepared=branches.find(branch=>(sample-=branch.p)<0)||branches.at(-1)
   let rerolled=false
   const draw=()=>{
    const picks=reveal(prepared.item,prepared.side||side,ancient,Math.random,prepared.rows)

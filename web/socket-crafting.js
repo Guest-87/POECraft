@@ -21,7 +21,7 @@ const chronomancyFamilies=[
 ].map(([id,side,title,template,rows])=>({
  id,side,title:'時空術師 · '+title,key:'chronomancy|'+id,socketCraft:true,
  tiers:rows.map(([ilvlReq,...valueRange],index)=>({
-  ilvlReq,displayTier:rows.length-index,valueRange,template,englishTemplate:chronomancyEnglish[id],
+  ilvlReq,displayTier:rows.length-index,valueRange,weight:1,template,englishTemplate:chronomancyEnglish[id],
   statText:template.replace(/\{(\d+)\}/g,(_,n)=>'('+valueRange[n].join('～')+')')
  }))
 }))
@@ -30,23 +30,11 @@ function hasSocketAugment(item,id){
  return (socketSlots(item)||[]).some(slot=>slot?.id===id)
 }
 function socketPoolWarning(item){
- const slot=(socketSlots(item)||[]).find(slot=>/可以骰出|可骰出|can roll .+ modifiers/i.test(slot?.effect||''))
+ const slot=(socketSlots(item)||[]).find(slot=>slot?.id!=='Uhtreds_Sidereus'&&/可以骰出|可骰出|can roll .+ modifiers/i.test(slot?.effect||''))
  return slot?slot.name+'會改變詞綴池。完整權重待核對，暫停自動抽選與路線規劃。':''
 }
 function chronomancyActive(item){
  return /^Boots(?:_|$)/.test(baseMap[item.base]||'')&&hasSocketAugment(item,'Uhtreds_Sidereus')
-}
-function chronomancyScenarios(item){
- if(!chronomancyActive(item)||item.block||item.mods.some(mod=>mod.forgemark)||item.rarity!==2)return []
- return chronomancyFamilies.flatMap(family=>{
-  if(count(item,family.side)>=rareCap(item,family.side)||item.mods.some(mod=>modGroupConflict(mod,family)))return []
-  return family.tiers.filter(tier=>tier.ilvlReq<=item.level).map(tier=>({family,tier}))
- })
-}
-function applyChronomancy(item,key,tierNumber,values){
- const result=chronomancyScenarios(item).find(({family,tier})=>family.key===key&&tier.displayTier===tierNumber)
- if(!result)throw Error('此時空術師詞綴不符合基底、物等或詞綴位置')
- return appendChosenAffix(item,result.family,result.tier,values)
 }
 function appendChosenAffix(item,family,tier,values){
  const valueRanges=ranges(tier)

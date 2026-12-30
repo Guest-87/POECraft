@@ -175,7 +175,6 @@ function render(){
   if(i.socketedJewel)html+='<ul>'+i.socketedJewel.mods.map(mod=>'<li>'+esc(mod.text)+'</li>').join('')+'</ul>'
  }
  if(socketPoolWarning(i))html+='<p class="warn">'+esc(socketPoolWarning(i))+'</p>'
- if(chronomancyActive(i))html+='<button id="chronomancyCraft" class="gold" '+(!chronomancyScenarios(i).length?'disabled':'')+'>時空術師 · 崇高石情境</button>'
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
  else if(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[i.base])html+='<p>符文基底的一般詞池已依 PoB 部位對照開放；固定效果及獨有詞綴尚待核對。</p>'
  if(i.mods.some(m=>!m.forgemark&&!m.tier&&!m.crafted&&!m.desecrated))html+='<p>部分詞綴階級尚未能唯一確認，請用 Ctrl+Alt+C 複製進階說明。</p>'
@@ -214,7 +213,6 @@ $('gear').onclick=safe(e=>{
  const socket=e.target.closest('[data-socket-target]')
  if(socket){socketTarget=+socket.dataset.socketTarget;clearPick();render();const button=$('craftRows').querySelector('[data-section="socket"]');if(button)showPicks(button);return}
  if(e.target.closest('#previewJewelSocket'))return openJewelSocketDialog()
- if(e.target.closest('#chronomancyCraft'))return openChronomancyDialog()
  if(e.target.closest('#reforgeBench'))return commitStep(reforgePending(current(),locked),[],'已重鑄所有標記')
  const mark=e.target.closest('[data-mark]')
  if(mark)return selectForgeAffix(+mark.dataset.mark)

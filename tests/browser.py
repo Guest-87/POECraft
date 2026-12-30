@@ -34,12 +34,15 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  p.locator('#pickList button').filter(has_text='烏特雷的星空').click()
  p.click('#apply')
  assert '烏特雷的星空' in p.inner_text('#gear')
- assert '完整權重待核對' in p.inner_text('#gear')
- p.click('#chronomancyCraft')
- cooldown=p.locator('#chronoAffix option').filter(has_text='冷卻時間恢復率 · T1')
- p.select_option('#chronoAffix',cooldown.get_attribute('value'))
- p.fill('#chronoValues input','25')
- p.click('#applyChrono')
+ assert '等機率' in p.inner_text('#sum')
+ p.evaluate("""()=>{
+  const rows=outcomes(current(),3)
+  const index=rows.findIndex(o=>o.f.key==='chronomancy|ChronomancyCooldown'&&o.t.displayTier===1)
+  const values=[(index+.5)/rows.length,.2]
+  const before=Math.random
+  Math.random=()=>values.length?values.shift():before()
+ }""")
+ p.click('#apply')
  assert '增加25%冷卻時間恢復率' in p.inner_text('#gear')
  p.click('#undo')
  assert '增加25%冷卻時間恢復率' not in p.inner_text('#gear')
@@ -278,13 +281,13 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
    p.evaluate("()=>loadItem(create('不朽恨意',82))")
    p.click('[data-material="保存良好的顱骨"]')
    p.locator('#pickList button:enabled').filter(has_text='保存良好的顱骨').first.click()
+   p.evaluate('Math.random=()=>.75')
    p.click('#apply')
-   assert p.locator('#historicDialog').is_visible()
-   p.locator('#historicResults button').first.click()
    assert '褻瀆' in p.inner_text('#gear') and p.evaluate('()=>current().historic.length')==1
    p.click('[data-material="保存良好的顱骨"]')
    p.locator('#pickList button:enabled').filter(has_text='保存良好的顱骨').first.click()
-   p.click('#apply');p.click('#historicDestroy')
+   p.evaluate('Math.random=()=>0')
+   p.click('#apply')
    assert '珠寶已被摧毀' in p.inner_text('#gear')
    p.click('#undo')
    assert p.evaluate('()=>current().historic.length')==1

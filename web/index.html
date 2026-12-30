@@ -40,7 +40,7 @@
 <div id="planBill"></div><div class="row" id="targetActions"><button id="batch">試算 10,000 次</button><button id="goPlan">比較製作路線</button></div><p id="batchResult"></p>
 <p>只計通貨消耗。鎖定代表規劃時必須保留，遊戲內仍可能被移除。</p></div></section>
 </main>
-<dialog id="historicDialog"><h2>不朽恨意 · 不穩定的褻瀆</h2><p id="historicHint"></p><div id="historicResults"></div><div class="row"><button class="close">取消</button><button id="historicDestroy">模擬摧毀</button></div></dialog>
+
 
 <dialog id="record"><h2>模擬歷史</h2><div id="past"></div><button class="close">關閉</button></dialog><dialog id="well"><h2>靈魂之井</h2><p>模擬三選一。以經驗權重按詞綴群組抽樣，遊戲實際揭露機率未知。</p><div id="offers"></div><div class="row"><button id="again">深淵迴響之兆 · 重骰一次</button><button class="close">取消試算</button></div></dialog>
 <dialog id="importDialog"><h2>匯入裝備</h2><p>請貼上裝備資訊，支援中文及英文裝備文字。</p><textarea id="importText" aria-label="裝備資訊" placeholder="在這裡貼上裝備資訊（Ctrl+V）" rows="12" spellcheck="false"></textarea><p id="importError" class="warn" role="alert" hidden></p><div class="row"><button class="close">取消</button><button id="importConfirm" class="gold">匯入</button></div></dialog>
@@ -60,13 +60,6 @@
  <label>珠寶 <select id="socketJewelName"></select></label>
  <p id="socketJewelError" class="warn" role="alert"></p>
  <div class="row"><button class="close">取消</button><button id="applySocketJewel" class="gold">套用情境</button></div>
-</dialog>
-<dialog id="chronoDialog">
- <h2>時空術師詞綴</h2>
- <p>選擇使用崇高石後的指定結果。抽選權重尚待核對。</p>
- <label>詞綴與階級 <select id="chronoAffix"></select></label><div id="chronoValues"></div>
- <p id="chronoError" class="warn" role="alert"></p>
- <div class="row"><button class="close">取消</button><button id="applyChrono" class="gold">模擬使用崇高石</button></div>
 </dialog>
 <dialog id="bookmarkDialog"><h2>裝備書籤 <button class="close" aria-label="關閉書籤">關閉</button></h2><div class="bookmark-layout"><aside><div class="bookmark-folders" id="bookmarkFolders"></div><div class="bookmark-new-folder"><input id="folderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addFolder">＋ 新增資料夾</button></div></aside><section id="bookmarkContents" aria-label="書籤裝備"></section></div><p id="bookmarkError" class="warn" role="alert" hidden></p></dialog>
 <dialog id="saveBookmarkDialog"><h2>加入我的最愛</h2><p id="bookmarkSummary"></p><label>裝備名稱 <input id="bookmarkName" maxlength="120" placeholder="輸入書籤名稱"></label><label>資料夾 <select id="bookmarkFolder"></select></label><label>部位 <select id="bookmarkSlot"></select></label><div class="row"><input id="saveFolderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addSaveFolder">＋ 新增資料夾</button></div><p id="saveBookmarkError" class="warn" role="alert" hidden></p><div class="row"><button class="close">取消</button><button class="gold" id="confirmBookmark">儲存書籤</button></div></dialog>

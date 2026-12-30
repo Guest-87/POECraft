@@ -57,10 +57,12 @@ function naturalFamilies(i){
  return result
 }
 function weightModelStatus(i){
+ if(typeof chronomancyActive==='function'&&chronomancyActive(i))return 'fallback'
  const model=typeof equipmentCatalog==='undefined'?null:equipmentCatalog[baseMap[i.base]]?.weightModel
  return model?.baseStatus?.[i.base]||(model?.status==='calibrated'&&typeof specialBases!=='undefined'&&specialBases.has(i.base)?'inherited':model?.status)||'fallback'
 }
 function weightModelLabel(i){
+ if(typeof chronomancyActive==='function'&&chronomancyActive(i))return '時空術師擴充詞池 · 合法階級等機率（暫估）'
  return weightModelStatus(i)==='calibrated'?'CoE 1.0.1.1 社群相對權重':weightModelStatus(i)==='inherited'?'CoE 1.0.1.1 同部位權重估計（特殊基底待核）':'原詞池權重估計（CoE 未完整核對）'
 }
 function create(base,level){
@@ -505,11 +507,13 @@ function pool(i,cap,floor=0){
  if(typeof socketPoolWarning==='function'&&socketPoolWarning(i))return []
  const rows=[]
  let total=0
- for(const f of naturalFamilies(i)){
+ const chrono=typeof chronomancyActive==='function'&&chronomancyActive(i)
+ const families=chrono?[...naturalFamilies(i),...chronomancyFamilies]:naturalFamilies(i)
+ for(const f of families){
   if(count(i,f.side)>=(cap===rareCap(i)?rareCap(i,f.side):cap)||i.mods.some(m=>modGroupConflict(m,f)))continue
   const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
   const min=Math.min(floor,Math.max(...eligible.map(t=>t.ilvlReq)))
-  for(const t of eligible)if(t.ilvlReq>=min){rows.push({f,t,p:t.weight});total+=t.weight}
+  for(const t of eligible)if(t.ilvlReq>=min){const weight=chrono?1:t.weight;rows.push({f,t,p:weight});total+=weight}
  }
  for(const row of rows)row.p/=total
  return rows
@@ -556,7 +560,7 @@ function roll(i,a,options=outcomes(i,a),rng=Math.random){
    return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
   })
   const template=t.template||(vals.length>1?catalogTemplates(baseMap[i.base],f,t)[0]:null)
-  mods.push({text:template?template.replace(/\{(\d+)\}/g,(_,n)=>String(vals[+n]??0)):f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,values:vals,tier:t.displayTier,blood:!!f.blood,key:f.key,id:f.id,side:f.side})
+  mods.push({text:template?template.replace(/\{(\d+)\}/g,(_,n)=>String(vals[+n]??0)):f.blood?f.title:f.abyss?f.title+' '+vals.join(' / ')+(t.statText.includes('%')?'%':''):describe(f,vals),value:vals[0]??0,values:vals,tier:t.displayTier,socketCraft:!!f.socketCraft,blood:!!f.blood,key:f.key,id:f.id,side:f.side})
  }
  return {...i,mods,rarity:a===0?1:a===2?2:i.rarity}
 }
