@@ -127,23 +127,36 @@ function repairGraph(start,goals,prices){
 
 // Minimize (round expense + replacement fee) / success probability.
 // The initial base is already owned. A penalty only ranks lower-effort alternatives.
-function solveRepair(graph,fee,penalty=0,horizon=7){
+function repairSalvageKey(graph,index){
+ const kind=graph.generic?'generic':'specialized'
+ if(index===-1)return kind+'|unidentified'
+ const {item,label}=graph.states[index]
+ if(!item)return kind+'|'+index+'|'+label
+ const mods=item.mods.map(m=>[m.key||m.id,m.side,m.tier,m.values||[m.value],!!m.fractured,!!m.crafted,!!m.desecrated,!!m.hit,!!m.failedReveal,!!m.forgemark,m.text]).map(m=>JSON.stringify(m)).sort()
+ return kind+'|'+JSON.stringify([item.base,item.level,item.rarity,item.quality||null,mods])
+}
+function solveRepair(graph,fee,penalty=0,horizon=7,salvage={}){
  if(!graph||!Number.isFinite(fee)||fee<0||!Number.isFinite(penalty)||penalty<0)return null
  const {states}=graph,n=states.length
+ const keys=states.map((_,index)=>repairSalvageKey(graph,index)),unknownKey=repairSalvageKey(graph,-1)
+ const estimate=key=>Object.hasOwn(salvage,key)&&Number.isFinite(salvage[key])&&salvage[key]>=0?salvage[key]:null
+ const estimates=keys.map(estimate),unknown=estimate(unknownKey)
+ const sale=to=>to===-1?unknown:estimates[to]
  const layers=Array.from({length:horizon+1},()=>new Array(n))
  function optimize(value){
   for(let h=1;h<=horizon;h++){
    for(let s=0;s<n;s++){
-    let best=null,score=s===0?Infinity:0
+    let best=null,score=s===0?Infinity:-(sale(s)??0)
     for(const a of states[s].actions){
-     let cost=a.cost,p=0
+     let cost=a.cost,p=0,credit=0
      for(const [to,w] of a.edges){
-      if(to===-2)p+=w
+      if(to===-2){p+=w;continue}
       const child=to>=0&&layers[h-1][to]
-      if(child){cost+=w*child.cost;p+=w*child.p}
+      if(child){cost+=w*child.cost;p+=w*child.p;credit+=w*child.credit}
+      else credit+=w*(sale(to)??0)
      }
-     const v=cost-value*p
-     if(v<score){best={a,p,cost};score=v}
+     const v=cost-credit-value*p
+     if(v<score){best={a,p,cost,credit};score=v}
     }
     layers[h][s]=best
    }
@@ -153,13 +166,13 @@ function solveRepair(graph,fee,penalty=0,horizon=7){
  let value=1,root,converged=false
  for(let k=0;k<50;k++){
   root=optimize(value)
-  if(!root?.p){value*=10;continue}
-  const v=(root.cost+fee+penalty)/root.p
-  if(Math.abs(v-value)<1e-9*Math.max(v,1)){converged=true;break}
+  if(!root?.p){value=Math.max(1,Math.abs(value)*10);continue}
+  const v=(root.cost-root.credit+fee+penalty)/root.p
+  if(Math.abs(v-value)<1e-9*Math.max(Math.abs(v),1)){converged=true;break}
   value=v
  }
  if(!converged)return null
- const usage=new Map(),flow=[]
+ const usage=new Map(),flow=[],terminal=new Map()
  let mass=new Map([[0,1/root.p]]),operations=0,recovered=0
  for(let h=horizon;h>0;h--){
   const next=new Map()
@@ -171,12 +184,23 @@ function solveRepair(graph,fee,penalty=0,horizon=7){
    operations+=visits
    if(a.items.some(n=>/無效石|混沌石/.test(n)))recovered+=visits
    for(const name of a.items)usage.set(name,(usage.get(name)||0)+visits)
-   for(const [to,p] of a.edges)if(to>=0)next.set(to,(next.get(to)||0)+p*visits)
+   for(const [to,p] of a.edges){
+    if(to===-2)continue
+    if(to>=0&&layers[h-1][to]){next.set(to,(next.get(to)||0)+p*visits);continue}
+    terminal.set(to,(terminal.get(to)||0)+p*visits)
+   }
   }
   mass=next
  }
  const swaps=(1-root.p)/root.p
- return {fee,penalty,swaps,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:root.cost/root.p+fee*swaps}
+ const terminals=[...terminal].map(([to,count])=>({
+  key:to===-1?unknownKey:keys[to],label:to===-1?'未辨識失敗結果／超出搜尋範圍':states[to].label,count,estimate:sale(to)
+ })).sort((a,b)=>b.count-a.count)
+ const saleExpected=terminals.reduce((sum,t)=>sum+(t.estimate??0)*t.count,0)
+ const valued=terminals.filter(t=>t.estimate!=null).reduce((sum,t)=>sum+t.count,0)
+ const craftCost=root.cost/root.p,rebuildCost=fee*swaps,gross=craftCost+rebuildCost
+ return {fee,penalty,swaps,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:gross-saleExpected,
+  gross,craftCost,rebuildCost,saleExpected,coverage:swaps>0?Math.min(1,valued/swaps):1,terminals}
 }
 // Bounded contingent policy for arbitrary goals. Every ordinary roll/removal branch is retained
 // until the state budget is exhausted; a truncated state becomes the explicit replacement exit.

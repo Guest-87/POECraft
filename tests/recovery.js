@@ -15,6 +15,32 @@ for(const fee of [0,1,3,7]){
 close(solveRepair(simple,3,0,1).expected,17)
 assert.equal(solveRepair(simple,null),null)
 assert.equal(solveRepair({states:[{actions:[]} ]},0),null)
+const saleGraph={generic:true,states:[
+ {label:'起點',actions:[{items:['A'],cost:2,edges:[[-2,.25],[1,.5],[-1,.25]]}]},
+ {label:'可出售失敗品',actions:[]}
+]}
+const saleKey=repairSalvageKey(saleGraph,1)
+const salePolicy=solveRepair(saleGraph,5,0,1,{[saleKey]:3})
+close(salePolicy.gross,23)
+close(salePolicy.craftCost,8)
+close(salePolicy.rebuildCost,15)
+close(salePolicy.saleExpected,6)
+close(salePolicy.expected,17)
+close(salePolicy.coverage,2/3)
+close(salePolicy.terminals.reduce((sum,t)=>sum+t.count,0),salePolicy.swaps)
+const knownUnknown=solveRepair(saleGraph,5,0,1,{[saleKey]:3,[repairSalvageKey(saleGraph,-1)]:0})
+close(knownUnknown.coverage,1)
+close(knownUnknown.expected,17)
+const continueGraph={generic:true,states:[
+ {label:'起點',actions:[{items:['A'],cost:2,edges:[[-2,.5],[1,.5]]}]},
+ {label:'尚可補救',actions:[{items:['B'],cost:1,edges:[[-2,1]]}]}
+]}
+const continued=solveRepair(continueGraph,5,0,2,{[repairSalvageKey(continueGraph,1)]:.1})
+close(continued.p,1)
+close(continued.expected,2.5)
+close(continued.saleExpected,0)
+assert.equal(continued.terminals.length,0)
+console.log('PASS per-terminal salvage, unknown coverage, and no credit during repair')
 const base=create('鐵鍛脛甲',82)
 const goals=['IncreasedLife','MovementVelocity','ImmuneToChill'].map((id,n)=>{
  const f=allFamilies(base).find(x=>x.id===id)

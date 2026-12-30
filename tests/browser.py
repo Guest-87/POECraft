@@ -68,6 +68,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#add')
   assert p.locator('#goals .goal-side').inner_text()=='前綴'
   p.click('#calc')
+  p.wait_for_function("()=>!plannerJob", timeout=60000)
  try:
   p.click('#settings')
   assert p.locator('#configClose').is_visible() and p.locator('#configDone').is_visible() and p.locator('#fetch').is_visible()
@@ -141,6 +142,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
    p.fill('#min','1')
    p.click('#add')
   p.click('#calc')
+  p.wait_for_function("()=>!plannerJob", timeout=60000)
   assert p.locator('#routeSteps .route-step').count()>=2
   assert '起始裝備' in p.inner_text('#routeSteps') and '代表達標裝備' in p.inner_text('#routeSteps')
   assert p.locator('#routeSteps .route-material').count()>=2
@@ -153,6 +155,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert p.evaluate('routeQuantities([{p:.5},{p:.5}], 0).steps.map(s=>s.attempts)')==[4,2]
   assert p.evaluate('routeQuantities([{p:.5,recovery:1},{p:.5,recovery:1}], 0).steps.map(s=>s.attempts)')==[2,2]
   p.click('#openRouteSimulator')
+  p.wait_for_function("()=>!plannerJob", timeout=60000)
   assert p.inner_text('#plannerTitle')=='步驟模擬' and p.locator('#guideSteps').is_visible()
   notes=p.locator('#guideSteps details.planner-notes')
   assert not notes.evaluate('(el) => el.open')
@@ -173,6 +176,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert '17 D' in t and '43.75%' in t,t
   p.click('[data-lock="0"]')
   p.click('#calc')
+  p.wait_for_function("()=>!plannerJob", timeout=60000)
   p.evaluate('Math.random=()=>0')
   execute=p.locator('#guideSteps button[data-step]').filter(has_text='破裂石').first
   execute.evaluate('(el)=>{const panel=el.closest(".guide-branch-body");if(panel&&panel.hidden)panel.previousElementSibling.click()}')
@@ -185,6 +189,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.fill('#min','1')
   p.click('#add')
   p.click('#calc')
+  p.wait_for_function("()=>!plannerJob", timeout=60000)
   selectors=p.locator('#guideSteps .card select')
   assert selectors.count()==2
   for select in selectors.all():select.select_option('0')
@@ -197,6 +202,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#add')
   assert p.locator('#goals .goal-side').inner_text()=='後綴'
   p.click('#calc')
+  p.wait_for_function("()=>!plannerJob", timeout=60000)
   execute=p.locator('#guideSteps button[data-step]').filter(has_text='模擬標記並重鑄').first
   execute.evaluate('(el)=>{const panel=el.closest(".guide-branch-body");if(panel&&panel.hidden)panel.previousElementSibling.click()}')
   execute.click()

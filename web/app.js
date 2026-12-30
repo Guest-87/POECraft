@@ -49,13 +49,15 @@ function updateBudgetVisibility(){
  $('budgetFields').hidden=!budgetActive();$('preference').hidden=!budgetActive()
 }
 const rows=()=>allFamilies(current())
-function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
-function invalidate(){resetRepair();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
+function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
+function invalidate(){cancelPlanning();resetRepair();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
  socketTarget=null
  clearPick()
  item=inferItemTiers(item)
  $('rebuild').value=''
+ $('originalCost').value=''
+ $('priorCost').value=''
  historyItems=[item];historyLocks=[[]];goals=[];locked=[];log=[];need=1;action=null
  $('findGoal').value=''
  $('family').value=''
@@ -225,11 +227,16 @@ function rewind(n){
 }
 $('undo').onclick=()=>rewind(log.length-1)
 $('reset').onclick=()=>rewind(0)
-$('batch').onclick=safe(()=>{
+$('batch').onclick=safe(async()=>{
+ if(plannerJob?.kind==='batch'){cancelPlanning(true);$('batchResult').textContent='已取消試算';return}
  if(!goals.length)throw Error('請先在右側新增目標')
  if(goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly)))throw Error('特殊工藝目標請使用路線規劃')
- let hits=0
- for(let n=0;n<10000;n++)if(achieved(roll(current(),action,options),goals,need))hits++
+ $('batchResult').textContent='正在背景試算 10,000 次…'
+ const task=runPlanning('batch',{...planningPayload(),action,options},'正在背景批次試算…')
+ if(plannerJob?.kind==='batch')$('batch').textContent='取消試算'
+ const result=await task
+ if(!result)return
+ const {hits}=result
  $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'
 })
 $('add').onclick=safe(()=>{
@@ -243,6 +250,7 @@ $('add').onclick=safe(()=>{
 $('goals').onclick=e=>{if(e.target.dataset.del!=null){goals.splice(+e.target.dataset.del,1);need=Math.min(need,goals.length);render()}}
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
 function tab(mode){
+ if(mode!==plannerMode)cancelPlanning()
  plannerMode=mode
  const plan=mode!=='sim',route=mode==='route'
  layout(plan,false,route)
@@ -296,19 +304,23 @@ choose('units',n=>{
  unit=n;render()
 })
 $('rebuild').oninput=invalidate
+$('originalCost').oninput=invalidate
+$('priorCost').oninput=invalidate
 $('budget').oninput=()=>{savePreferences();invalidate()}
 $('budgetEnabled').onchange=()=>{savePreferences();updateBudgetVisibility();render()}
 restorePreferences()
 updateBudgetVisibility()
-$('calc').onclick=safe(()=>{
+$('cancelPlanning').onclick=()=>cancelPlanning(true)
+$('calc').onclick=safe(async()=>{
  invalidate()
- if(plannerMode==='route'){showRoutePlan();return}
- showGuide()
+ if(plannerMode==='route'){await showRoutePlan();return}
+ if(await showGuide()===false)return
  const context=planningContext()
  if(!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly))||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
- $('legacy').hidden=false
  const table=coins.map((_,a)=>prices[coinIndex(a)])
- const results=compareRoutes(current(),goals,need,locked,table,context.limit,restart,preference,Math.random,grade)
+ const results=await runPlanning('legacy',{...planningPayload(context),table,preference},'正在背景比較一般通貨…')
+ if(!results||plannerMode!=='steps')return
+ $('legacy').hidden=false
  $('routes').innerHTML='<p>通貨選擇　'+(grades[grade]||'一般')+'。每條路線 600 次，每次最多 36 步。每次達標成本為總花費除以成功次數，僅供比較。損失指移除至少一條原詞綴。</p>'+results.map(r=>
   '<div class="card"><b>'+r.name+'</b><p>'+r.explain+'</p>'+(r.missing.length?'缺少行情　'+r.missing.map(c=>grades[grade]+c).join('、'):
   '達標 '+pct(r.hits/r.samples)+'　損失 '+pct(r.loss)+'<br>平均支出 '+money(r.cost)+'<br>每次達標成本 '+(r.hits?money(r.perHit):'未觀察到成功')+'<p>'+r.use.map(([c,k])=>grades[grade]+c+' × '+k.toFixed(2)).join(' → ')+'</p>'+(r.capped?'達步數上限 '+r.capped+' 次':''))+'</div>').join('')

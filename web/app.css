@@ -222,6 +222,10 @@ dialog::backdrop{background:#000b}
 #repairResults{color:#cdb690;font-size:14px}
 #repairResults .card{border-left:2px solid var(--gold)}
 #repairResults .route-choice{padding:9px}
+#planningProgress{display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:var(--gold)}
+#planningProgress button{flex-shrink:0}
+#repairResults #salvageOutcome{width:100%;max-width:100%;text-overflow:ellipsis}
+#repairResults #salvagePrice{width:112px}
 #craftRows{display:grid;gap:3px;margin:6px 0}
 #craftRows button,#pickList button{display:flex;align-items:center;text-align:left;gap:10px;width:100%;background:#201f1d;border-color:#302d27;padding:4px 11px;font-size:14px}
 #craftRows span,#pickList span{flex:1;min-width:0}

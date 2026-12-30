@@ -26,8 +26,8 @@ function commitStep(next,items,label=null,nextSelection=null){
  refreshCraftAnalysis()
 }
 function refreshCraftAnalysis(){
- if(plannerMode==='steps')showGuide()
- else if(plannerMode==='route')showRoutePlan()
+ if(plannerMode==='steps')safe(showGuide)()
+ else if(plannerMode==='route')safe(showRoutePlan)()
 }
 function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
  const items=count(i,opposite(side))===rareCap(i,opposite(side))?[]:[omen(side,'死靈術')]
@@ -70,8 +70,11 @@ function openWell(i,side,ancient,items,variant=null){
   draw()
   $('well').showModal()
 }
-function showGuide(){
- try{buildGuide()}finally{collapseGuideBranches()}
+async function showGuide(){
+ const result=await buildGuide()
+ if(result===false)return false
+ collapseGuideBranches()
+ return true
 }
 function collapseGuideBranches(){
  const box=$('guideSteps'),children=[...box.children]
@@ -93,7 +96,7 @@ function collapseGuideBranches(){
   if(branch&&body){body.append(node);if(node.matches('button[data-step]')){branch=null;body=null}}
  }
 }
-function buildGuide(){
+async function buildGuide(){
  const i=current(),box=$('guideSteps')
  steps=[]
  box.replaceChildren()
@@ -120,13 +123,14 @@ function buildGuide(){
  note(weightModelLabel(i)+'；特殊揭露及重鑄另依各自分布。')
  noteBody.insertAdjacentHTML('beforeend','<h3>前綴 '+count(i,'prefix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i,'prefix'))+'　後綴 '+count(i,'suffix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i,'suffix'))+' <small>詞綴容量上限</small></h3>')
  const {priceMap,rebuild,limit}=context
- const advanced=advancedPlan(i,goals,need,locked,priceMap,limit,restart,grade,rebuild)
+ const computed=await runPlanning('guide',{...planningPayload(context),done},'正在背景分析工藝…')
+ if(!computed||plannerMode!=='steps')return false
+ const {advanced,result,known}=computed
+ for(const route of advanced.routes)if(route.targetIndex>=0)route.target=i.mods[route.targetIndex]
  const fracture=fractureAnalysis(i)
  note('破裂準備 · 先做好目標詞，再補至四條可破裂詞，建議在褻瀆前破裂。可破裂 '+fracture.eligible.length+' 條，褻瀆 '+i.mods.filter(m=>m.desecrated).length+' 條。'+(fracture.reason||'命中後再做其他詞，失敗無法復原。'))
  if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart&&!locked.length?'請換底重做。':'保留原裝備，不能重試。'),true)
  if(!done){
-  const result=mixedSearch(i,goals,need,locked,priceMap,limit,rebuild)
-  const known=!context.enabled&&!context.priced&&prices[6]>0&&(!context.canRestart||context.rebuildActual!=null)?mixedSearch(i,goals,need,locked,context.actual,Infinity,context.rebuildActual):null
   note('依裝備狀態搜尋，不限制成功步驟數，安全清除錯詞可在原裝備各步重試。'+(result.truncated?'部分候選達到搜尋或驗算上限。':'')+(context.priced?'':'依期望通貨用量比較。')+(rebuild==null?'其他失敗即停。':'其他失敗換底。'))
   for(const empirical of [false,true]){
    const quoted=known?.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)||[]
@@ -139,8 +143,9 @@ function buildGuide(){
    const quantities=routeQuantities(best.path,quoted.length?context.rebuildActual:rebuild),amount=formatDivineCost(usageDivineCost(quantities.totals,quantities.rebuilds,context.rebuildD))
    add('<div class="card"><b>'+heading+' · '+(quoted.length||context.priced?'成本優先':'用量優先')+'</b><br>'+esc(best.path.map(x=>(x.items||[]).map(materialLabel).join('＋')+' '+x.label+' ('+pct(x.p)+')').join(' → '))+'<br>'+(amount?(quantities.complete?'期望總成本 ':'單輪期望支出 ')+esc(amount):'材料用量見下方')+(context.enabled?' · 預算內達標 '+(best.within==null?'超出計算限制':pct(best.within)):'')+'</div>')
    add('<details class="card"><summary>各步預估用量</summary>'+quantities.steps.map((step,index)=>'<p>第 '+(index+1)+' 步 · '+esc(best.path[index].label.split('；')[0])+' · 平均 '+formatQuantity(step.attempts)+' 次，原地重試 '+formatQuantity(step.retries)+' 次<br>'+esc(step.usage.map(([name,count])=>materialLabel(name)+' × '+formatQuantity(count)).join('、'))+'</p>').join('')+'</details>')
-   const marks=best.path[0].forge
-   if(marks)add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterial(i,m)),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterial(i,m)))))
+   const firstStep=best.path[0]
+   const marks=firstStep.forge?.map(mark=>({...mark,mod:i.mods[firstStep.before.mods.indexOf(mark.mod)]}))
+   if(marks?.every(mark=>mark.mod))add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterial(i,m)),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterial(i,m)))))
    else{
     const first=best.path[0],currency=first.items.at(-1)
     const a=coins.findIndex(coin=>currency===coin||grades.some(g=>currency===g+coin))

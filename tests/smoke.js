@@ -1,6 +1,13 @@
 (async()=>{
  try{
   function check(v,msg){if(!v)throw Error(msg)}
+  async function waitPlanning(){
+   const deadline=Date.now()+55000
+   do{
+    await new Promise(resolve=>setTimeout(resolve,30))
+    if(Date.now()>deadline)throw Error('background planning timeout')
+   }while(plannerJob)
+  }
   await new Promise((resolve,reject)=>{
    const deadline=Date.now()+5000
    const wait=setInterval(()=>{
@@ -42,7 +49,7 @@
   $('undo').click()
   check(current().rarity===0,'undo')
   $('add').click()
-  $('batch').click()
+  $('batch').click();await waitPlanning()
   check($('batchResult').textContent.includes('10,000'),'batch')
   $('baseList').querySelector('[data-base="優雅脛甲"]').click()
   $('startBase').click()
@@ -59,7 +66,7 @@
   $('budgetEnabled').checked=true
   $('budgetEnabled').dispatchEvent(new Event('change'))
   buttons[2].click()
-  $('calc').click()
+  $('calc').click();await waitPlanning()
   check($('routes').children.length>1,'routes')
   $('settings').click()
   check($('importHotkeyBadge').textContent==='Ctrl+N'&&$('importHotkeyValue').textContent==='Ctrl+N','default import hotkey')
@@ -98,7 +105,7 @@
   selectTier('MovementVelocity')
   $('add').click()
   $('plan').click()
-  $('calc').click()
+  $('calc').click();await waitPlanning()
   const guide=$('guideSteps')
   function take(label){
    const b=[...guide.querySelectorAll('button')].find(x=>x.textContent.includes(label))
@@ -109,12 +116,12 @@
   check($('well').open&&$('offers').children.length===3,'well')
   $('again').click()
   check($('again').disabled,'one echo')
-  $('offers').children[0].click()
+  $('offers').children[0].click();await waitPlanning()
   check(current().mods.length===4&&log[0].length===3&&guide.textContent.includes('後綴已卡滿'),'block')
-  take('移除暫用詞')
+  take('移除暫用詞');await waitPlanning()
   check(current().mods.length===3&&log[1].length===2,'cleanup')
   $('reset').click()
-  $('calc').click()
+  $('calc').click();await waitPlanning()
   check(guide.textContent.includes('卡同組詞'),'block family')
   $('sim').click()
   check(!$('library').hidden&&$('baseList').children.length>=87,'base library')
@@ -241,11 +248,28 @@
   $('min').value='1'
   $('add').click()
   $('routePlan').click()
-  $('calc').click()
+  $('calc').click();await waitPlanning()
   check($('routeSteps').querySelectorAll('.route-step').length>0,'route guide')
   check(!$('baseCost').open&&!$('routeSteps').querySelector('details.planner-notes').open,'collapsed planner panels')
   check(!$('routeSteps').querySelector('.route-choice').textContent.includes('顆'),'route card D')
   check($('routeSteps').textContent.includes('起始裝備')&&$('routeSteps').textContent.includes('代表達標裝備'),'route snapshots')
+  const comparisonContext=routeContext
+  const workerResult=await runPlanning('route',planningPayload(comparisonContext),'背景與同步驗證')
+  const syncResult=mixedSearch(current(),goals,need,locked,comparisonContext.priceMap,comparisonContext.limit,comparisonContext.rebuild)
+  const summarize=r=>r.paths.map(p=>[p.path.map(step=>step.title),p.p,p.expected,p.within])
+  check(JSON.stringify(summarize(workerResult.result))===JSON.stringify(summarize(syncResult)),'background and synchronous route parity')
+  $('calc').click()
+  check(!!plannerJob&&!$('planningProgress').hidden,'background route started')
+  $('cancelPlanning').click()
+  check(!plannerJob&&$('planningProgress').hidden,'background cancelled')
+  await new Promise(r=>setTimeout(r,100))
+  check(!$('routeSteps').querySelector('.route-step'),'cancelled route cannot render')
+  $('calc').click()
+  check(!!plannerJob,'new background route started')
+  $('need').dispatchEvent(new Event('change'))
+  check(!plannerJob,'target change cancels obsolete job')
+  await new Promise(r=>setTimeout(r,100))
+  check(!$('routeSteps').querySelector('.route-step'),'obsolete target cannot render')
   localStorage.removeItem(BOOKMARK_STORAGE)
   loadItem(create('鐵鍛脛甲',82))
   for(const id of ['IncreasedLife','MovementVelocity','ImmuneToChill']){
@@ -257,8 +281,14 @@
    const idx=names.indexOf(n)
    if(!prices[idx])prices[idx]=n==='神聖石'?800:1
   }
-  $('repairRun').click()
+  $('repairRun').click();await waitPlanning()
   check($('repairOutcome')&&$('repairResults').textContent.includes('最低估計支出'),'repair cost')
+  check($('salvageOutcome')&&$('repairResults').textContent.includes('期望追加淨成本'),'salvage editor')
+  $('salvageOutcome').value='0'
+  $('salvageOutcome').dispatchEvent(new Event('change',{bubbles:true}))
+  $('salvagePrice').value='0.001'
+  $('saveSalvage').click();await waitPlanning()
+  check(repairEstimates.size===1&&$('repairResults').textContent.includes('估價覆蓋率'),'salvage saved and recalculated')
   const first=[...$('repairOutcome').options].find(o=>o.value&&!o.disabled)
   $('repairOutcome').value=first.value
   $('repairOutcome').dispatchEvent(new Event('change',{bubbles:true}))
@@ -348,9 +378,9 @@
    check(current().mods.some(m=>m.desecrated),'helmet reveal')
    loadItem(create('鏽蝕巨盔',82))
    selectTier('IncreasedLife');$('tier').value='0';$('min').value='1';$('add').click()
-   $('plan').click();$('calc').click()
+   $('plan').click();$('calc').click();await waitPlanning()
    check($('guideSteps').querySelector('[data-step]')&&$('guideSteps').textContent.includes('各步預估用量'),'helmet step plan')
-   $('routePlan').click();$('calc').click()
+   $('routePlan').click();$('calc').click();await waitPlanning()
    check($('routeSteps').querySelector('.route-step'),'helmet cost route')
    $('sim').click()
    loadItem({...create('赤紅項鍊',82),rarity:2})
@@ -361,7 +391,7 @@
    check(!$('tools').querySelector('[data-material="保存良好的顱骨"]').disabled,'rare jewel cranium')
    const jewelGoal=ABYSS.Ruby.find(f=>f.tiers.some(t=>t.weight>0&&ranges(t)[0][1]>=0))
    $('family').value=rows().findIndex(f=>f.key===jewelGoal.key);$('family').dispatchEvent(new Event('change'))
-   $('tier').value='0';$('add').click();$('routePlan').click();$('calc').click()
+   $('tier').value='0';$('add').click();$('routePlan').click();$('calc').click();await waitPlanning()
    check($('routeSteps').querySelector('.route-step')&&$('routeSteps').textContent.includes('保存良好的顱骨'),'jewel desecration route')
    $('sim').click()
    loadItem({...create('鐵鍛脛甲',82),rarity:2,mods:rare.mods})
