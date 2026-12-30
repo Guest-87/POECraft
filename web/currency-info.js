@@ -1,5 +1,6 @@
 // Taiwan PoE2DB item listing data. Game descriptions and icons © Grinding Gear Games.
 globalThis.CURRENCY_INFO = {
+ "腐化之兆": {"properties":["堆疊數量: 1 / 10"],"effects":["使用下一顆瓦爾寶珠時排除無變化的結果"]},
  "磨刀石": {
   "properties": [
    "堆疊數量: 1 / 20"

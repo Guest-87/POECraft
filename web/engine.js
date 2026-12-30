@@ -128,6 +128,7 @@ function recordImplicit(item,line){
 function normalizeModText(text){
  text=text.replace(/(?:^|\n)local jewel effect base radius \[\d+\](?=\n|$)/gi,'')
  return text.normalize('NFKC').replace(/[−–—]/g,'-')
+  .replace(/\s*-\s*(?:無法變動的值|Unscalable Value)\s*$/gim,'')
   .replace(/(?<=\d)[,，](?=\d{3}(?:\D|$))/g,'')
   .replace(/(?<=\d)\s*\(\s*[+-]?\d+(?:\.\d+)?\s*%?\s*(?:-|~|至)\s*[+-]?\d+(?:\.\d+)?\s*%?\s*\)/g,'')
   .replace(/\s/g,'').toLowerCase()
@@ -245,9 +246,13 @@ function importCandidates(item,source,meta=''){
  const ordinary=naturalFamilies(item)
  const abyss=typeof ABYSS==='undefined'?[]:[...(ABYSS[slug]||[]),...(typeof otherworldlyFamilies==='function'?otherworldlyFamilies(item):[])]
  const blood=typeof bloodFamilies==='undefined'?[]:bloodFamilies(item)
- const selected=flags.blood?blood:flags.desecrated?abyss:flags.fractured?[...ordinary,...blood]:ordinary
+ const selected=flags.blood?blood:flags.desecrated?[...abyss,...ordinary]:flags.fractured?[...ordinary,...blood]:ordinary
  const candidates=new Map()
  function add(f,t,values,rule=null){
+  // Identical natural and abyss entries describe the same desecrated effect.
+  if(flags.desecrated&&!f.abyss&&!rule&&[...candidates.values()].some(c=>
+   c.f.abyss&&c.f.id===f.id&&c.f.name===f.name&&c.f.side===f.side&&
+   c.tiers.some(other=>other.displayTier===t.displayTier&&JSON.stringify(ranges(other))===JSON.stringify(ranges(t)))))return
   const key=f.key+(rule?'|crafted':'')
   const existing=candidates.get(key)
   if(existing){existing.tiers.push(t);return}
@@ -330,7 +335,7 @@ function addUngrouped(item,lines){
    const key=indices.join(','),text=indices.map(n=>lines[n]).join('\n')
    if(!cache.has(key)){
     let found=importCandidates(item,text)
-    if(indices.length>1)found=[...found,...importCandidates(item,text,'{ Desecrated Modifier }')]
+    if(indices.length>1)found=[...found,...importCandidates(item,text,'{ Desecrated Modifier }').filter(m=>!found.some(other=>other.key===m.key))]
     cache.set(key,found)
    }
    return cache.get(key)
@@ -358,6 +363,18 @@ function addUngrouped(item,lines){
  for(const line of lines)addImportedGroup(item,[line],'')
 }
 
+function instilledPassiveFromLine(line){
+ const match=line.normalize('NFKC').match(/^(?:(?:滴注|灌注)核心天賦\s*[:：]|分配\s*|配置\s*|Allocates\s+)(.+?)(?:\s*\((?:enchant|附魔)\))?$/i)
+ if(!match)return null
+ const name=match[1].trim()
+ return (globalThis.INSTILLS||[]).find(r=>r.name===name||r.passive.replaceAll('_',' ').toLowerCase()===name.toLowerCase())?.name||null
+}
+function fractureStatusLine(line){
+ return /^(?:破裂之物|Fractured Item|Fractured)$/i.test(line.normalize('NFKC'))
+}
+function grantedSkillLine(line){
+ return /^(?:賦予技能\s*[:：]?\s*等級\s*\d+\s+\S|Grants? Skill\s*:\s*Level\s+\d+\s+\S)/i.test(line.normalize('NFKC'))
+}
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
  const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
@@ -413,6 +430,16 @@ function parse(raw){
    flush();implicitCount=Number(line.split(/[:：]/)[1]);continue
   }
   if(implicitCount>0){recordImplicit(item,line);implicitCount--;continue}
+  if(fractureStatusLine(line)){
+   flush();meta='';item.extra.push(line);continue
+  }
+  const instilled=baseMap[item.base]==='Amulets'&&(!meta||/enchant|附魔/i.test(meta))&&instilledPassiveFromLine(line)
+  if(instilled){
+   flush();item.instill=instilled;item.extra.push('滴注核心天賦：'+instilled);continue
+  }
+  if(!meta&&grantedSkillLine(line)){
+   flush();item.extra.push(line);continue
+  }
   if(/^\{(?:rune|符文)\}\s*\S/i.test(line)){flush();item.extra.push(line);continue}
   if(line.startsWith('{')){flush();meta=line;continue}
   if(item.corrupted&&(/corruption enchant|汙染附魔|污染附魔/i.test(meta)||/\((?:enchant|附魔)\)\s*$/i.test(line))){
@@ -437,7 +464,7 @@ function parse(raw){
  if(typeof resolveImportedSockets==='function')resolveImportedSockets(item)
 
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
- if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
+ if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{')&&!fractureStatusLine(line))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
  if(item.mods.filter(m=>m.desecrated).length>1||item.mods.filter(m=>m.blood).length>1||item.mods.filter(m=>m.crafted).length>1||item.mods.some(m=>m.desecrated&&m.fractured))item.block||='特殊詞綴數量或組合不符，請確認進階複製內容'
  if(item.mods.length>(item.rarity===2?totalRareCap(item):item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item,s):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
@@ -483,8 +510,8 @@ function whittlingOutcomes(i,grade=0){
  if(!actions(i).includes(5))return []
  const removable=i.mods.map((mod,index)=>({mod,index})).filter(x=>!x.mod.fractured)
  const levels=removable.map(({mod})=>{
-  if(mod.crafted||mod.desecrated||mod.blood||mod.forgemark)return null
-  const family=naturalFamilies(i).find(f=>f.key===mod.key)
+  if(mod.crafted||mod.blood||mod.forgemark)return null
+  const family=(mod.desecrated&&typeof allFamilies==='function'?allFamilies(i):naturalFamilies(i)).find(f=>f.key===mod.key)
   const tiers=mod.tier?[mod.tier]:mod.tierCandidates||[]
   const requirements=[...new Set((family?.tiers||[]).filter(t=>tiers.includes(t.displayTier)).map(t=>t.ilvlReq))]
   return requirements.length===1?requirements[0]:null

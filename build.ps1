@@ -60,6 +60,10 @@ if ($Refresh -or !(Test-Path web/artwork.js)) {
     python scripts/generate-artwork.py
     if ($LASTEXITCODE) { throw 'Artwork reference generation failed' }
 }
+if ($Refresh -or !(Test-Path web/instills.js)) {
+    if ($Refresh) { python scripts/generate-instills.py --refresh } else { python scripts/generate-instills.py }
+    if ($LASTEXITCODE) { throw 'Instilling recipe generation failed' }
+}
 if ($Refresh -or !(Test-Path web/currency-info.js)) {
     python scripts/generate-currency-info.py
     if ($LASTEXITCODE) { throw 'Currency description generation failed' }

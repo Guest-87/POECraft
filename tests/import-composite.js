@@ -36,6 +36,34 @@ assert(plain.block.includes('歧義'))
 const english=parse(boot+'{ Prefix Modifier (Tier: 1) }\n40% increased Armour\n+100 to Stun Threshold')
 assert.equal(english.block,'')
 assert.deepEqual(english.mods[0].values,[40,100])
+const advancedWand=header('調和法杖',81)+
+ '賦予技能: 等級 20 魔力吸取\n賦予技能: 等級 20 元素解放\n--------\n'+
+ '{ 前綴詞綴 (階層：1) }\n+152(150-164)最大魔力\n'+
+ '{ 已褻瀆 前綴詞綴 (階層：1) }\n+4全部冰冷法術技能等級\n'+
+ '{ 前綴詞綴 (階層：5) }\n14(13-15)%更多法術傷害\n+27(25-28)最大魔力\n'+
+ '{ 已破裂 後綴 "鮮血之" (階層：1) }\n消耗點燃時，觸發元素解放 — 無法變動的值\n'+
+ '{ 後綴詞綴 (階層：1) }\n增加78(71-80)%冰凍累積\n'+
+ '{ 後綴詞綴 (階層：2) }\n減少30%能力值需求\n--------\n破裂之物'
+const wand=parse(advancedWand)
+assert.equal(wand.block,'')
+assert.equal(wand.mods.length,6)
+assert.equal(count(wand,'prefix'),3)
+assert.equal(count(wand,'suffix'),3)
+assert.deepEqual(wand.mods[2].values,[14,27])
+assert.equal(wand.mods[2].tier,5)
+assert.equal(wand.mods.filter(m=>m.fractured).length,1)
+assert.equal(wand.mods.filter(m=>m.desecrated).length,1)
+assert.equal(wand.extra.filter(line=>line.startsWith('賦予技能')).length,2)
+assert(wand.extra.includes('破裂之物'))
+assert.equal(outcomes(wand,4).length,5)
+assert(outcomes(wand,4).every(o=>!wand.mods[o.remove].fractured))
+assert(whittlingOutcomes(wand).length>0)
+assert(parse(header('調和法杖',81)+'+152最大魔力\n--------\n破裂之物').block)
+assert(parse(advancedWand.replace('破裂之物','未知詞綴')).block)
+const englishGranted=parse(header('調和法杖',81)+'Grants Skill: Level 20 Mana Drain\n--------\n+152 to maximum Mana')
+assert.equal(englishGranted.block,'')
+assert.equal(englishGranted.mods.length,1)
+assert.equal(englishGranted.extra.length,1)
 let checked=0,failures=[]
 for(const [slug,rows] of Object.entries(POOLS)){
  const base=BASES[slug].find(n=>!specialBases.has(n))
