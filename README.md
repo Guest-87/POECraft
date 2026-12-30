@@ -4,7 +4,7 @@
 
 **[下載 Windows 安裝版](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)** ｜ [版本更新與免安裝版](https://github.com/Guest-87/POECraft/releases/latest)
 
-Windows 10／11 x64 · v0.0.4 · 台服繁體中文
+Windows 10／11 x64 · v0.0.5 · 台服繁體中文
 
 ## 做裝模擬
 
@@ -29,7 +29,7 @@ Windows 10／11 x64 · v0.0.4 · 台服繁體中文
 
 ## 安裝與使用
 
-1. 下載並執行 [POECraft-Setup-x64.exe](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)。可選擇安裝根目錄，預設建立於 `%LOCALAPPDATA%\POECraft\v0.0.4`，可建立桌面或開始選單捷徑。
+1. 下載並執行 [POECraft-Setup-x64.exe](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)。可選擇安裝根目錄，預設建立於 `%LOCALAPPDATA%\POECraft\v0.0.5`，可建立桌面或開始選單捷徑。
 2. 首次執行會由原始來源下載本機圖示與 Fontin 字型，取得圖片後會即時顯示，完成快取後可離線使用。
 3. 在「設定與行情」更新台服行情，或手動填寫通貨折合崇高石的價格。
 4. 開始建立基底、匯入裝備、設定目標或模擬工藝。

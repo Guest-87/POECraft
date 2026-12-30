@@ -19,6 +19,7 @@ sealed class SetupWindow : Form {
         Application.Run(new SetupWindow());
     }
     internal SetupWindow() {
+        Icon=System.Drawing.Icon.ExtractAssociatedIcon(typeof(SetupWindow).Assembly.Location);
         Text="POECraft · Windows 安裝程式";
         ClientSize=new Size(600,398);
         MinimumSize=new Size(616,437);

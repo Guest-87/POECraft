@@ -62,9 +62,10 @@ python scripts/cache-fonts.py
 if ($LASTEXITCODE) { throw 'Font cache incomplete' }
 Copy-Item web/* "$out\web" -Recurse -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Program.cs desktop\ImportHotkey.cs desktop\HotkeyDialog.cs desktop\UpdatePackage.cs desktop\LocalAssets.cs build\Version.cs
+$icon="/win32icon:$PSScriptRoot\assets\poecraft.ico"
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Program.cs desktop\ImportHotkey.cs desktop\HotkeyDialog.cs desktop\UpdatePackage.cs desktop\LocalAssets.cs build\Version.cs
 if ($LASTEXITCODE){throw 'Compilation failed'}
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.Update.exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll desktop\UpdateHost.cs desktop\UpdatePackage.cs desktop\InstallerMaintenance.cs build\Version.cs
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.Update.exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll desktop\UpdateHost.cs desktop\UpdatePackage.cs desktop\InstallerMaintenance.cs build\Version.cs
 if($LASTEXITCODE){throw 'Updater compilation failed'}
 $bundle=@("$out\POECraft.exe","$out\POECraft.Update.exe","$out\web","$out\WebView2Loader.dll","$out\Microsoft.Web.WebView2.Core.dll","$out\Microsoft.Web.WebView2.WinForms.dll")
 Set-Content build/output.txt $out
@@ -90,10 +91,10 @@ $manifest=@{
 }
 $manifest | ConvertTo-Json -Depth 6 | Set-Content "$release\POECraft-update.json" -Encoding utf8NoBOM
 $uninstaller=Join-Path $stage 'POECraft.Uninstall.exe'
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Uninstall.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Uninstall.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
 if($LASTEXITCODE){throw 'Uninstaller compilation failed'}
 $setup=Join-Path $release 'POECraft-Setup-x64.exe'
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$setup" "/resource:$release\POECraft-win-x64.zip,POECraft.package" "/resource:$uninstaller,POECraft.uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Setup.cs desktop\SetupPackage.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$setup" "/resource:$release\POECraft-win-x64.zip,POECraft.package" "/resource:$uninstaller,POECraft.uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Setup.cs desktop\SetupPackage.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
 if($LASTEXITCODE){throw 'Installer compilation failed'}
 Write-Output "Release v$appVersion : $release\POECraft-win-x64.zip"
 Write-Output "Windows installer : $setup"

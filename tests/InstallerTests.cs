@@ -46,6 +46,14 @@ static class InstallerTests {
         Assert(File.ReadAllText(Path.Combine(installed,"web","artwork-cache",priorFile))=="prior local cache","previous version cache reused");
         Assert(installed==Path.Combine(root,suffix),"custom path");
         Assert(File.Exists(Path.Combine(installed,"POECraft.exe")),"installed executable");
+        using(var executableIcon=Icon.ExtractAssociatedIcon(Path.Combine(installed,"POECraft.exe")))
+        using(var setupIcon=Icon.ExtractAssociatedIcon(setup))
+        using(var a=executableIcon.ToBitmap())
+        using(var b=setupIcon.ToBitmap()){
+            Assert(a.Size==b.Size&&a.GetPixel(a.Width/2,a.Height/2)==b.GetPixel(b.Width/2,b.Height/2),"matching installed and setup icons");
+            Assert(a.GetPixel(a.Width/2,a.Height/2).R>100,"gold emblem embedded");
+        }
+
         Assert(File.Exists(Path.Combine(installed,"POECraft.Uninstall.exe")),"installed uninstaller");
         Assert(File.Exists(Path.Combine(installed,"web","data.js")),"installed data");
         Assert(File.ReadAllText(Path.Combine(profile,"bookmarks-probe"))=="saved","profile preserved");
@@ -57,6 +65,10 @@ static class InstallerTests {
         string shortcutFolder=Path.Combine(root,"shortcuts");
         maintenance.GetMethod("Shortcut",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{shortcutFolder,installed});
         Assert(Directory.GetFiles(shortcutFolder,"*.lnk").Length==1,"start menu shortcut");
+        var shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        var shortcut=shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{Directory.GetFiles(shortcutFolder,"*.lnk")[0]});
+        var iconPath=(string)shortcut.GetType().InvokeMember("IconLocation",BindingFlags.GetProperty,null,shortcut,null);
+        Assert(iconPath.StartsWith(Path.Combine(installed,"POECraft.exe"),StringComparison.OrdinalIgnoreCase),"shortcut custom icon");
         string registryPath=(string)maintenance.GetMethod("RegistryPath",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{installed});
         maintenance.GetMethod("Register",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{installed});
         using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(registryPath)){

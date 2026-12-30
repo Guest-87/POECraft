@@ -33,6 +33,7 @@ class CraftWindow : Form {
         hotkeyPath=Path.GetFullPath(Path.Combine(Application.StartupPath,"..","smoke-hotkey-"+Guid.NewGuid().ToString("N")+".txt"));
 #endif
         importHotkey=ImportHotkey.Load(hotkeyPath);
+        Icon=System.Drawing.Icon.ExtractAssociatedIcon(typeof(CraftWindow).Assembly.Location);
         Text="POECraft v"+UpdatePackage.Current+"  ·  台服做裝工作台";
         MinimumSize=new Size(940,680);
         Size=new Size(1360,860);

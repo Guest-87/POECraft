@@ -12,6 +12,7 @@ sealed class HotkeyDialog : Form {
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     internal HotkeyDialog(ImportHotkey current,Func<ImportHotkey,string> probe){
         this.probe=probe;
+        Icon=System.Drawing.Icon.ExtractAssociatedIcon(typeof(HotkeyDialog).Assembly.Location);
         Text="設定匯入快捷鍵";
         ClientSize=new Size(470,254);
         FormBorderStyle=FormBorderStyle.FixedDialog;

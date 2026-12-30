@@ -61,6 +61,7 @@ static class InstallerMaintenance {
         link.TargetPath=Path.Combine(install,"POECraft.exe");
         link.WorkingDirectory=install;
         link.Description="POECraft 台服做裝工作台";
+        link.IconLocation=Path.Combine(install,"POECraft.exe")+",0";
         link.Save();
     }
     static void RemoveShortcut(string directory,string install) {
