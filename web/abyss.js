@@ -58,7 +58,7 @@ for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.
 for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.otherworldly||[]){f.abyss=true;f.otherworldly=true;f.key='otherworldly|'+f.id+'|'+f.name;f.title=f.localizedTitle}
 const otherworldlyFamilies=i=>globalThis.EQUIPMENT?.[baseMap[i.base]]?.otherworldly||[]
 const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:(globalThis.EQUIPMENT?.[baseMap[i.base]]?.blood||[])
-const allFamilies=i=>[...naturalFamilies(i),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
+const allFamilies=i=>[...naturalFamilies(i),...(typeof chronomancyActive==='function'&&chronomancyActive(i)?chronomancyFamilies:[]),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
  return list.map(x=>({...x,p:x.p/total}))
@@ -68,6 +68,7 @@ function directed(i,grade,side){
  return side?normalize(rows.filter(x=>x.f.side===side)):rows
 }
 function ribPool(i,side,ancient=false,boosted=false,variant=null){
+ if(typeof socketPoolWarning==='function'&&socketPoolWarning(i))return []
  if(!supportsReveal(i)||i.block||i.mods.some(m=>m.forgemark)||i.rarity!==2||side&&count(i,side)>=rareCap(i,side)||i.mods.some(m=>m.desecrated))return []
  const special=(variant==='otherworldly'?otherworldlyFamilies(i):ABYSS[baseMap[i.base]]).flatMap(f=>f.tiers.map(t=>({f,t})))
  const faction=factionOmens[variant]
@@ -135,13 +136,13 @@ function blocking(i,g,goals,grade){
  const plans=[]
  if(direct>0){
   for(const s of [other,side]){
-   if(s===other&&count(i,s)!==rareCap(i)-1||s===side&&count(i,s)>=rareCap(i)-1)continue
+   if(s===other&&count(i,s)!==rareCap(i,s)-1||s===side&&count(i,s)>=rareCap(i,s)-1)continue
    const seen=new Set()
    for(const {f} of ribPool(i,s)){
     if(protectedIds.has(f.id)||seen.has(f.id)||f.abyss)continue
     seen.add(f.id)
     const after={...i,mods:[...i.mods,{id:f.id,side:s,desecrated:true}]}
-    const aim=s===side&&count(i,other)<rareCap(i)
+    const aim=s===side&&count(i,other)<rareCap(i,other)
     const p=targetChance(directed(after,grade,aim?side:null),g)
     if(p>(aim?aimed:direct)+1e-10)plans.push({side:s,blocker:f,p,aim})
    }

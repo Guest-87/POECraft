@@ -25,7 +25,16 @@ function describe(f,values){
 const baseMap={}
 const jewelPool=k=>/^(Time-Lost_)?(Ruby|Emerald|Sapphire|Diamond)$/.test(k||'')
 const magicOnly=k=>/^(Life_Flasks|Mana_Flasks|Charms)$/.test(k||'')
-const rareCap=(i,side=null)=>(jewelPool(baseMap[i.base])?2:3)+(side&&i.mods.some(m=>m.capacitySide===side)?1:0)
+function baseCapacityAdjustment(base,side){
+ if(!side)return 0
+ if(base==='半影項鍊'||base==='半影戒指')return side==='prefix'?2:-2
+ if(base==='黑暗項鍊'||base==='黑暗戒指')return side==='suffix'?2:-2
+ return 0
+}
+const rareCap=(i,side=null)=>(jewelPool(baseMap[i.base])?2:3)+baseCapacityAdjustment(i.base,side)
+ +(side&&i.mods.some(m=>m.capacitySide===side)?1:0)
+ +(side==='suffix'&&typeof hasSocketAugment==='function'&&hasSocketAugment(i,'Serles_Triumph')?1:0)
+const craftedCap=item=>typeof hasSocketAugment==='function'&&hasSocketAugment(item,'Astrids_Creativity')?2:1
 const totalRareCap=i=>rareCap(i,'prefix')+rareCap(i,'suffix')
 function initPools(){
  for(const [k,rows] of Object.entries(POOLS)){
@@ -214,7 +223,7 @@ function inferItemTiers(item){
  if(item.block)return item
  const families=naturalFamilies(item)
  return {...item,mods:item.mods.map(mod=>{
-  if(mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||mod.blood||!Number.isFinite(mod.value))return mod
+  if(mod.socketCraft||mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||mod.blood||!Number.isFinite(mod.value))return mod
   const family=families.find(f=>f.key===mod.key)
   const candidates=[...new Set(matchingTiers(family,item.level,mod.values||mod.value).map(t=>t.displayTier).filter(t=>Number.isInteger(t)&&t>0))].sort((a,b)=>a-b)
   if(candidates.length===1)return {...mod,tier:candidates[0],tierCandidates:undefined,tierSource:'inferred'}
@@ -235,7 +244,7 @@ function importFlags(meta){
 function localizedImportText(slug,f,t,source,values,rule){
  if(!/[a-z]/i.test(source))return source
  if(f.blood&&!t.template)return t.statText
- if(!rule&&!f.localizedTitle&&!f.blood&&values.length===1)return importedModText(f,source,values)
+ if(!rule&&!f.localizedTitle&&!f.blood&&!f.socketCraft&&values.length===1)return importedModText(f,source,values)
  const templates=rule?[rule.template]:catalogTemplates(slug,f,t)
  const distinct=[...new Set(templates.filter(Boolean))]
  if(distinct.length!==1)return source
@@ -243,7 +252,8 @@ function localizedImportText(slug,f,t,source,values,rule){
 }
 function importCandidates(item,source,meta=''){
  const slug=baseMap[item.base],flags=importFlags(meta)
- const ordinary=naturalFamilies(item)
+ const chrono=(typeof chronomancyFamilies!=='undefined'&&(item.importingChronomancy||chronomancyActive(item)))?chronomancyFamilies:[]
+ const ordinary=[...naturalFamilies(item),...chrono]
  const abyss=typeof ABYSS==='undefined'?[]:[...(ABYSS[slug]||[]),...(typeof otherworldlyFamilies==='function'?otherworldlyFamilies(item):[])]
  const blood=typeof bloodFamilies==='undefined'?[]:bloodFamilies(item)
  const selected=flags.blood?blood:flags.desecrated?[...abyss,...ordinary]:flags.fractured?[...ordinary,...blood]:ordinary
@@ -291,7 +301,7 @@ function importCandidates(item,source,meta=''){
   const possible=[...new Set(tiers.map(t=>t.displayTier).filter(Number.isInteger))].sort((a,b)=>a-b)
   const tier=flags.crafted?null:flags.tier|| (possible.length===1?possible[0]:null)
   return {text:localizedImportText(slug,f,tiers[0],source,values,rule),id:f.id,key:f.key,side:f.side,
-   value:values[0]??0,values,tier,tierSource:!flags.tier&&tier?'inferred':undefined,
+   value:values[0]??0,values,tier,socketCraft:!!f.socketCraft,tierSource:!flags.tier&&tier?'inferred':undefined,
    tierCandidates:!tier&&!flags.crafted&&possible.length?possible:undefined,
    ...(rule?{essence:rule.id,groups:rule.families,abyssMark:abyssEssence(rule),fracturable:!!f.tiers.length,...(rule.liquid?{liquid:true,capacitySide:rule.capacitySide}:{} )}:{}),
    fractured:flags.fractured||flags.blood||!!f.blood||!!rule?.fractured,crafted:flags.crafted||!!rule,desecrated:flags.desecrated,blood:!!f.blood}
@@ -318,7 +328,7 @@ function addUngrouped(item,lines){
   const results=[]
   for(let end=offset+1;end<=Math.min(lines.length,offset+8);end++){
    for(const candidate of importCandidates(item,lines.slice(offset,end).join('\n'))){
-    if(occupied.some(m=>m.id===candidate.id)||occupied.filter(m=>m.side===candidate.side).length>=cap(candidate.side))continue
+    if(occupied.some(m=>modGroupConflict(m,candidate))||occupied.filter(m=>m.side===candidate.side).length>=cap(candidate.side))continue
     results.push(...search(end,[...mods,candidate]))
     if(results.length>1)return results
    }
@@ -417,6 +427,9 @@ function parse(raw){
  item.sanctified=lines.some(line=>/^(?:已聖化|聖化|Sanctified)$/i.test(line))
  if(item.sanctified)item.block='已聖化 · 一般工藝已停止'
  if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
+ if(/^Boots(?:_|$)/.test(baseMap[base]||'')&&lines.some(line=>
+  /^(?:\{(?:rune|符文)\}\s*)?(?:可以骰出時空術師詞綴|Can roll Chronomancy modifiers)(?:\s*\((?:rune|符文)\))?$/i.test(line)
+ ))item.importingChronomancy=true
  let meta='',group=[],ungrouped=[],implicitCount=0
  function flush(){
   if(group.length){addImportedGroup(item,group,meta);group=[]}
@@ -433,7 +446,11 @@ function parse(raw){
   if(fractureStatusLine(line)){
    flush();meta='';item.extra.push(line);continue
   }
-  const instilled=baseMap[item.base]==='Amulets'&&(!meta||/enchant|附魔/i.test(meta))&&instilledPassiveFromLine(line)
+  if(/^(渡鴉所觸|Raven-Touched)$/i.test(line)){
+   flush();item.extra.push(line);continue
+  }
+  const raven=typeof isRavenTouched==='function'&&isRavenTouched(item)||lines.some(row=>/^(渡鴉所觸|Raven-Touched)$/i.test(row))
+  const instilled=(baseMap[item.base]==='Amulets'||raven)&&(!meta||/enchant|附魔/i.test(meta))&&instilledPassiveFromLine(line)
   if(instilled){
    flush();item.instill=instilled;item.extra.push('滴注核心天賦：'+instilled);continue
   }
@@ -462,11 +479,13 @@ function parse(raw){
  }
  flush()
  if(typeof resolveImportedSockets==='function')resolveImportedSockets(item)
+ delete item.importingChronomancy
+ if(item.mods.some(mod=>mod.socketCraft)&&typeof chronomancyActive==='function'&&!chronomancyActive(item))item.block||='時空術師詞綴的插槽來源無法確認'
 
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{')&&!fractureStatusLine(line))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
- if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
- if(item.mods.filter(m=>m.desecrated).length>1||item.mods.filter(m=>m.blood).length>1||item.mods.filter(m=>m.crafted).length>1||item.mods.some(m=>m.desecrated&&m.fractured))item.block||='特殊詞綴數量或組合不符，請確認進階複製內容'
+ if(/工藝|crafted/i.test(raw)&&!item.mods.some(m=>m.crafted))item.block||='無法確認工藝詞綴位置，請使用進階複製'
+ if(item.mods.filter(m=>m.desecrated).length>1||item.mods.filter(m=>m.blood).length>1||item.mods.filter(m=>m.crafted).length>craftedCap(item)||item.mods.some(m=>m.desecrated&&m.fractured))item.block||='特殊詞綴數量或組合不符，請確認進階複製內容'
  if(item.mods.length>(item.rarity===2?totalRareCap(item):item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item,s):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
  return inferItemTiers(item)
 }
@@ -483,6 +502,7 @@ function floorFor(a,grade){
  return a===4?0:(a<2?[0,44,70]:[0,35,50])[grade]
 }
 function pool(i,cap,floor=0){
+ if(typeof socketPoolWarning==='function'&&socketPoolWarning(i))return []
  const rows=[]
  let total=0
  for(const f of naturalFamilies(i)){

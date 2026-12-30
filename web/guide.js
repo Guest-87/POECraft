@@ -110,6 +110,7 @@ async function buildGuide(){
  const bone=i.mods.find(m=>m.desecrated)
  const done=goals.length&&achieved(i,goals,need)
  if(i.block)return say(i.block,true)
+ if(socketPoolWarning(i))return say(socketPoolWarning(i),true)
  if(pendingForgeMarks(i).length)return say('已有熔爐標記，請回做裝模擬使用重鑄台。',true)
  if(!goals.length)return say('請先新增目標詞綴。要找深淵專屬詞，請選清單下方「褻瀆」項目。')
  const context=planningContext()

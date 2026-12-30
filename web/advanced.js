@@ -175,7 +175,7 @@ function abyssEssenceAnalysis(i,rule,omenSide,locked){
  for(const mod of removed){
   const remaining=i.mods.filter(m=>m!==mod)
   for(const side of ['prefix','suffix']){
-   if(remaining.filter(m=>m.side===side).length>=rareCap(i))continue
+   if(remaining.filter(m=>m.side===side).length>=rareCap({...i,mods:remaining},side))continue
    const mark={id:'EssenceAbyss',key:'EssenceAbyss|'+side,side,text:'深淵領主印記',value:0,crafted:true,abyssMark:true,tier:null}
    branches.push({removed:mod,next:{...i,mods:[...remaining,mark]},p:1/(2*removed.length)})
   }
@@ -198,7 +198,8 @@ function essenceAnalysis(i,id,omenSide=null,locked=[]){
  if(i.block||pendingForgeMarks(i).length)return {legal:false,reason:i.block||'請先重鑄標記',rule,f}
  if(fractureEssence(rule)&&i.mods.some(m=>m.fractured))return {legal:false,reason:'已有破裂詞綴，裂痕精髓資格待確認',rule,f}
  if(omenSide&&rule.mode!=='replace')return {legal:false,reason:'升級精髓不移除詞綴',rule,f}
- if(i.mods.some(m=>m.crafted))return {legal:false,reason:'一件物品只能有一條工藝詞綴；請先移除既有精髓工藝詞綴',rule,f}
+ if(i.mods.filter(m=>m.crafted).length>=(typeof craftedCap==='function'?craftedCap(i):1))
+  return {legal:false,reason:'已達工藝詞綴上限，請先騰出一個工藝位置',rule,f}
  if(i.mods.some(m=>modGroupConflict(m,f)))return {legal:false,reason:'同組詞綴已存在，無法再加入保證詞綴',rule,f}
  if(rule.mode==='upgrade'){
   if(i.rarity!==1||typeof baseMap!=='undefined'&&magicOnly(baseMap[i.base]))return {legal:false,reason:'此精髓需要可升級為稀有的魔法物品',rule,f}

@@ -104,3 +104,108 @@ function updatePreview(i){
 }
 loadItem(create('鐵鍛脛甲',82))
 msg('台服 · 1.0.0')
+
+// Both dialogs use the same bound inputs for single and composite modifiers.
+function affixPicker(select,fields,choices){
+ select.replaceChildren(...choices.map(({family,tier},index)=>new Option(
+  sideName[family.side]+' · '+family.title+' · T'+tier.displayTier+' · 物等 '+tier.ilvlReq,String(index))))
+ function update(){
+  const choice=select.value===''?null:choices[+select.value]
+  fields.replaceChildren(...(choice?ranges(choice.tier).map(([lo,hi],index)=>{
+   const label=document.createElement('label')
+   label.textContent='數值 '+(index+1)+'（'+lo+'～'+hi+'） '
+   const input=document.createElement('input')
+   Object.assign(input,{type:'number',min:String(lo),max:String(hi),step:'any',value:String(lo),required:true})
+   label.append(input)
+   return label
+  }):[]))
+ }
+ select.onchange=update
+ update()
+ return ()=>{
+  if(select.value==='')throw Error('沒有符合條件的詞綴')
+  const {family,tier}=choices[+select.value]
+  return {key:family.key,tierNumber:tier.displayTier,values:[...fields.querySelectorAll('input')].map(input=>input.valueAsNumber)}
+ }
+}
+
+function openChronomancyDialog(){
+ const item=current()
+ const read=affixPicker($('chronoAffix'),$('chronoValues'),chronomancyScenarios(item))
+ $('applyChrono').onclick=()=>{
+  try{
+   const {key,tierNumber,values}=read()
+   commitStep(applyChronomancy(item,key,tierNumber,values),['崇高石'],'已套用崇高石時空術師情境')
+   $('chronoDialog').close()
+  }catch(error){$('chronoError').textContent=error.message}
+ }
+ $('chronoError').textContent=''
+ $('chronoDialog').showModal()
+}
+
+$('openCustomBase').onclick=()=>{
+ const menu=$('customBaseName')
+ menu.replaceChildren(...Object.keys(baseMap).map(base=>new Option(base,base)))
+ menu.value=selectedBase||current().base
+ $('customLevel').value=$('baseLevel').value
+ $('customRarity').value='2'
+ let affixes=[]
+ let read
+ function item(){return customBase(menu.value,+$('customLevel').value,+$('customRarity').value,affixes)}
+ function refresh(){
+  try{
+   const preview=item(),choices=customBaseChoices(preview)
+   $('customMods').replaceChildren(...preview.mods.map((mod,index)=>{
+    const entry=document.createElement('li')
+    entry.textContent=mod.text+' '
+    const remove=document.createElement('button')
+    remove.textContent='移除'
+    remove.onclick=()=>{affixes.splice(index,1);refresh()}
+    entry.append(remove)
+    return entry
+   }))
+   read=affixPicker($('customAffix'),$('customValues'),choices)
+   $('addCustomAffix').disabled=!choices.length
+   $('applyCustomBase').disabled=false
+   $('customError').textContent=''
+  }catch(error){
+   $('customError').textContent=error.message
+   $('customMods').replaceChildren()
+   $('customAffix').replaceChildren()
+   $('customValues').replaceChildren()
+   $('addCustomAffix').disabled=$('applyCustomBase').disabled=true
+  }
+ }
+ for(const field of [menu,$('customLevel'),$('customRarity')])field.onchange=()=>{affixes=[];refresh()}
+ $('addCustomAffix').onclick=()=>{
+  try{
+   const affix=read()
+   customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...affixes,affix])
+   affixes.push(affix)
+   refresh()
+  }catch(error){$('customError').textContent=error.message}
+ }
+ $('applyCustomBase').onclick=()=>{
+  try{
+   loadItem(item())
+   $('customBaseDialog').close()
+  }catch(error){$('customError').textContent=error.message}
+ }
+ refresh()
+ $('customBaseDialog').showModal()
+}
+
+function openJewelSocketDialog(){
+ const item=current(),menu=$('socketJewelName')
+ const choices=readBookmarks().entries.filter(({item})=>item&&!item.block&&jewelPool(baseMap[item.base])&&item.rarity<=2)
+ menu.replaceChildren(new Option('空插槽',''),...choices.map((entry,index)=>new Option(entry.name,String(index))))
+ $('socketJewelError').textContent=''
+ $('applySocketJewel').onclick=()=>{
+  try{
+   const jewel=menu.value===''?null:choices[+menu.value].item
+   commitStep(previewSocketedJewel(item,jewel),[],'已更新珠寶插槽情境')
+   $('jewelSocketDialog').close()
+  }catch(error){$('socketJewelError').textContent=error.message}
+ }
+ $('jewelSocketDialog').showModal()
+}

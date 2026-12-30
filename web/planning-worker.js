@@ -1,5 +1,5 @@
 'use strict'
-importScripts('data.js','bases.js','engine.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js')
+importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js')
 initPools()
 const progress=message=>postMessage({progress:message})
 function mixedResults(p){

@@ -53,7 +53,7 @@ function socketChoices(i){
  const slots=socketSlots(i),limit=baseSocketLimit(i.base),data=globalThis.SOCKETABLES?.pools?.[baseMap[i.base]]
  const available=data?Object.entries(data).map(([id,r])=>({...r,...SOCKETABLES.items[id],id})):runeList.map(r=>({...r,id:r.name,kind:'Rune'}))
  const group={Rune:'符文',SoulCore:'靈魂核心',UniqueRune:'特殊符文',Idol:'魔偶'}
- const reason=i.block||(!limit?'此基底沒有已核對的增幅插槽':slots===null?'匯入插槽狀態待確認':'')
+ const reason=i.block||(i.jewelSocket?'手套插槽已轉為珠寶插槽':!limit?'此基底沒有已核對的增幅插槽':slots===null?'匯入插槽狀態待確認':'')
  const insertion=Number.isInteger(socketTarget)&&socketTarget>=0&&socketTarget<(slots?.length||0)?socketTarget:slots?.indexOf(null)??-1
  const open={kind:'socket',name:'巧匠石',effect:'增加一個增幅插槽',group:'開啟插槽',items:['巧匠石'],
   reason:reason||(slots?.length>=limit?'已達插槽上限':''),run:()=>withSocketSlots(i,[...slots,null])}
@@ -61,11 +61,21 @@ function socketChoices(i){
   const upgrade=r.id==='Artificers_Rune'||r.effect==='升級插槽中的符文'
   const target=upgrade?slots?.findIndex(s=>s?.id&&SOCKETABLES.items[s.id]?.kind==='Rune'&&/^(低階|高階)/.test(s.name)||s?.id&&SOCKETABLES.items[s.id]?.kind==='Rune'&&!/^(完美|高階|低階)/.test(s.name)):null
   const next=upgrade&&target>=0?available.find(a=>a.name===(slots[target].name.startsWith('低階')?slots[target].name.slice(2):slots[target].name.startsWith('高階')?'完美'+slots[target].name.slice(2):'高階'+slots[target].name)):null
-  const structural=/允許\+1條(?:前綴|後綴)|詞綴.*(?:轉換|轉化)|Transforms.*modifiers/i.test(r.effect+' '+r.english)
+  const jewelConversion=r.id==='Cadigans_Epiphany'
+  const structural=r.id!=='Serles_Triumph'&&/允許\+1條(?:前綴|後綴)|詞綴.*(?:轉換|轉化)|Transforms.*modifiers/i.test(r.effect+' '+r.english)
   const missing=upgrade?!next?'沒有已核對的可升級符文':'':insertion<0?'請先開啟空插槽或點選要替換的插槽':slots[insertion]?.bound||slots[insertion]&&!slots[insertion].id?'此增幅已綁定或來源待確認':r.unique&&slots.some((s,n)=>n!==insertion&&s?.id===r.id)?'已鑲嵌同名特殊增幅':structural?'額外詞綴容量或詞綴轉換效果待核對':''
   return {kind:'socket',name:r.name,effect:r.effect,group:group[r.kind]||'增幅',items:[r.name],
-   reason:reason||missing,hint:(r.bound?'插槽綁定，鑲嵌後不能替換。':'一般增幅可覆蓋。')+(r.bonded?' 命定效果（聖賢智慧條件）：'+r.bonded:''),
-   run:()=>{const updated=[...slots];updated[upgrade?target:insertion]=upgrade?next:r;socketTarget=null;return withSocketSlots(i,updated)}}
+   reason:reason||missing,hint:(jewelConversion?'摧毀所有增幅插槽及其中的增幅，開啟一個珠寶插槽。':r.bound?'插槽綁定，鑲嵌後不能替換。':'一般增幅可覆蓋。')+(r.bonded?' 命定效果（聖賢智慧條件）：'+r.bonded:''),
+   run:()=>{
+    socketTarget=null
+    if(jewelConversion){
+     const converted=withSocketSlots(i,[])
+     return {...converted,jewelSocket:true,extra:[...converted.extra,'珠寶插槽：空']}
+    }
+    const updated=[...slots]
+    updated[upgrade?target:insertion]=upgrade?next:r
+    return withSocketSlots(i,updated)
+   }}
  })]
 }
 // PoE2DB 1.0 non-unique equipment corruption outcomes. The distribution
@@ -103,7 +113,7 @@ function corruptionChoices(i,withOmen=false){
   }))
  }
  const sockets=socketSlots(i)
- if(baseSocketLimit(i.base)&&!/^(Wands|Sceptres|Staves|Foci|Quivers)$/.test(slug)){
+ if(!i.jewelSocket&&baseSocketLimit(i.base)&&!/^(Wands|Sceptres|Staves|Foci|Quivers)$/.test(slug)){
   choices.push(scenario('增加一個插槽（可以超過一般上限）',()=>withSocketSlots(i,[...sockets,null]),sockets===null?'插槽內容待確認':''))
  }
  const maximum=Math.min(Math.floor(i.mods.length/2),i.mods.filter(m=>!m.fractured).length)
@@ -270,10 +280,13 @@ function whittlingChoice(i){
   items,rows,reason:!rows.length?'需要所有可移除詞綴的確定需求等級':rows.some(o=>locked.includes(i.mods[o.remove]))?'可能移除保留詞綴':'',run:()=>roll(i,5,rows)}
 }
 function instillChoices(i){
- if(baseMap[i.base]!=='Amulets')return []
- const reason=i.block|| (i.rarity>2?'此傳奇項鍊的滴注容量待核對':'')
+ const amulet=baseMap[i.base]==='Amulets'
+ const raven=typeof isRavenTouched==='function'&&isRavenTouched(i)
+ if(!amulet&&!raven)return []
+ const ravenUnique=raven&&/^(驚懼飛掠|觀鳥者)$/.test(i.name||'')
+ const reason=(ravenUnique&&!i.corrupted&&!i.sanctified?'':i.block)|| (i.rarity>2&&!ravenUnique?'此傳奇項鍊的滴注容量待核對':'')
  return (globalThis.INSTILLS||[]).map(recipe=>({
-  kind:'liquid',recipeId:recipe.id,name:recipe.name,items:recipe.items,group:'項鍊滴注核心天賦',
+  kind:'liquid',recipeId:recipe.id,name:recipe.name,items:recipe.items,group:'滴注核心天賦',
   effect:recipe.items.join(' ＋ '),reason,
   hint:'保證分配 '+recipe.name+'，使用三個液態情感，取代原有滴注。',
   run:()=>({...i,instill:recipe.name,extra:[...i.extra.filter(line=>!instilledPassiveFromLine(line)),'滴注核心天賦：'+recipe.name]})
@@ -294,7 +307,7 @@ function choicesFor(kind,i=current()){
  }
  if(kind==='omen'&&selection?.kind==='finishing')return finishingChoices(i).map(c=>({...c,label:c.mode==='divine'?'不使用預兆':c.items[0],group:'神聖石預兆'}))
  if(kind==='omen'&&selection?.kind==='bone'&&(selection.open||selection.putrefaction))return boneChoices(i).filter(c=>c.name===selection.name).map(c=>c.variant||c.putrefaction?c:({...c,label:c.side?omen(c.side,'死靈術'):'不限方向',group:'死靈術之兆'}))
- if(kind==='liquid'){if(baseMap[i.base]==='Amulets')return instillChoices(i);const rules=essenceRulesFor(i).filter(r=>r.liquid);return rules.filter((r,n)=>rules.findIndex(x=>x.name===r.name)===n).map(r=>{
+ if(kind==='liquid'){if(baseMap[i.base]==='Amulets'||typeof isRavenTouched==='function'&&isRavenTouched(i))return instillChoices(i);const rules=essenceRulesFor(i).filter(r=>r.liquid);return rules.filter((r,n)=>rules.findIndex(x=>x.name===r.name)===n).map(r=>{
   const choice=essenceChoice(i,r,null);return {...choice,kind:'liquid',effect:rules.filter(x=>x.name===r.name).map(x=>x.text).join(' 或 '),hint:'移除並新增工藝詞綴；可用的移除／新增組合分布為估計。'}
  })}
  if(kind==='essence')return essenceRulesFor(i).filter(r=>!r.liquid).filter((r,n,a)=>!abyssEssence(r)||a.findIndex(abyssEssence)===n).map(r=>{
@@ -354,7 +367,7 @@ function drawWorkshop(c){
  const hints={
   omen:c?.kind==='corruption'?(c.withOmen?'腐化之兆':'可搭配腐化之兆'):c?.kind==='finishing'?(c.mode==='divine'?'可搭配神聖石預兆':c.items[0]):c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&(c.open||c.putrefaction)?(c.items.length>1?c.items.slice(0,-1).join(' ＋ '):'可選擇深淵預兆'):
    c?.kind==='essence'?'依精髓選擇搭配':action>=2?'選擇'+coins[action]+'的預兆':'目前通貨沒有搭配預兆',
-  essence:'選擇精髓與保證詞綴',liquid:baseMap[i.base]==='Amulets'?'選擇項鍊滴注核心天賦':'選擇珠寶專屬工藝',quality:qualityState(i).amount+'% · 選擇品質工藝',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
+  essence:'選擇精髓與保證詞綴',liquid:baseMap[i.base]==='Amulets'||isRavenTouched(i)?'選擇項鍊滴注核心天賦':'選擇珠寶專屬工藝',quality:qualityState(i).amount+'% · 選擇品質工藝',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
   blood:'選擇後綴並重鑄',bone:'選擇肋骨與揭露方向'}
  $('craftRows').innerHTML=Object.entries(sections).map(([k,title])=>{
   const active=c?.kind===k||k==='omen'&&(c?.kind==='finishing'&&c.mode!=='divine'||c?.kind==='corruption'&&c.withOmen)

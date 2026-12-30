@@ -110,6 +110,7 @@ async function showRoutePlan(){
  resetRouteView()
  const i=current(),box=$('routeSteps')
  if(pendingForgeMarks(i).length){box.textContent='已有熔爐標記，請回做裝模擬使用重鑄台。';return}
+ if(socketPoolWarning(i)){box.textContent=socketPoolWarning(i);return}
  if(i.block||i.fractureHit===false){box.innerHTML='<p class="warn">'+esc(i.block||'破裂未命中，請先處理裝備。')+'</p>';return}
  const context=planningContext()
  if(!goals.length||context.limit==null){box.innerHTML='<p class="warn">'+(!goals.length?'請先新增目標詞綴。':'預算開關已開啟，請設定預算及所選通貨匯率。')+'</p>'+routeItemCard(i,'起始裝備');return}
@@ -174,6 +175,7 @@ async function showRepair(event){
  const box=$('repairResults'),context=planningContext(),base=current()
  const note=message=>box.textContent=message
  const keep=!context.canRestart
+ if(socketPoolWarning(base))return note(socketPoolWarning(base))
  if(context.enabled)return note('此比較計算不限總預算的期望支出。請關閉通貨預算後試算。')
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
  if(!keep&&(!$('rebuild').validity.valid||context.rebuildActual==null))return note('請核對換底費用。')
@@ -209,7 +211,7 @@ async function showRepair(event){
   const previous=trail.length?'<button id="repairPrev">← 上一步</button>':''
   saleRows=r.keep?[]:[...(r.terminals||[]),...[...repairEstimates].filter(([key])=>!(r.terminals||[]).some(t=>t.key===key)).map(([key,v])=>({key,label:v.label,count:0}))]
   const salePanel=r.keep?'':saleRows.length?'<div class="card"><b>各失敗結果預估出售價格</b><input id="salvageSearch" type="search" placeholder="搜尋失敗結果或詞綴…" aria-label="搜尋失敗結果"><label for="salvageOutcome">出售分支</label><select id="salvageOutcome"><option value="">選擇失敗結果…</option></select><div class="row"><button id="salvagePrev" type="button">上一頁</button><span id="salvagePage"></span><button id="salvageNext" type="button">下一頁</button></div><label>預計淨售價（D） <input id="salvagePrice" type="number" min="0" step="any" placeholder="未估價"></label><div class="row"><button id="saveSalvage" type="button" disabled>套用並重算</button><button id="clearSalvage" type="button">清除全部估價</button></div><small>留空可取消該筆估價；零代表確認無殘值。</small></div>':''
-  box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><div class="route-choices">'+variants+'</div>'+
+  box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><p>'+esc(weightModelLabel(base))+'</p><div class="route-choices">'+variants+'</div>'+
    '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+salvageSummary(r)+salePanel+
    '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
    '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+

@@ -137,7 +137,7 @@ function renderCurrencyBill(){
  $('currencyUsage').innerHTML=[...usage].map(([k,count])=>'<span class="currency-usage" title="'+esc(materialLabel(names[k])+(prices[k]>0?'':' · 未計價'))+'" aria-label="'+esc(names[k]+' × '+count)+'">'+materialIcon(names[k])+'<b>×'+count+'</b></span>').join('')||'<small>尚無使用通貨</small>'
  $('currencySteps').innerHTML=log.map(entry=>{
   const indices=[entry].flat()
-  return '<li>'+(indices.length?indices.map(k=>'<span>'+materialIcon(names[k])+esc(materialLabel(names[k]))+'</span>').join(' ＋ '):'重鑄台（免費）')+'</li>'
+  return '<li>'+(indices.length?indices.map(k=>'<span>'+materialIcon(names[k])+esc(materialLabel(names[k]))+'</span>').join(' ＋ '):'未消耗通貨')+'</li>'
  }).join('')
  $('currencyHistory').hidden=!log.length
 }
@@ -170,6 +170,12 @@ function render(){
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }
  if(pendingForgeMarks(i).length)html+='<button id="reforgeBench" class="gold">重鑄台（'+pendingForgeMarks(i).length+' 個標記）</button>'
+ if(i.jewelSocket){
+  html+='<button id="previewJewelSocket">試裝書籤珠寶</button>'
+  if(i.socketedJewel)html+='<ul>'+i.socketedJewel.mods.map(mod=>'<li>'+esc(mod.text)+'</li>').join('')+'</ul>'
+ }
+ if(socketPoolWarning(i))html+='<p class="warn">'+esc(socketPoolWarning(i))+'</p>'
+ if(chronomancyActive(i))html+='<button id="chronomancyCraft" class="gold" '+(!chronomancyScenarios(i).length?'disabled':'')+'>時空術師 · 崇高石情境</button>'
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
  else if(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[i.base])html+='<p>符文基底的一般詞池已依 PoB 部位對照開放；固定效果及獨有詞綴尚待核對。</p>'
  if(i.mods.some(m=>!m.forgemark&&!m.tier&&!m.crafted&&!m.desecrated))html+='<p>部分詞綴階級尚未能唯一確認，請用 Ctrl+Alt+C 複製進階說明。</p>'
@@ -207,6 +213,8 @@ function render(){
 $('gear').onclick=safe(e=>{
  const socket=e.target.closest('[data-socket-target]')
  if(socket){socketTarget=+socket.dataset.socketTarget;clearPick();render();const button=$('craftRows').querySelector('[data-section="socket"]');if(button)showPicks(button);return}
+ if(e.target.closest('#previewJewelSocket'))return openJewelSocketDialog()
+ if(e.target.closest('#chronomancyCraft'))return openChronomancyDialog()
  if(e.target.closest('#reforgeBench'))return commitStep(reforgePending(current(),locked),[],'已重鑄所有標記')
  const mark=e.target.closest('[data-mark]')
  if(mark)return selectForgeAffix(+mark.dataset.mark)
@@ -316,7 +324,7 @@ $('calc').onclick=safe(async()=>{
  if(plannerMode==='route'){await showRoutePlan();return}
  if(await showGuide()===false)return
  const context=planningContext()
- if(!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly))||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
+ if(socketPoolWarning(current())||!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly))||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
  const table=coins.map((_,a)=>prices[coinIndex(a)])
  const results=await runPlanning('legacy',{...planningPayload(context),table,preference},'正在背景比較一般通貨…')
  if(!results||plannerMode!=='steps')return
