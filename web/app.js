@@ -68,7 +68,7 @@ function filterFamilies(){
  rows().forEach((f,n)=>{
   const side=sideName[f.side]
   if(!side)return
-  const category=(f.blood?'血鍛':f.abyss?'褻瀆':f.essenceOnly?'精髓':'普通')+side
+  const category=(f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
   const label='【'+category+'】'+f.title
   const search=[label,f.name,f.id,...f.tiers.map(t=>t.statText)].join(' ').toLowerCase()
   if(!terms.every(term=>search.includes(term)))return
@@ -144,7 +144,7 @@ function render(){
  invalidate()
  const i=current(),valid=actions(i).filter(a=>a!==4||!grade)
  if(!valid.includes(action))action=valid[0]
- const cap=i.rarity===2?rareCap(i):i.rarity===1?1:0
+ const cap=side=>i.rarity===2?rareCap(i,side):i.rarity===1?1:0
  let html='<div class="item">'+(baseMap[i.base]?bootIcon(i.base):'')+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
  const q=qualityState(i),material=qualityMaterial(i)
@@ -152,9 +152,9 @@ function render(){
  if(i.corruptionEnchant)html+='<p class="warn">汙染附魔：'+esc(i.corruptionEnchant.text)+'</p>'
  for(const side of ['prefix','suffix',undefined]){
   const mods=i.mods.filter(m=>m.side===side)
-  if(!mods.length&&!cap)continue
+  if(!mods.length&&!cap(side))continue
   if(!side&&!mods.length)continue
-  html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap&&side?' / '+cap:'')+'</small></h3>'
+  html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap(side)&&side?' / '+cap(side):'')+'</small></h3>'
   for(const m of mods){
    const detail=m.tierSource==='inferred'?'依物品等級與詞綴數值推估':m.tierCandidates?.length?'多個階級符合此數值，需進階複製確認':''
    const index=i.mods.indexOf(m),mark=m.forgemark,selectable=selection?.kind==='blood'&&bloodChoices(i).some(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
@@ -206,7 +206,7 @@ $('gear').onclick=safe(e=>{
  const m=current().mods[e.target.dataset.lock]
  if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];render()}
 })
-$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
+$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
  if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')

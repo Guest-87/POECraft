@@ -19,6 +19,7 @@ const specialNames={
 const ribs=['保存良好的肋骨','古老的肋骨']
 function partMaterials(i){
  const type=baseMap[i.base]||i.itemClass||''
+ if(/Waystones|換界石/i.test(type))return {bone:'脊椎',blood:[]}
  if(/Boots|Helmet|Gloves|Body.Armour|Shield|Focus|Foci|Targes|Bucklers|鞋|靴|頭盔|手套|胸甲|身體護甲|盾牌|法器/i.test(type))return {bone:'肋骨',blood:['艾爾德拉的血瓶']}
  if(/Amulet|項鍊/i.test(type))return {bone:'鎖骨',blood:['瑞瑟瓦的血瓶','瑟薇拉的血瓶']}
  if(/Ring|戒指/i.test(type))return {bone:'鎖骨',blood:['瑞瑟瓦的血瓶']}
@@ -30,19 +31,20 @@ function partMaterials(i){
 }
 function partBones(i){
  const {bone}=partMaterials(i)
- return !bone?[]:bone==='顱骨'?['保存良好的顱骨']:['破碎的','保存良好的','古老的'].map(p=>p+bone)
+ return !bone?[]:['顱骨','脊椎'].includes(bone)?['保存良好的'+bone]:[...['破碎的','保存良好的','古老的'].map(p=>p+bone),...(bone==='鎖骨'?['畸變的鎖骨']:[])]
 }
 const bloodVialFaction={'科馬凱的血瓶':'conquerors_karui_mod','艾爾德拉的血瓶':'conquerors_ezomyte_mod','瑞瑟瓦的血瓶':'conquerors_maraketh_mod','瑟薇拉的血瓶':'conquerors_vampire_mod'}
 const boneFor=(i,ancient=false)=>partBones(i).find(n=>n.startsWith(ancient?'古老的':'保存良好的'))
 const revealMaterials=(i,ancient=false)=>partBones(i).filter(n=>ancient?n.startsWith('古老的')&&i.level>=40:n.startsWith('保存良好的')||i.level<=64&&n.startsWith('破碎的'))
 // Rare time-lost jewels accept a cranium but zero-weight exclusive abyss affixes remain unavailable.
 const supportsReveal=i=>!!partMaterials(i).bone&&!!ABYSS[baseMap[i.base]]?.length&&(partMaterials(i).bone!=='顱骨'||/^(Time-Lost_)?(Ruby|Emerald|Sapphire|Diamond)$/.test(baseMap[i.base]))
+const factionOmens={'領主之兆':'ulaman_mod','諸侯之兆':'amanamu_mod','黑血者之兆':'kurgal_mod'}
 const cleanup=['光明之兆','無效石']
 const echo='深淵迴響之兆'
 const sideName={prefix:'前綴',suffix:'後綴'}
 const opposite=s=>s==='prefix'?'suffix':'prefix'
 const omen=(s,type)=>(s==='prefix'?'左旋':'右旋')+type+'之兆'
-const materials=[...['肋骨','顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨',cleanup[0],echo,'大幅提升之兆','大幅廢止之兆',...['死靈術','提升','廢止','加冕','抺除'].flatMap(t=>['prefix','suffix'].map(s=>omen(s,t)))]
+const materials=[...['肋骨','顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','保存良好的脊椎','畸變的鎖骨','腐敗之兆',...Object.keys(factionOmens),cleanup[0],echo,'大幅提升之兆','大幅廢止之兆',...['死靈術','提升','廢止','加冕','抺除'].flatMap(t=>['prefix','suffix'].map(s=>omen(s,t)))]
 for(const rows of Object.values(ABYSS))for(const f of rows){
  f.abyss=true
  f.key='abyss|'+f.name
@@ -53,8 +55,10 @@ const bloodRows=[['GrantedSkill','賦予技能：分解'],['ImmuneToChill','免�
 for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.blood){
  f.blood=true;f.abyss=true;f.key='blood|'+f.id+'|'+f.name;f.title=f.localizedTitle
 }
+for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.otherworldly||[]){f.abyss=true;f.otherworldly=true;f.key='otherworldly|'+f.id+'|'+f.name;f.title=f.localizedTitle}
+const otherworldlyFamilies=i=>globalThis.EQUIPMENT?.[baseMap[i.base]]?.otherworldly||[]
 const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:(globalThis.EQUIPMENT?.[baseMap[i.base]]?.blood||[])
-const allFamilies=i=>[...(POOLS[baseMap[i.base]]||[]),...(ABYSS[baseMap[i.base]]||[]),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
+const allFamilies=i=>[...(POOLS[baseMap[i.base]]||[]),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
  return list.map(x=>({...x,p:x.p/total}))
@@ -63,26 +67,28 @@ function directed(i,grade,side){
  const rows=outcomes(i,3,grade)
  return side?normalize(rows.filter(x=>x.f.side===side)):rows
 }
-function ribPool(i,side,ancient=false,boosted=false){
- if(!supportsReveal(i)||i.block||i.mods.some(m=>m.forgemark)||i.rarity!==2||side&&count(i,side)>=rareCap(i)||i.mods.some(m=>m.desecrated))return []
- const special=ABYSS[baseMap[i.base]].flatMap(f=>f.tiers.map(t=>({f,t})))
+function ribPool(i,side,ancient=false,boosted=false,variant=null){
+ if(!supportsReveal(i)||i.block||i.mods.some(m=>m.forgemark)||i.rarity!==2||side&&count(i,side)>=rareCap(i,side)||i.mods.some(m=>m.desecrated))return []
+ const special=(variant==='otherworldly'?otherworldlyFamilies(i):ABYSS[baseMap[i.base]]).flatMap(f=>f.tiers.map(t=>({f,t})))
+ const faction=factionOmens[variant]
+ if(faction&&!['顎骨','鎖骨'].includes(partMaterials(i).bone))return []
  const floor=Math.max(ancient?40:0,boosted?Math.floor(i.level*.4):0)
- return normalize([...pool(i,rareCap(i),floor),...special]
-  .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i)&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&(!boosted||t.ilvlReq>=Math.min(floor,Math.max(...f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0).map(t=>t.ilvlReq))))&&t.weight>0&&!i.mods.some(m=>modGroupConflict(m,f)))
+ return normalize([...(variant?[]:pool(i,rareCap(i),floor)),...special]
+  .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i,f.side)&&(!faction||t.tags?.includes(faction))&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&(!boosted||t.ilvlReq>=Math.min(floor,Math.max(...f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0).map(t=>t.ilvlReq))))&&t.weight>0&&!i.mods.some(m=>modGroupConflict(m,f)))
   .map(({f,t})=>({f,t,p:t.weight})))
 }
-function desecrationBranches(i,side,ancient=false){
+function desecrationBranches(i,side,ancient=false,variant=null){
  const marker=i.mods.find(m=>m.abyssMark)
  if(marker){
   if(side&&side!==marker.side)return []
   const item={...i,mods:i.mods.filter(m=>m!==marker)}
-  return [{item,removed:marker,p:1,side:marker.side,boosted:true,rows:ribPool(item,marker.side,ancient,true)}]
+  return [{item,removed:marker,p:1,side:marker.side,boosted:true,rows:ribPool(item,marker.side,ancient,true,variant)}]
  }
- if(i.mods.length<rareCap(i)*2)return [{item:i,p:1,rows:ribPool(i,side,ancient)}].filter(b=>b.rows.length)
+ if(i.mods.length<totalRareCap(i))return [{item:i,p:1,rows:ribPool(i,side,ancient,false,variant)}].filter(b=>b.rows.length)
  const removable=i.mods.filter(m=>!m.fractured&&(!side||side===m.side))
  return removable.map(mod=>{
   const item={...i,mods:i.mods.filter(m=>m!==mod)}
-  return {item,removed:mod,p:1/removable.length,rows:ribPool(item,side,ancient)}
+  return {item,removed:mod,p:1/removable.length,rows:ribPool(item,side,ancient,false,variant)}
  })
 }
 function reveal(i,side,ancient,rng=Math.random,preparedRows=null){
@@ -94,6 +100,18 @@ function reveal(i,side,ancient,rng=Math.random,preparedRows=null){
   pool=normalize(pool.filter(x=>x.f.id!==m.id))
  }
  return offers
+}
+function putrefaction(i,count,rng=Math.random){
+ if(i.block||!supportsReveal(i)||i.rarity!==2||i.mods.some(m=>m.fractured||m.forgemark||m.desecrated)||!Number.isInteger(count)||count<1||count>Math.min(6,totalRareCap(i)))throw Error('此裝備無法模擬腐敗之兆')
+ let next={...i,mods:[]}
+ for(let n=0;n<count;n++){
+  const prepared={...next,mods:next.mods.map(m=>({...m,desecrated:false}))}
+  const rows=ribPool(prepared,null)
+  if(!rows.length)throw Error('沒有足夠合法褻瀆詞綴')
+  const rolled=roll(prepared,3,rows,rng).mods.at(-1)
+  next={...next,mods:[...next.mods,{...rolled,desecrated:true,text:'褻瀆 · '+rolled.text}]}
+ }
+ return {...next,corrupted:true,block:'腐敗之兆 · 已汙染（多條揭露情境）',extra:[...next.extra,'已汙染']}
 }
 function targetChance(list,g){
  let p=0

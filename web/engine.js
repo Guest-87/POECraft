@@ -25,7 +25,8 @@ function describe(f,values){
 const baseMap={}
 const jewelPool=k=>/^(Time-Lost_)?(Ruby|Emerald|Sapphire|Diamond)$/.test(k||'')
 const magicOnly=k=>/^(Life_Flasks|Mana_Flasks|Charms)$/.test(k||'')
-const rareCap=i=>jewelPool(baseMap[i.base])?2:3
+const rareCap=(i,side=null)=>(jewelPool(baseMap[i.base])?2:3)+(side&&i.mods.some(m=>m.capacitySide===side)?1:0)
+const totalRareCap=i=>rareCap(i,'prefix')+rareCap(i,'suffix')
 function initPools(){
  for(const [k,rows] of Object.entries(POOLS)){
   for(const f of rows){f.key=f.id+'|'+f.name; f.title=label(f)}
@@ -35,8 +36,9 @@ function initPools(){
 }
 function create(base,level){
  if(!Number.isInteger(level)||level<1||level>100)throw Error('物品等級須為 1～100')
+ if(base==='換界石（階級 16）')return {base,level,rarity:2,mods:[],extra:['已汙染'],corrupted:true,block:'階級 16 換界石由汙染取得，不能使用一般工藝'}
  if(base==='不朽恨意')return {base,level,rarity:3,mods:[],extra:[],historic:[],block:'歷史珠寶特殊褻瀆：摧毀及揭露機率待驗證，暫不計入最低期望成本。'}
- return {base,level,rarity:0,mods:[],extra:[],block:typeof specialBases!=='undefined'&&specialBases.has(base)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]===baseMap[base])?'特殊基底目前只供檢視，獨有詞池尚待驗證':''}
+ return {base,level,rarity:0,mods:[],extra:[],block:typeof specialBases!=='undefined'&&specialBases.has(base)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]===baseMap[base])?(base==='符煉聖賢重鎧'?'務實主義的專屬符煉基底，無已核對稀有詞池':base==='宏偉面紗'?'唯我論傳奇專屬基底，無已核對稀有詞池':'特殊基底目前只供檢視，獨有詞池尚待驗證'):''}
 }
 function importedModText(f,line,values){
  if(!f||values.length!==1||!/[a-z]/i.test(line))return line
@@ -168,7 +170,7 @@ function importFlags(meta){
   tier:Number(meta.match(/(?:階級|階層|等級|Tier|T)\s*[:：]?\s*(\d+)/i)?.[1])||null,
   fractured:/破裂|fractured/i.test(meta),
   crafted:/工藝|crafted|精髓|essence/i.test(meta),
-  desecrated:/褻瀆|desecrated/i.test(meta),
+  desecrated:/褻瀆|desecrated|異界|otherworldly/i.test(meta),
   blood:/鮮血|血鍛|bloodmark/i.test(meta)
  }
 }
@@ -184,7 +186,7 @@ function localizedImportText(slug,f,t,source,values,rule){
 function importCandidates(item,source,meta=''){
  const slug=baseMap[item.base],flags=importFlags(meta)
  const ordinary=POOLS[slug]||[]
- const abyss=typeof ABYSS==='undefined'?[]:ABYSS[slug]||[]
+ const abyss=typeof ABYSS==='undefined'?[]:[...(ABYSS[slug]||[]),...(typeof otherworldlyFamilies==='function'?otherworldlyFamilies(item):[])]
  const blood=typeof bloodFamilies==='undefined'?[]:bloodFamilies(item)
  const selected=flags.blood?blood:flags.desecrated?abyss:flags.fractured?[...ordinary,...blood]:ordinary
  const candidates=new Map()
@@ -211,9 +213,9 @@ function importCandidates(item,source,meta=''){
    }
   }
  }
- if(flags.crafted&&typeof essenceRulesFor!=='undefined'){
+ if((flags.crafted||flags.fractured)&&typeof essenceRulesFor!=='undefined'){
   for(const rule of essenceRulesFor(item)){
-   if(!rule.template||flags.side&&rule.side!==flags.side)continue
+   if(!rule.template||flags.side&&rule.side!==flags.side||!flags.crafted&&!rule.fractured)continue
    const f=essenceFamily(item,rule)
    if(!f)continue
    const values=templateMatcher(rule.template)(source)||(rule.englishTemplate&&templateMatcher(rule.englishTemplate)(source))
@@ -229,8 +231,8 @@ function importCandidates(item,source,meta=''){
   return {text:localizedImportText(slug,f,tiers[0],source,values,rule),id:f.id,key:f.key,side:f.side,
    value:values[0]??0,values,tier,tierSource:!flags.tier&&tier?'inferred':undefined,
    tierCandidates:!tier&&!flags.crafted&&possible.length?possible:undefined,
-   ...(rule?{essence:rule.id,groups:rule.families,abyssMark:abyssEssence(rule),fracturable:!!f.tiers.length}:{}),
-   fractured:flags.fractured||flags.blood||!!f.blood,crafted:flags.crafted,desecrated:flags.desecrated,blood:!!f.blood}
+   ...(rule?{essence:rule.id,groups:rule.families,abyssMark:abyssEssence(rule),fracturable:!!f.tiers.length,...(rule.liquid?{liquid:true,capacitySide:rule.capacitySide}:{} )}:{}),
+   fractured:flags.fractured||flags.blood||!!f.blood||!!rule?.fractured,crafted:flags.crafted||!!rule,desecrated:flags.desecrated,blood:!!f.blood}
  })
 }
 function addImportedGroup(item,lines,meta){
@@ -247,14 +249,14 @@ function addUngrouped(item,lines){
  if(lines.length>64){item.block||='詞綴行數超出已知裝備範圍，請使用進階複製';item.extra.push(...lines);return}
  // Plain Ctrl+C loses affix boundaries. Use complete templates, rather than
  // splitting hybrid modifiers by line, and accept only a unique legal partition.
- const cap=item.rarity===2?rareCap(item):item.rarity
+ const cap=side=>item.rarity===2?rareCap(item,side):item.rarity
  function search(offset,mods){
   if(offset===lines.length)return [mods]
   const occupied=[...item.mods,...mods]
   const results=[]
   for(let end=offset+1;end<=Math.min(lines.length,offset+8);end++){
    for(const candidate of importCandidates(item,lines.slice(offset,end).join('\n'))){
-    if(occupied.some(m=>m.id===candidate.id)||occupied.filter(m=>m.side===candidate.side).length>=cap)continue
+    if(occupied.some(m=>m.id===candidate.id)||occupied.filter(m=>m.side===candidate.side).length>=cap(candidate.side))continue
     results.push(...search(end,[...mods,candidate]))
     if(results.length>1)return results
    }
@@ -349,7 +351,7 @@ function parse(raw){
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&item.mods.filter(m=>m.crafted).length!==1)item.block||='無法確認工藝詞綴位置，請使用進階複製'
  if(item.mods.filter(m=>m.desecrated).length>1||item.mods.filter(m=>m.blood).length>1||item.mods.filter(m=>m.crafted).length>1||item.mods.some(m=>m.desecrated&&m.fractured))item.block||='特殊詞綴數量或組合不符，請確認進階複製內容'
- if(item.mods.length>(item.rarity===2?rareCap(item)*2:item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
+ if(item.mods.length>(item.rarity===2?totalRareCap(item):item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item,s):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
  return inferItemTiers(item)
 }
 const count=(item,s)=>item.mods.filter(m=>m.side===s).length
@@ -358,7 +360,7 @@ function actions(i){
  if(i.rarity===0)return [0]
  const removable=i.mods.some(m=>!m.fractured)
  if(i.rarity===1)return [...(i.mods.length<2?[1]:[]),...(magicOnly(baseMap[i.base])?[]:[2]),...(removable?[4]:[])]
- return [...(i.mods.length<rareCap(i)*2?[3]:[]),...(removable?[4,5]:[])]
+ return [...(i.mods.length<totalRareCap(i)?[3]:[]),...(removable?[4,5]:[])]
 }
 const grades=['','高階','完美']
 function floorFor(a,grade){
@@ -368,7 +370,7 @@ function pool(i,cap,floor=0){
  const rows=[]
  let total=0
  for(const f of POOLS[baseMap[i.base]]){
-  if(count(i,f.side)>=cap||i.mods.some(m=>modGroupConflict(m,f)))continue
+  if(count(i,f.side)>=(cap===rareCap(i)?rareCap(i,f.side):cap)||i.mods.some(m=>modGroupConflict(m,f)))continue
   const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
   const min=Math.min(floor,Math.max(...eligible.map(t=>t.ilvlReq)))
   for(const t of eligible)if(t.ilvlReq>=min){rows.push({f,t,p:t.weight});total+=t.weight}

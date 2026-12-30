@@ -94,7 +94,7 @@ def english_templates(rows, english_rows):
 
 
 def bilingual_rows(data, english):
-    for kind in ("normal", "desecrated", "bloodmark", "essence", "perfect_essence", "corrupted"):
+    for kind in ("normal", "desecrated", "bloodmark", "essence", "perfect_essence", "corrupted", "liquid", "breach_otherworldly"):
         templates = english_templates(data[kind], english[kind])
         for row in data[kind]:
             if id(row) in templates:
@@ -154,6 +154,27 @@ def essences(slug, rows):
                            **({"englishTemplate": row["englishTemplate"]} if row.get("englishTemplate") else {})))
     return result
 
+def liquid_rules(slug, rows):
+    result = []
+    for row in rows:
+        if not row.get("ModFamilyList") or str(row.get("ModGenerationTypeID")) not in ("1", "2"):
+            continue
+        template, bounds = stat(row)
+        name = source.text(row["Name"])
+        if not template or not name:
+            continue
+        side = "prefix" if str(row["ModGenerationTypeID"]) == "1" else "suffix"
+        capacity = row["ModFamilyList"][0] == "MaxPrefixMaxSuffix"
+        result.append(dict(id=f"{slug}::liquid::{len(result)}", slug=slug, name=name, mode="replace",
+                           family=row["ModFamilyList"][0], families=row["ModFamilyList"], side=side,
+                           template=template, text=source.text(row["str"]), ranges=bounds,
+                           range=bounds[0] if bounds else [0, 0], crafted=True, liquid=True,
+                           capacitySide=("suffix" if side == "prefix" else "prefix") if capacity else None,
+                           fractured=capacity, tags=row.get("fossil_no", []),
+                           **({"englishTemplate": row["englishTemplate"]} if row.get("englishTemplate") else {})))
+    return result
+
+
 def fill_unknown_weights(slug, families, english):
     if any(t["weight"] > 0 for f in families for t in f["tiers"]):
         return
@@ -207,7 +228,18 @@ def main():
         catalog[slug] = dict(title=title, part=source.text(data["baseitem"]["link_name"]), bases=bases,
                              normal=normal, specialBases=special_bases, abyss=groups(data["desecrated"]), blood=groups(data["bloodmark"]),
                              essences=essences(slug, data["essence"] + data["perfect_essence"]),
-                             corruptions=corruptions(data["corrupted"]))
+                             corruptions=corruptions(data["corrupted"]), liquids=liquid_rules(slug, data["liquid"]),
+                             otherworldly=groups(data["breach_otherworldly"]))
+    # Waystone modifier pages expose their own three tier bands.
+    for band, first, last in (("low", 1, 5), ("mid", 6, 10), ("top", 11, 16)):
+        slug = f"Waystones_{band}_tier"
+        _, data, _ = source.parse(slug)
+        _, english_map, _ = source.parse(slug, "us")
+        bilingual_rows(data, english_map)
+        bases = {f"換界石（階級 {tier}）": f"Waystone (Tier {tier})" for tier in range(first, last+1)}
+        catalog[slug] = dict(title=f"換界石（階級 {first}～{last}）", part="換界石", bases=bases,
+                             specialBases={}, normal=groups(data["normal"]), abyss=groups(data["desecrated"]),
+                             blood=[], essences=[], corruptions=[], liquids=[], otherworldly=[])
     # Grasping Mail has its own documented combined armour/ring affix pool.
     _, mail, _ = source.parse("Grasping_Mail")
     bilingual_rows(mail, english["Grasping_Mail"])
@@ -216,7 +248,7 @@ def main():
                              bases={"貪婪鎧甲": "Grasping Mail", "符鍛貪婪鎧甲": "Runeforged Grasping Mail"},
                              specialBases={}, normal=groups(mail["normal"]), abyss=groups(mail["desecrated"]),
                              blood=groups(mail["bloodmark"]), essences=essences(mail_slug, mail["essence"]+mail["perfect_essence"]),
-                             corruptions=corruptions(mail["corrupted"]))
+                             corruptions=corruptions(mail["corrupted"]), liquids=[], otherworldly=[])
     for slug, entry in catalog.items():
         if slug == mail_slug:
             continue

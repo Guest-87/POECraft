@@ -40,7 +40,7 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
      else if(renew){i=create(start.base,start.level);a=0}
      else break
     }
-    else if(i.mods.length<cap*2&&!(early&&i.mods.length))a=3
+    else if(i.mods.length<totalRareCap(i)&&!(early&&i.mods.length))a=3
     else if(replace)a=5
     else if(renew){i=create(start.base,start.level);a=0}
     else break

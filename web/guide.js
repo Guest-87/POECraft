@@ -26,12 +26,12 @@ function commitStep(next,items,label=null,nextSelection=null){
  if(plannerMode!=='sim')showGuide()
 }
 function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
- const items=count(i,opposite(side))===rareCap(i)?[]:[omen(side,'死靈術')]
+ const items=count(i,opposite(side))===rareCap(i,opposite(side))?[]:[omen(side,'死靈術')]
  items.push(material)
  return stepButton(reason,items,()=>openWell(i,side,ancient,[...items]))
 }
-function openWell(i,side,ancient,items){
-  const branches=desecrationBranches(i,side,ancient)
+function openWell(i,side,ancient,items,variant=null){
+  const branches=desecrationBranches(i,side,ancient,variant)
   if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))throw Error('褻瀆無合法結果或可能移除保留詞綴')
   const prepared=branches[Math.floor(Math.random()*branches.length)]
   let rerolled=false
@@ -90,7 +90,7 @@ function showGuide(){
  box.append(notes)
  const noteBody=notes.lastElementChild
  const note=s=>say(s,false,noteBody)
- noteBody.insertAdjacentHTML('beforeend','<h3>前綴 '+count(i,'prefix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i))+'　後綴 '+count(i,'suffix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i))+' <small>詞綴容量上限</small></h3>')
+ noteBody.insertAdjacentHTML('beforeend','<h3>前綴 '+count(i,'prefix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i,'prefix'))+'　後綴 '+count(i,'suffix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i,'suffix'))+' <small>詞綴容量上限</small></h3>')
  const {priceMap,rebuild,limit}=context
  const advanced=advancedPlan(i,goals,need,locked,priceMap,limit,restart,grade,rebuild)
  const fracture=fractureAnalysis(i)
@@ -150,6 +150,12 @@ function showGuide(){
    add(stepButton('模擬催化喜悅 · '+(sideName[side]||'不限方向'),items,()=>commitStep(setQuality(roll(i,3,opts),0),items)))
   }
  }
+ const liquids=essenceRulesFor(i).filter(r=>r.liquid)
+ for(const rule of liquids.filter((r,n)=>liquids.findIndex(x=>x.name===r.name)===n)){
+  const branches=liquidGoalBranches(i,rule,goals,locked)
+  const p=branches.filter(b=>achieved(b.next,goals,need)).reduce((sum,b)=>sum+b.p,0)
+  if(branches.length&&p)add(stepButton('模擬 '+rule.name+' · 達標 '+pct(p)+'（估計）',[rule.name],()=>commitStep(applyEssence(i,rule.id,null,locked),[rule.name])))
+ }
  if(done)return say('已達標，停止追加通貨。')
  const pending=goals.filter(g=>!matches(i,g))
  const must=need-goals.filter(g=>matches(i,g)).length
@@ -166,7 +172,7 @@ function showGuide(){
   add(stepButton('模擬升級至'+rarities[i.rarity+1],items,()=>commitStep(roll(i,a,outcomes(i,a,grade)),items)))
   return
  }
- if(supportsReveal(i)&&i.mods.length===rareCap(i)*2)say('詞綴已滿。直接褻瀆可能移除現有詞綴，先評估騰出空位。',true)
+ if(supportsReveal(i)&&i.mods.length===totalRareCap(i))say('詞綴已滿。直接褻瀆可能移除現有詞綴，先評估騰出空位。',true)
  if(!i.mods.some(m=>m.fractured)){
   const junk=i.mods.filter(m=>!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))
   const choices=junk.flatMap(mod=>forgeMarks(i,mod).filter(mark=>{
@@ -212,7 +218,7 @@ function showGuide(){
   if(!f.tiers.some(t=>t.ilvlReq<=i.level&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)){
    say('物品等級或數值限制使此目標無法達成。',true);continue
   }
-  if(existing||count(i,s)===rareCap(i)){
+  if(existing||count(i,s)===rareCap(i,s)){
    say(existing?'同組已被「'+existing.text+'」占用，不能再新增。請先核對現有階級。':sideName[s]+'已滿，必須先騰出位置。',true)
    const rem=removal(i,s,locked,existing)
    if(!rem){say('此側有必留詞，排除隨機移除。');continue}
@@ -236,7 +242,7 @@ function showGuide(){
     if(block)tips.push('暫卡「'+block.blocker.title+'」'+(block.aim?'再指定'+sideName[s]:'')+' → '+pct(block.p))
     add('<div class="card"><b>卡詞後的崇高石命中率</b><br>'+tips.map(esc).join('<br>')+'<br><small>僅計卡詞成功後的下一顆，不含揭露及重試。下方可模擬三選一。</small></div>')
    }
-   if(count(i,other)===rareCap(i))say(sideName[other]+'已卡滿，崇高石只能新增'+sideName[s]+'，省下'+omen(s,'提升')+'。')
+   if(count(i,other)===rareCap(i,other))say(sideName[other]+'已卡滿，崇高石只能新增'+sideName[s]+'，省下'+omen(s,'提升')+'。')
    const choices=[{p:direct,items:[ex],side:null}]
    if(aimed>direct+1e-10)choices.push({p:aimed,items:[omen(s,'提升'),ex],side:s})
    const cost=c=>c.items.reduce((v,n)=>v+(priceOf(priceMap,n)||Infinity),0)
@@ -252,7 +258,7 @@ function showGuide(){
    const best=plans.find(p=>p.side===side)
    if(!best)continue
    const filler=side===other
-   const items=[...(count(i,opposite(side))===rareCap(i)?[]:[omen(side,'死靈術')]),boneFor(i),...(best.aim?[omen(s,'提升')]:[]),ex,...cleanup]
+   const items=[...(count(i,opposite(side))===rareCap(i,opposite(side))?[]:[omen(side,'死靈術')]),boneFor(i),...(best.aim?[omen(s,'提升')]:[]),ex,...cleanup]
    const title=filler?'卡滿'+sideName[side]:'卡同組詞 · '+best.blocker.title
    add('<div class="card"><b>'+esc(title)+'</b><ol><li>褻瀆'+sideName[side]+'，'+(filler?'選一條暫用詞，避開其餘目標群組。':'若有「'+esc(best.blocker.title)+'」可暫選，排除同組。')+'</li><li>'+(best.aim?omen(s,'提升')+' ＋ ':'')+ex+'。卡詞後單步 '+pct(best.aim?aimed:direct)+' → '+pct(best.p)+'。</li><li>若要騰回位置，用光明之兆 ＋ 無效石。若新增錯詞，這一步不會移除該錯詞。</li></ol><small>含移除、未含重骰 · '+esc(expense(items))+'</small></div>')
    if(filler)add(wellStep(i,side,false,'模擬卡滿'+sideName[side]))

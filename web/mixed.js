@@ -37,7 +37,7 @@ function searchHeap(progressFirst=false){
 // 以成本下界優先展開裝備狀態，而非限制路線長度；保留成本、首次命中率及最低預算的較佳分支。
 function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
  const paths=[],missing=new Set(),queue=searchHeap(options.progressFirst),states=new Map()
- const cap=magicOnly(baseMap[start.base])?1:rareCap(start)
+ const cap=magicOnly(baseMap[start.base])?1:Math.max(rareCap(start,'prefix'),rareCap(start,'suffix'))
  const wanted=goals.map(g=>allFamilies(start).find(f=>f.key===g.key)).filter(Boolean)
  const unreachable=goals.filter(g=>{
   if(matches(start,g))return false
@@ -47,11 +47,13 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   const natural=f.tiers.some(t=>t.ilvlReq<=start.level&&t.weight>0&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)
   if(f.blood)return !natural||start.mods.some(m=>m.fractured)||!bloodMarks(start,null,f).length
   if(f.abyss)return !natural||!supportsReveal(start)
-  return !natural&&(g.tier||!essenceRulesFor(start).some(r=>supportedEssence(r)&&!ambiguousEssence(start,r)&&essenceFamily(start,r)?.key===g.key&&r.range[0]>=g.min))
+  return !natural&&(g.tier||!essenceRulesFor(start).some(r=>supportedEssence(r)&&!ambiguousEssence(start,r)&&essenceFamily(start,r)?.key===g.key&&(r.liquid?r.range[1]:r.range[0])>=g.min))
  })
  if(goals.length-unreachable.length<need)return {paths,missing:[],truncated:false,expanded:0,reason:'物品等級、數值門檻或工藝限制使目標無法達成：'+unreachable.map(g=>g.title).join('、')}
  if(need===goals.length&&!supportsReveal(start)&&wanted.some(f=>f.abyss&&!f.blood))return {paths,missing:[],truncated:false,expanded:0,reason:'此部位的褻瀆規則尚未核對，不能計算該專屬目標。'}
- if(need>cap*2||need===goals.length&&(new Set(wanted.map(f=>f.id)).size<wanted.length||['prefix','suffix'].some(side=>wanted.filter(f=>f.side===side).length>cap)||wanted.filter(f=>f.blood).length>1||wanted.filter(f=>f.abyss&&!f.blood).length>1))return {paths,missing:[],truncated:false,expanded:0,reason:'目標超過此部位的詞綴容量或存在互斥工藝。'}
+ const capacityGoal=goals.map(g=>essenceRulesFor(start).find(r=>r.capacitySide&&essenceFamily(start,r)?.key===g.key)).find(Boolean)
+ const available=capacityGoal?{prefix:rareCap(start,'prefix')+Number(capacityGoal.capacitySide==='prefix'&&rareCap(start,'prefix')===2),suffix:rareCap(start,'suffix')+Number(capacityGoal.capacitySide==='suffix'&&rareCap(start,'suffix')===2)}:{prefix:magicOnly(baseMap[start.base])?1:rareCap(start,'prefix'),suffix:magicOnly(baseMap[start.base])?1:rareCap(start,'suffix')}
+ if(need>available.prefix+available.suffix||need===goals.length&&(new Set(wanted.map(f=>f.id)).size<wanted.length||['prefix','suffix'].some(side=>wanted.filter(f=>f.side===side).length>available[side])||wanted.filter(f=>f.blood).length>1||wanted.filter(f=>f.abyss&&!f.blood).length>1))return {paths,missing:[],truncated:false,expanded:0,reason:'目標超過此部位的詞綴容量或存在互斥工藝。'}
  const reset=locked.length?null:rebuild,resetCost=Number.isFinite(reset)&&reset>=0?reset:0
  const stateLimit=options.stateLimit??12000
  const initial={i:start,path:[],score:0,total:0,reach:1,p:1,empirical:false,remaining:need-goals.filter(g=>matches(start,g)).length}
@@ -70,8 +72,8 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   expanded++
   function push(next,items,p,label,empirical=false,recovery=null,reroll=null,forge=null,recoverP=1,recoveryItems=[]){
    if(!(p>0))return
-   const nextCap=next.rarity===2?rareCap(next):next.rarity
-   if(['prefix','suffix'].some(side=>count(next,side)>nextCap)||new Set(next.mods.map(m=>m.id)).size!==next.mods.length)return
+   const nextCap=side=>next.rarity===2?rareCap(next,side):next.rarity
+   if(['prefix','suffix'].some(side=>count(next,side)>nextCap(side))||new Set(next.mods.map(m=>m.id)).size!==next.mods.length)return
    p=Math.min(1,p)
    const absent=items.filter(n=>!priceOf(prices,n))
    if(absent.length){absent.forEach(n=>missing.add(n));return}
@@ -139,6 +141,14 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     push(branch.next,[...(side?[crystalOmens[side]]:[]),abyssRule.name],branch.p,'準備深淵領主印記',true)
    }
   }
+  const liquids=essenceRulesFor(i).filter(r=>r.liquid&&goals.some(g=>!matches(i,g)&&essenceFamily(i,r)?.key===g.key))
+  for(const rule of liquids.filter((r,n)=>liquids.findIndex(x=>x.name===r.name)===n)){
+   for(const b of liquidGoalBranches(i,rule,goals,locked)){
+    if(!goals.some(g=>!matches(i,g)&&matches(b.next,g)))continue
+    if(goals.some(g=>matches({mods:[b.removed]},g)))continue
+    push(b.next,[rule.name],b.p,b.rule.text,true)
+   }
+  }
   const prep=i.mods.find(m=>m.bloodPrep)
   if(prep){
    // 暫用後綴只保留其候選分布；完成稀有度前置後立即替換為血鍛結果。
@@ -202,7 +212,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    const upgrade=i.rarity===0?0:2
    if(actions(i).includes(upgrade)&&(needsBlood||!ordinaryPending.some(({g})=>targetChance(outcomes(i,upgrade),g)>0)))filler(upgrade)
   }
-  if(needsBlood&&i.rarity===2&&!i.mods.some(m=>m.fractured)&&count(i,'suffix')<rareCap(i)&&
+  if(needsBlood&&i.rarity===2&&!i.mods.some(m=>m.fractured)&&count(i,'suffix')<rareCap(i,'suffix')&&
      !i.mods.some(m=>m.side==='suffix'&&!m.crafted&&!m.desecrated&&!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))){
    filler(3,'suffix')
    filler(3)
@@ -241,14 +251,14 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    if(combinationCount>=1024)truncated=true
   }
   // 大幅提升之兆：兩次逐序抽選，第二次重新排除已占群組並檢查空位。
-  if(i.rarity===2&&i.mods.length<=rareCap(i)*2-2&&need-goals.filter(g=>matches(i,g)).length===2){
+  if(i.rarity===2&&i.mods.length<=totalRareCap(i)-2&&need-goals.filter(g=>matches(i,g)).length===2){
    const pending=goals.filter(g=>!matches(i,g)).map(g=>({g,f:allFamilies(i).find(f=>f.key===g.key)})).filter(x=>x.f&&!x.f.abyss)
    const addGoal=(item,{g,f})=>({...item,mods:[...item.mods,{id:f.id,key:f.key,side:f.side,tier:g.tier,value:g.min}]})
    for(let a=0;a<pending.length;a++)for(let b=a+1;b<pending.length;b++){
     const first=pending[a],second=pending[b]
     if(first.f.id===second.f.id)continue
     for(const side of [null,'prefix','suffix']){
-     if(side&&(first.f.side!==side||second.f.side!==side||count(i,side)>rareCap(i)-2))continue
+     if(side&&(first.f.side!==side||second.f.side!==side||count(i,side)>rareCap(i,side)-2))continue
      for(let k=0;k<grades.length;k++){
       const probability=(item,goal)=>targetChance(directed(item,k,side),goal.g)
       const afterFirst=addGoal(i,first),afterSecond=addGoal(i,second)
@@ -296,7 +306,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     }
    }
    const existing=i.mods.find(m=>m.id===f.id)
-   if(!existing&&i.rarity>0&&count(i,f.side)===(i.rarity===2?rareCap(i):1)){
+   if(!existing&&i.rarity>0&&count(i,f.side)===(i.rarity===2?rareCap(i,f.side):1)){
     const candidates=removableMods(i,f.side)
     if(candidates.length&&!candidates.some(m=>locked.includes(m)))for(const m of candidates){
      if(m.desecrated||goals.some(t=>matches({mods:[m]},t)))continue
@@ -315,7 +325,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     continue
    }
    const add=(rarity,desecrated=false)=>({...i,rarity,mods:[...i.mods,{id:f.id,key:f.key,side:f.side,tier:g.tier,value:g.min,desecrated}]})
-   if(!g.tier)for(const rule of essenceRulesFor(i).filter(r=>r.family===f.id&&essenceFamily(i,r)?.key===f.key&&r.range[0]>=g.min)){
+   if(!g.tier)for(const rule of essenceRulesFor(i).filter(r=>!r.liquid&&r.family===f.id&&essenceFamily(i,r)?.key===f.key&&r.range[0]>=g.min)){
     for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){
      const a=essenceAnalysis(i,rule.id,side,locked)
      if(!a.legal||a.risk)continue
@@ -347,7 +357,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
        const cleanupItems=[omen(f.side,'廢止'),'無效石']
        const recovery=cleanupItems.reduce((sum,n)=>sum+(priceOf(prices,n)||Infinity),0)
        if(Number.isFinite(recovery)){
-        const attemptItems=count(i,opposite(f.side))===rareCap(i)?[name]:materials
+        const attemptItems=count(i,opposite(f.side))===rareCap(i,opposite(f.side))?[name]:materials
         const recoverP=1/(old.length+1)
         const label=g.title+'；未中用 '+cleanupItems.join('＋')+(recoverP===1?' 後重試':'（'+(100*recoverP).toFixed(2)+'% 還原，未還原則停損）')
         push(next,attemptItems,p,label,false,recovery,null,null,recoverP,cleanupItems)
@@ -365,7 +375,18 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    }
    if(i.rarity!==2||bone||!supportsReveal(i))continue
    for(const ancient of [false,true])for(const material of revealMaterials(i,ancient)){
-    const items=s=>[...(count(i,opposite(s))===rareCap(i)?[]:[omen(s,'死靈術')]),material]
+    for(const [faction,tag] of Object.entries(factionOmens)){
+     if(!f.tiers.some(t=>t.tags?.includes(tag)))continue
+     const branches=desecrationBranches(i,f.side,ancient,faction)
+     if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))continue
+     const materials=[faction,omen(f.side,'死靈術'),material]
+     for(const branch of branches){
+      if(branch.removed&&goals.some(t=>matches({mods:[branch.removed]},t)))continue
+      const probability=branch.p*revealChance(branch.rows,g),added=add(2,true).mods.at(-1)
+      push({...branch.item,mods:[...branch.item.mods,added]},materials,probability,g.title+'（指定族群褻瀆）',true)
+     }
+    }
+    const items=s=>[...(count(i,opposite(s))===rareCap(i,opposite(s))?[]:[omen(s,'死靈術')]),material]
     if(i.mods.some(m=>m.abyssMark)){
      const branch=desecrationBranches(i,null,ancient)[0]
      if(branch&&!locked.includes(branch.removed)){
@@ -376,7 +397,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
      }
      continue
     }
-    if(i.mods.length===rareCap(i)*2){
+    if(i.mods.length===totalRareCap(i)){
      for(const side of [null,f.side]){
       const branches=desecrationBranches(i,side,ancient)
       if(branches.some(b=>locked.includes(b.removed)||!b.rows.length))continue
@@ -392,9 +413,9 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
      continue
     }
     revealRoute(add(2,true),items(f.side),ribPool(i,f.side,ancient),g,g.title)
-    if(count(i,opposite(f.side))!==rareCap(i))revealRoute(add(2,true),[material],ribPool(i,null,ancient),g,g.title+'（不限方向）')
+    if(count(i,opposite(f.side))!==rareCap(i,opposite(f.side)))revealRoute(add(2,true),[material],ribPool(i,null,ancient),g,g.title+'（不限方向）')
     const s=opposite(f.side)
-    if(count(i,s)!==rareCap(i)-1||f.abyss)continue
+    if(count(i,s)!==rareCap(i,s)-1||f.abyss)continue
     // 卡滿另一側後，指定一個非目標群組作為暫用詞。
     const rows=ribPool(i,s,ancient)
     const blocker=rows.find(r=>!goals.some(t=>allFamilies(i).find(x=>x.key===t.key)?.id===r.f.id))?.f

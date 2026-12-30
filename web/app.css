@@ -191,7 +191,13 @@ dialog::backdrop{background:#000b}
 .bookmark-remove{font-size:12px;padding:6px;flex:none}
 #saveBookmarkDialog select,#saveBookmarkDialog label input{width:65%;max-width:65%}
 #past{margin-bottom:14px}
-#config{width:620px;overflow:auto}
+#config{width:620px;max-width:calc(100vw - 32px);padding:0;overflow:hidden}
+#config[open]{display:flex;flex-direction:column;max-height:90vh}
+#config h2{margin:0;flex:0 0 auto;padding:12px 19px;justify-content:space-between}
+#configClose{font-size:24px;line-height:1;padding:5px 12px;width:auto}
+#configBody{overflow:auto;min-height:0;padding:14px 19px;flex:1 1 auto}
+#configFooter{flex:0 0 auto;margin:0;padding:12px 19px;border-top:1px solid var(--edge);background:var(--ink)}
+
 #prices{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
 #prices label{margin:2px 0;font-size:14px}
 #prices input{max-width:48%;padding:6px}
@@ -308,3 +314,5 @@ header button,h2,h3,.currency-title,#baseList button,#tools button,.band{font-fa
 #updateBox{border:1px solid #624721;padding:8px 12px;margin-bottom:10px;background:#191612}#updateBox h3{margin-top:0}#updateBox p{margin:4px 0;color:#d4bf99}#appVersion{margin-left:auto;color:var(--gold)}
 #assetNotice{color:#e2bc7a;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
 #hotkeyBox{border:1px solid #624721;padding:8px 12px;margin-bottom:10px;background:#191612}#hotkeyBox h3{margin-top:0;display:flex;align-items:center;gap:10px}#importHotkeyValue{margin-left:auto;font-size:15px;color:var(--gold)}#hotkeyBox p{margin:5px 0;color:#d4bf99}#hotkeyBox .row button{flex:1}
+
+.corruption-result{display:block;width:100%;text-align:left;margin:4px 0;padding:9px 10px;color:#c8b7e7}.corruption-result small{display:block;color:#b5a17c}.corruption-result.active{border-color:#c49a54;background:#37281a}

@@ -70,9 +70,15 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#calc')
  try:
   p.click('#settings')
+  assert p.locator('#configClose').is_visible() and p.locator('#configDone').is_visible() and p.locator('#fetch').is_visible()
+  p.locator('#configBody').evaluate('(el)=>el.scrollTop=el.scrollHeight')
+  assert p.locator('#configClose').is_visible() and p.locator('#configDone').is_visible() and p.locator('#fetch').is_visible()
+  p.click('#configClose')
+  assert p.locator('#config').is_hidden()
+  p.click('#settings')
   for name,value in [('低階肉體精髓','3'),('破裂石','2'),('鮮紅皮革','1'),('艾爾德拉的血瓶','2'),('神聖石','1')]:
    p.locator('#prices label').filter(has_text=name).locator('input').fill(value)
-  p.click('#config .close')
+  p.click('#configDone')
   p.evaluate("()=>{prices[0]=2;render()}")
   p.click('#apply')
   assert '2 D' in p.inner_text('#total')

@@ -33,7 +33,7 @@ const ESSENCE_RULES=[
 
 const legacyEssenceRules=[...ESSENCE_RULES]
 function catalogRules(slug){
- const rules=globalThis.EQUIPMENT?.[slug]?.essences||[]
+ const rules=[...(globalThis.EQUIPMENT?.[slug]?.essences||[]),...(globalThis.EQUIPMENT?.[slug]?.liquids||[])]
  return rules.some(r=>r.alloy)?rules:[...rules,...(typeof alloyCatalog!=='undefined'?alloyCatalog[slug]||[]:[])]
 }
 ESSENCE_RULES.push(...Object.keys(globalThis.EQUIPMENT||{}).flatMap(catalogRules))
@@ -44,7 +44,7 @@ const forgeGroups={armour:forgeMaterials.slice(0,3),weapon:['腥紅鐵錠','緋�
 function forgeMaterial(i,mark){
  const {grade,vial}=mark,part=partMaterials(i)
  if(grade===4){const names=part.blood.filter(name=>!vial||bloodVialFaction[name]===vial);return names.length===1?names[0]:null}
- if(!part.bone)return null
+ if(!part.bone||part.bone==='脊椎')return null
  if(part.bone==='顱骨')return grade===0?'粗劣血石':null
  const category=part.bone==='顎骨'?'weapon':part.bone==='鎖骨'&&!/Belt|腰帶/i.test(baseMap[i.base])?'jewelry':'armour'
  return grade===3?{armour:'腥紅絲綢',weapon:'腥紅樹脂',jewelry:'腥紅潤油'}[category]:forgeGroups[category][grade]
@@ -135,6 +135,7 @@ function essenceFamily(i,rule){
  const ordinary=typeof POOLS==='undefined'?allFamilies(i).filter(f=>!f.abyss):(POOLS[slug]||[])
  if(!rule.slug)return ordinary.find(f=>f.id===rule.family)
  if(slug!==rule.slug)return null
+ if(rule.liquid)return {id:rule.family,key:'liquid|'+rule.family+'|'+rule.template,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true,groups:rule.families,liquid:true}
  if(abyssEssence(rule))return {id:'EssenceAbyss',key:'EssenceAbyss|'+rule.side,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true}
  const candidates=ordinary.filter(f=>f.id===rule.family&&f.side===rule.side)
  const exact=candidates.find(f=>f.name===rule.template||f.tiers.some(t=>catalogTemplates(slug,f,t).includes(rule.template)))
@@ -146,7 +147,7 @@ function essenceFamily(i,rule){
 const fractureEssence=rule=>rule?.name==='裂痕精髓'&&rule.family==='LocalMaximumQuality'
 const abyssEssence=rule=>rule?.name==='深淵精髓'&&rule.family==='EssenceAbyss'
 const supportedEssence=rule=>!rule.special||fractureEssence(rule)||abyssEssence(rule)
-function ambiguousEssence(i,rule){return !abyssEssence(rule)&&!!rule.slug&&new Set(essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>r.family+'|'+r.template)).size>1}
+function ambiguousEssence(i,rule){return !rule.liquid&&!abyssEssence(rule)&&!!rule.slug&&new Set(essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>r.family+'|'+r.template)).size>1}
 const essenceTargetCache=new Map()
 function essenceTargets(i){
  const slug=baseMap[i.base]
@@ -183,6 +184,7 @@ function abyssEssenceAnalysis(i,rule,omenSide,locked){
 function essenceAnalysis(i,id,omenSide=null,locked=[]){
  const rule=essenceRule(i,id)
  if(!rule)return {legal:false,reason:'未知精髓'}
+ if(rule.liquid)return liquidAnalysis(i,rule,omenSide,locked)
  if(abyssEssence(rule))return abyssEssenceAnalysis(i,rule,omenSide,locked)
  if(!supportedEssence(rule))return {legal:false,reason:'特殊精髓規則待核對',rule}
  if(ambiguousEssence(i,rule))return {legal:false,reason:'此精髓有多種可能效果，抽選規則待核對',rule}
@@ -195,17 +197,56 @@ function essenceAnalysis(i,id,omenSide=null,locked=[]){
  if(i.mods.some(m=>modGroupConflict(m,f)))return {legal:false,reason:'同組詞綴已存在，無法再加入保證詞綴',rule,f}
  if(rule.mode==='upgrade'){
   if(i.rarity!==1||typeof baseMap!=='undefined'&&magicOnly(baseMap[i.base]))return {legal:false,reason:'此精髓需要可升級為稀有的魔法物品',rule,f}
-  if(count(i,f.side)>=rareCap(i))return {legal:false,reason:(f.side==='prefix'?'前綴':'後綴')+'沒有空位',rule,f}
+  if(count(i,f.side)>=rareCap(i,f.side))return {legal:false,reason:(f.side==='prefix'?'前綴':'後綴')+'沒有空位',rule,f}
   return {legal:true,rule,f,removals:[],risk:0,success:1}
  }
  if(i.rarity!==2)return {legal:false,reason:'此精髓只能對稀有物品使用',rule,f}
  if(omenSide&&!Object.hasOwn(crystalOmens,omenSide))return {legal:false,reason:'結晶之兆方向無效',rule,f}
  const removals=removableMods(i,omenSide)
  if(!removals.length)return {legal:false,reason:omenSide?'指定方向沒有可移除詞綴':'沒有可移除詞綴',rule,f}
- const openAfter=count(i,f.side)-Number(removals.every(m=>m.side===f.side))<rareCap(i)
+ const openAfter=count(i,f.side)-Number(removals.every(m=>m.side===f.side))<rareCap(i,f.side)
  if(!openAfter)return {legal:false,reason:'部分移除結果無法為保證詞綴騰出位置',rule,f,removals}
  const threatened=removals.filter(m=>locked.includes(m))
  return {legal:true,rule,f,removals,threatened,risk:threatened.length/removals.length,success:1}
+}
+function liquidAnalysis(i,rule,omenSide=null,locked=[]){
+ if(i.block||pendingForgeMarks(i).length||i.rarity!==2||!jewelPool(baseMap[i.base])||i.mods.some(m=>m.crafted))return {legal:false,reason:'需要尚無工藝詞綴的稀有對應珠寶',rule}
+ if(omenSide)return {legal:false,reason:'液態情感與結晶預兆的搭配尚未確認',rule}
+ const variants=essenceRulesFor(i).filter(r=>r.liquid&&r.name===rule.name),branches=[]
+ // Model choices among legal remove/add pairs; the relative game weights are unknown.
+ for(const variant of variants){
+  if(variant.fractured&&i.mods.some(m=>m.fractured))continue
+  const f=essenceFamily(i,variant)
+  for(const mod of removableMods(i)){
+   const remaining=i.mods.filter(m=>m!==mod)
+   if(remaining.some(m=>modGroupConflict(m,f)))continue
+   const item={...i,mods:remaining}
+   if(count(item,f.side)>=rareCap(item,f.side))continue
+   const values=variant.ranges.map(b=>b[0])
+   const crafted={id:f.id,key:f.key,side:f.side,groups:variant.families,crafted:true,liquid:true,essence:variant.id,fractured:variant.fractured,capacitySide:variant.capacitySide,
+    value:values[0]??0,values,tier:null,text:renderNumbers(variant.template,values)}
+   branches.push({removed:mod,rule:variant,next:{...item,mods:[...remaining,crafted]},p:0})
+  }
+ }
+ if(!branches.length)return {legal:false,reason:'無合法移除與新增組合',rule}
+ for(const branch of branches)branch.p=1/branches.length
+ const risk=branches.reduce((sum,b)=>sum+(locked.includes(b.removed)?b.p:0),0)
+ return {legal:true,rule,f:essenceFamily(i,rule),branches,removals:[...new Set(branches.map(b=>b.removed))],risk,success:1,empirical:true}
+}
+function liquidGoalBranches(i,rule,goals,locked=[]){
+ const a=liquidAnalysis(i,rule,null,locked)
+ if(!a.legal||a.risk)return []
+ return a.branches.flatMap(b=>{
+  const mod=b.next.mods.at(-1),g=goals.find(g=>g.key===mod.key)
+  if(!g||!b.rule.ranges.length)return [b]
+  const [lo,hi]=b.rule.ranges[0],scale=valuePrecision([[lo,hi]])
+  const low=Math.round(lo*scale),high=Math.round(hi*scale),first=g.tier?high+1:Math.max(low,Math.ceil(g.min*scale))
+  const values=[[Math.min(high,first-1),Math.max(0,Math.min(high,first-1)-low+1)],[high,Math.max(0,high-first+1)]]
+  return values.filter(([,count])=>count>0).map(([value,count])=>{
+   const vals=[value/scale,...mod.values.slice(1)],next={...b.next,mods:[...b.next.mods.slice(0,-1),{...mod,value:vals[0],values:vals,text:renderNumbers(b.rule.template,vals)}]}
+   return {...b,next,p:b.p*count/(high-low+1)}
+  })
+ })
 }
 function essenceValue(rule,rng=Math.random){
  const [lo,hi]=rule.range
@@ -218,6 +259,10 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  if(a.branches){
   let chance=rng();const branch=a.branches.find(b=>(chance-=b.p)<=0)||a.branches.at(-1)
   if(locked.includes(branch.removed))throw Error('結果會移除指定保留詞綴')
+  if(a.rule.liquid){
+   const next=branch.next,s=branch.rule,mod=next.mods.at(-1),values=s.ranges.map(range=>essenceValue({range},rng))
+   return {...next,mods:[...next.mods.slice(0,-1),{...mod,values,value:values[0]??0,text:renderNumbers(s.template,values)}]}
+  }
   return branch.next
  }
  let removed=null,mods=[...i.mods]
@@ -300,7 +345,7 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
  for(const g of considered){
   const family=allFamilies(i).find(f=>f.key===g.key)
   if(!family)continue
-  for(const rule of (missing.includes(g)&&!g.tier?essenceRulesFor(i).filter(r=>r.family===family.id&&essenceFamily(i,r)?.key===family.key):[])){
+  for(const rule of (missing.includes(g)&&!g.tier?essenceRulesFor(i).filter(r=>!r.liquid&&r.family===family.id&&essenceFamily(i,r)?.key===family.key):[])){
    const a=essenceAnalysis(i,rule.id,null,locked),price=priceOf(prices,rule.name)
    const chance=valueChance(rule.range,g.min||0)
    if(a.legal&&chance!==0&&!price)missingPrices.add(rule.name)

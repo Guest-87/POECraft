@@ -237,8 +237,8 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
    const base={...i,mods:i.mods.filter(m=>m!==failed)}
    offer(cleanup,emit=>emit(base,1))
    if(failed.revealRetry){
-    const {key,side,ancient,boosted}=failed.revealRetry,g=goals.find(g=>g.key===key)
-    const rows=ribPool(base,side,ancient,boosted),row=rows.find(r=>targetChance([{...r,p:1}],g)>0)
+    const {key,side,ancient,boosted,variant}=failed.revealRetry,g=goals.find(g=>g.key===key)
+    const rows=ribPool(base,side,ancient,boosted,variant),row=rows.find(r=>targetChance([{...r,p:1}],g)>0)
     const p=row?revealChance(rows,g):0
     if(p)offer([echo],emit=>{
      emit({...base,mods:[...base.mods,targetMod(row.f,row.t,true,g,{desecrated:true})]},p)
@@ -292,7 +292,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
     if(lowest.length)offer(['削切之兆',grades[grade]+coins[action]],emit=>rolled(i,lowest,i.rarity,emit))
    }
   }
-  for(const g of goals.filter(g=>!matches(i,g)&&!g.tier))for(const rule of essenceRulesFor(i).filter(r=>supportedEssence(r)&&essenceFamily(i,r)?.key===g.key&&r.range[0]>=g.min)){
+  for(const g of goals.filter(g=>!matches(i,g)&&!g.tier))for(const rule of essenceRulesFor(i).filter(r=>!r.liquid&&supportedEssence(r)&&essenceFamily(i,r)?.key===g.key&&r.range[0]>=g.min)){
    for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){
     const analysis=essenceAnalysis(i,rule.id,side,locked)
     if(!analysis.legal||analysis.risk)continue
@@ -302,6 +302,11 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
      for(let n=0;n<count;n++)emit(applyEssence(i,rule.id,side,locked,()=>(n+0.5)/count),1/count)
     })
    }
+  }
+  const liquids=essenceRulesFor(i).filter(r=>r.liquid&&goals.some(g=>!matches(i,g)&&essenceFamily(i,r)?.key===g.key))
+  for(const rule of liquids.filter((r,n)=>liquids.findIndex(x=>x.name===r.name)===n)){
+   const branches=liquidGoalBranches(i,rule,goals,locked)
+   if(branches.length)offer([rule.name],emit=>branches.forEach(b=>emit(b.next,b.p)))
   }
   const abyssRule=essenceRulesFor(i).find(abyssEssence)
   if(abyssRule&&goals.some(g=>!matches(i,g)&&!allFamilies(i).find(f=>f.key===g.key)?.blood))for(const side of [null,'prefix','suffix']){
@@ -323,11 +328,12 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
   if(!revealed&&supportsReveal(i)&&i.rarity===2)for(const g of goals.filter(g=>!matches(i,g))){
    const f=allFamilies(i).find(f=>f.key===g.key)
    if(!f||f.blood||f.essenceOnly)continue
-   for(const ancient of [false,true])for(const material of revealMaterials(i,ancient))for(const side of [null,f.side]){
-    const branches=desecrationBranches(i,side,ancient)
+   for(const ancient of [false,true])for(const material of revealMaterials(i,ancient))for(const side of [null,f.side])for(const variant of [null,...Object.keys(factionOmens).filter(n=>f.tiers.some(t=>t.tags?.includes(factionOmens[n])))]){
+    if(variant&&!side)continue
+    const branches=desecrationBranches(i,side,ancient,variant)
     if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))continue
     if(!branches.some(b=>revealChance(b.rows,g)>0))continue
-    const items=[...(side?[omen(side,'死靈術')]:[]),material]
+    const items=[...(side?[omen(side,'死靈術')]:[]),...(variant?[variant]:[]),material]
     offer(items,emit=>{
      for(const branch of branches){
       const p=revealChance(branch.rows,g)
@@ -335,7 +341,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
       if(p>0)emit({...branch.item,mods:[...branch.item.mods,targetMod(f,row.t,true,g,{desecrated:true})]},branch.p*p)
       if(p<1){
        // Misses are aggregated because the actual three-offer selection distribution is unknown.
-       const wrong={id:'failedReveal',key:'failedReveal',side:side||branch.removed?.side||f.side,value:0,desecrated:true,failedReveal:true,revealRetry:{key:g.key,side:branch.side||side,ancient,boosted:!!branch.boosted},text:'褻瀆未命中（可重骰或清除）'}
+       const wrong={id:'failedReveal',key:'failedReveal',side:side||branch.removed?.side||f.side,value:0,desecrated:true,failedReveal:true,revealRetry:{key:g.key,side:branch.side||side,ancient,boosted:!!branch.boosted,variant},text:'褻瀆未命中（可重骰或清除）'}
        emit({...branch.item,mods:[...branch.item.mods,wrong]},branch.p*(1-p))
       }
      }

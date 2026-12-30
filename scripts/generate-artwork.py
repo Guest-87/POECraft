@@ -14,7 +14,7 @@ import subprocess
 
 source = importlib.import_module('fetch-equipment')
 ROOT = source.ROOT
-CURRENCY_PAGES = ['Stackable_Currency', 'Essence_league', 'Omen', 'Rune', 'Bloodmarks', 'Forgemarks', 'Upgrading_Forgemarks', 'Abyss']
+CURRENCY_PAGES = ['Stackable_Currency', 'Essence_league', 'Omen', 'Rune', 'Bloodmarks', 'Forgemarks', 'Upgrading_Forgemarks', 'Abyss', 'Liquid_Emotions', 'Waystones']
 
 class ItemLinks(HTMLParser):
     def __init__(self):
