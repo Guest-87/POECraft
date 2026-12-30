@@ -1,0 +1,55 @@
+name: Windows release build
+on:
+  push:
+    branches: [codex/release-v0.1.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore verified generated data and redistributable cache
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'v0.0.10.zip'
+          $seed = Join-Path $env:RUNNER_TEMP 'poecraft-seed'
+          Invoke-WebRequest 'https://github.com/Guest-87/POECraft/releases/download/v0.0.10/POECraft-win-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash.ToLowerInvariant() -ne '9b5e325764ede4bdab8b6cac72b40dd76b8537033f7e79ca742393f62eca3fa4') {
+            throw 'Release seed checksum mismatch'
+          }
+          Expand-Archive $zip $seed
+          Copy-Item "$seed/web/data.js" web
+          Copy-Item "$seed/web/artwork-cache","$seed/web/fonts-cache" web -Recurse
+      - name: Build Windows installer and update package
+        shell: pwsh
+        run: ./build.ps1 -PublicOnly
+      - name: Check Windows install, update and generated assets
+        shell: pwsh
+        run: |
+          ./tests/installer.ps1
+          ./tests/update.ps1
+          node tests/socket-crafting.js
+          if ($LASTEXITCODE) { throw 'Socket crafting regression' }
+          $exe = (Resolve-Path build/POECraft/POECraft.exe).Path
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ([Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString() -ne "$version.0") {
+            throw 'Application version mismatch'
+          }
+          Get-ChildItem build/release -File | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_).Hash.ToLowerInvariant(), $_.Name
+          } | Set-Content build/release/SHA256SUMS -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poecraft-windows-release
+          path: |
+            build/release/POECraft-Setup-x64.exe
+            build/release/POECraft-win-x64.zip
+            build/release/POECraft-update.json
+            build/release/SHA256SUMS
+          if-no-files-found: error

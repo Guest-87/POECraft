@@ -1,4 +1,5 @@
-param([switch]$Refresh)
+﻿param([switch]$Refresh, [switch]$PublicOnly)
+if ($Refresh -and $PublicOnly) { throw "Public packaging requires a verified release seed" }
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $version='1.0.4402.50'
@@ -68,10 +69,16 @@ if ($Refresh -or !(Test-Path web/currency-info.js)) {
     python scripts/generate-currency-info.py
     if ($LASTEXITCODE) { throw 'Currency description generation failed' }
 }
-node scripts/cache-artwork.js
-if ($LASTEXITCODE) { throw 'Artwork cache incomplete' }
-python scripts/cache-fonts.py
-if ($LASTEXITCODE) { throw 'Font cache incomplete' }
+if ($PublicOnly) {
+    foreach ($required in 'web/artwork-cache/index.js','web/fonts-cache/NotoSansTC.ttf','web/fonts-cache/NotoSansTC-OFL.txt') {
+        if (!(Test-Path $required -PathType Leaf)) { throw "Missing public release asset $required" }
+    }
+} else {
+    node scripts/cache-artwork.js
+    if ($LASTEXITCODE) { throw 'Artwork cache incomplete' }
+    python scripts/cache-fonts.py
+    if ($LASTEXITCODE) { throw 'Font cache incomplete' }
+}
 Copy-Item web/* "$out\web" -Recurse -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $icon="/win32icon:$PSScriptRoot\assets\poecraft.ico"
