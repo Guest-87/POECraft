@@ -35,7 +35,7 @@ function repairResults(p){
   for(const {h,s} of r.flow)layers[h][s]=r.layers[h][s]
   const graph={...r.graph,states:r.graph.states.map(state=>({label:state.label}))}
   const {flow,...rest}=r
-  return {...rest,layers,graph}
+  return {...rest,layers,graph,stages:repairStageUsage(flow,r.horizon)}
  })
  return {solutions:compact,hasGraphs:graphs.length>0,missing:[...new Set(graphs.flatMap(g=>g.missing))]}
 }
@@ -51,7 +51,8 @@ onmessage=({data:p})=>{
    result={advanced,...(!done?mixedResults(p):{})}
   }else if(p.kind==='budget'){
    result=routeBudgetMetrics(p.path,p.prices,p.divine,p.rebuild,p.canRestart,p.limit)
-  }else if(p.kind==='repair')result=repairResults(p)
+  }else if(p.kind==='repairBudget')result=repairBudgetMetrics(p.policy,p.divine,p.limit)
+  else if(p.kind==='repair')result=repairResults(p)
   else if(p.kind==='legacy'){
    result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade)
   }else if(p.kind==='batch'){

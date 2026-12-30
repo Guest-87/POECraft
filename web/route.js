@@ -198,7 +198,7 @@ async function showRepair(event){
  const note=message=>box.textContent=message
  const keep=!context.canRestart
  if(socketPoolWarning(base))return note(socketPoolWarning(base))
- if(context.enabled)return note('此比較計算不限總預算的期望支出。請關閉通貨預算後試算。')
+ if(context.enabled&&context.limit==null)return note('請設定有效的預算與通貨匯率。')
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
  if(!keep&&(!$('rebuild').validity.valid||context.rebuildActual==null))return note('請核對換底費用。')
  const scope=JSON.stringify([base,goals,need])
@@ -217,6 +217,7 @@ async function showRepair(event){
   return
  }
  let selected=0,trail=[],saleRows=[],salePage=0,saleQuery=''
+ const budgetResults=new Map()
  const title=a=>a.items.join(' ＋ ')||'重鑄台'
  function draw(){
   const r=solutions[selected],graph=r.graph
@@ -234,15 +235,50 @@ async function showRepair(event){
   saleRows=r.keep?[]:[...(r.terminals||[]),...[...repairEstimates].filter(([key])=>!(r.terminals||[]).some(t=>t.key===key)).map(([key,v])=>({key,label:v.label,count:0}))]
   const salePanel=r.keep?'':saleRows.length?'<div class="card"><b>各失敗結果預估出售價格</b><input id="salvageSearch" type="search" placeholder="搜尋失敗結果或詞綴…" aria-label="搜尋失敗結果"><label for="salvageOutcome">出售分支</label><select id="salvageOutcome"><option value="">選擇失敗結果…</option></select><div class="row"><button id="salvagePrev" type="button">上一頁</button><span id="salvagePage"></span><button id="salvageNext" type="button">下一頁</button></div><label>預計淨售價（D） <input id="salvagePrice" type="number" min="0" step="any" placeholder="未估價"></label><div class="row"><button id="saveSalvage" type="button" disabled>套用並重算</button><button id="clearSalvage" type="button">清除全部估價</button></div><small>留空可取消該筆估價；零代表確認無殘值。</small></div>':''
   box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><p>'+esc(weightModelLabel(base))+'</p><div class="route-choices">'+variants+'</div>'+
+   '<div class="card"><button id="calculateRepairBudget">計算補救方案的達標預算</button><p id="repairBudgetResult" aria-live="polite"></p></div>'+
+   (context.enabled?'<p>方案按不限預算的策略求解，再估算這個策略在所設預算內的達標率。</p>':'')+
    '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+salvageSummary(r)+salePanel+
    '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
    '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+
    '<p>此步'+(keep?'停止率':'換底率')+' '+pct(stop)+'。灰色結果為終點，依標示完成或停損。</p>'+previous+'</div>'+
+   '<details class="planner-notes"><summary>逐步期望用量與通貨支出</summary><p>'+
+   (keep?'每次開始製作的期望值。':'包含所有失敗輪次，每件達標裝備的期望值。')+'</p>'+
+   r.stages.map(stage=>'<div class="card"><b>每輪第 '+stage.step+' 步</b><p>平均執行 '+formatQuantity(stage.visits)+
+    ' 次 · 通貨支出 '+esc(divineMoney(stage.cost))+'</p>'+routeUsageList(stage.usage)+'</div>').join('')+'</details>'+
    '<details class="planner-notes"><summary>'+(keep?'單輪平均用量與搜尋限制':'達標前平均用量與搜尋限制')+'</summary>'+routeUsageList(r.usage)+
    '<p>每輪最多 '+r.horizon+' 步，未達標即'+(keep?'停止':'換底')+'。'+(graph.generic?'一般通貨、方向預兆、保證精髓、破裂、逐條標記及一次重鑄、深淵精髓與褻瀆重骰的候選失敗分支皆納入有限策略比較；褻瀆未命中可重骰或清除。超限及未知分布仍待驗證。':'只搜尋至三條一般詞綴，第四條須湊齊兩個一般目標；血鍛最後進行，未中即換底。含基本與進階通貨、方向預兆及單次指定方向褻瀆。')+'</p>'+
    '<p>本方案排序時每次換底額外計入 '+divineMoney(r.penalty)+'，顯示支出已扣除此偏好權重。工藝次數按每步一次，未計更換基底。</p>'+
    (graph.truncated?'<p>部分補救狀態達到 '+(graph.stateLimit||15000)+' 個搜尋上限，按'+(keep?'停止':'換底')+'估算。</p>':'')+(graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
   if(saleRows.length){$('salvageSearch').value=saleQuery;updateSaleOptions()}
+  showRepairBudgetResult(budgetResults.get(selected))
+ }
+ function showRepairBudgetResult(result){
+  const display=$('repairBudgetResult')
+  if(!result||!display)return
+  if(result.reason){display.textContent=result.reason;return}
+  const policy=solutions[selected]
+  const values=result.quantiles.map((value,index)=>{
+   const impossible=policy.keep&&policy.p+1e-12<[.5,.9,.95][index]
+   return ['P50','P90','P95'][index]+' '+(formatDivineCost(value)||(impossible?'無法達到':'未能估計'))
+  })
+  if(context.enabled){
+   const observed=result.samples&&result.within===0?'抽樣未觀察到達標':
+    result.samples&&result.within===1?'樣本均達標':routeMetric(result.within)
+   values.push('所設預算內達標 '+observed)
+  }
+  display.textContent=values.join(' · ')+'。按所選方案的工藝及換底毛支出計算，未扣殘值。'+
+   (result.samples?' 採固定種子抽樣 '+result.samples.toLocaleString('zh-TW')+' 次估計。':' 依方案分支機率計算。')
+ }
+ async function calculateRepairBudget(){
+  const index=selected,policy=solutions[index],button=$('calculateRepairBudget')
+  if(budgetResults.has(index)){showRepairBudgetResult(budgetResults.get(index));return}
+  button.disabled=true
+  const {layers,horizon,p,keep,fee}=policy
+  const result=await runPlanning('repairBudget',{policy:{layers,horizon,p,keep,fee},divine:prices[6],limit:context.limit},
+   '正在估算補救方案的達標預算…')
+  if(!button.isConnected)return
+  button.disabled=false
+  if(result){budgetResults.set(index,result);showRepairBudgetResult(result)}
  }
  function updateSaleOptions(){
   if(!$('salvageOutcome'))return
@@ -260,6 +296,7 @@ async function showRepair(event){
  box.onclick=e=>{
   const choice=e.target.closest('[data-policy]')
   if(choice){selected=+choice.dataset.policy;trail=[];salePage=0;draw()}
+  else if(e.target.id==='calculateRepairBudget')return calculateRepairBudget()
   else if(e.target.id==='repairPrev'){trail.pop();draw()}
   else if(e.target.id==='salvagePrev'){salePage--;updateSaleOptions()}
   else if(e.target.id==='salvageNext'){salePage++;updateSaleOptions()}
