@@ -71,6 +71,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   if(expanded>=stateLimit){truncated=true;break}
   expanded++
   function push(next,items,p,label,empirical=false,recovery=null,reroll=null,forge=null,recoverP=1,recoveryItems=[]){
+   if(weightModelStatus(start)!=='calibrated'&&typeof equipmentCatalog!=='undefined'&&equipmentCatalog[baseMap[start.base]]?.weightModel)empirical=true
    if(!(p>0))return
    const nextCap=side=>next.rarity===2?rareCap(next,side):next.rarity
    if(['prefix','suffix'].some(side=>count(next,side)>nextCap(side))||new Set(next.mods.map(m=>m.id)).size!==next.mods.length)return

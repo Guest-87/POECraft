@@ -34,6 +34,26 @@ function initPools(){
  }
  if(typeof verifiedSpecialBases!=='undefined')for(const [base,slug] of Object.entries(verifiedSpecialBases))if(POOLS[slug])baseMap[base]=slug
 }
+const naturalPoolCache=new Map()
+function naturalFamilies(i){
+ const slug=baseMap[i.base],families=POOLS[slug]||[]
+ const weights=typeof equipmentCatalog==='undefined'?null:equipmentCatalog[slug]?.baseWeights?.[i.base]
+ if(!weights)return families
+ if(naturalPoolCache.has(i.base))return naturalPoolCache.get(i.base)
+ let offset=0
+ const count=families.reduce((sum,f)=>sum+f.tiers.length,0)
+ if(count!==weights.length)return families
+ const result=families.map(f=>({...f,tiers:f.tiers.map(t=>({...t,weight:weights[offset++]})).filter(t=>t.weight>0)})).filter(f=>f.tiers.length)
+ naturalPoolCache.set(i.base,result)
+ return result
+}
+function weightModelStatus(i){
+ const model=typeof equipmentCatalog==='undefined'?null:equipmentCatalog[baseMap[i.base]]?.weightModel
+ return model?.baseStatus?.[i.base]||(model?.status==='calibrated'&&typeof specialBases!=='undefined'&&specialBases.has(i.base)?'inherited':model?.status)||'fallback'
+}
+function weightModelLabel(i){
+ return weightModelStatus(i)==='calibrated'?'CoE 1.0.1.1 社群相對權重':weightModelStatus(i)==='inherited'?'CoE 1.0.1.1 同部位權重估計（特殊基底待核）':'原詞池權重估計（CoE 未完整核對）'
+}
 function create(base,level){
  if(!Number.isInteger(level)||level<1||level>100)throw Error('物品等級須為 1～100')
  if(base==='換界石（階級 16）')return {base,level,rarity:2,mods:[],extra:['已汙染'],corrupted:true,block:'階級 16 換界石由汙染取得，不能使用一般工藝'}
@@ -154,7 +174,7 @@ function templatesFor(slug,f,t){
 }
 function inferItemTiers(item){
  if(item.block)return item
- const families=POOLS[baseMap[item.base]]||[]
+ const families=naturalFamilies(item)
  return {...item,mods:item.mods.map(mod=>{
   if(mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||mod.blood||!Number.isFinite(mod.value))return mod
   const family=families.find(f=>f.key===mod.key)
@@ -185,7 +205,7 @@ function localizedImportText(slug,f,t,source,values,rule){
 }
 function importCandidates(item,source,meta=''){
  const slug=baseMap[item.base],flags=importFlags(meta)
- const ordinary=POOLS[slug]||[]
+ const ordinary=naturalFamilies(item)
  const abyss=typeof ABYSS==='undefined'?[]:[...(ABYSS[slug]||[]),...(typeof otherworldlyFamilies==='function'?otherworldlyFamilies(item):[])]
  const blood=typeof bloodFamilies==='undefined'?[]:bloodFamilies(item)
  const selected=flags.blood?blood:flags.desecrated?abyss:flags.fractured?[...ordinary,...blood]:ordinary
@@ -369,7 +389,7 @@ function floorFor(a,grade){
 function pool(i,cap,floor=0){
  const rows=[]
  let total=0
- for(const f of POOLS[baseMap[i.base]]){
+ for(const f of naturalFamilies(i)){
   if(count(i,f.side)>=(cap===rareCap(i)?rareCap(i,f.side):cap)||i.mods.some(m=>modGroupConflict(m,f)))continue
   const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
   const min=Math.min(floor,Math.max(...eligible.map(t=>t.ilvlReq)))
@@ -395,7 +415,7 @@ function whittlingOutcomes(i,grade=0){
  const removable=i.mods.map((mod,index)=>({mod,index})).filter(x=>!x.mod.fractured)
  const levels=removable.map(({mod})=>{
   if(mod.crafted||mod.desecrated||mod.blood||mod.forgemark)return null
-  const family=POOLS[baseMap[i.base]]?.find(f=>f.key===mod.key)
+  const family=naturalFamilies(i).find(f=>f.key===mod.key)
   const tiers=mod.tier?[mod.tier]:mod.tierCandidates||[]
   const requirements=[...new Set((family?.tiers||[]).filter(t=>tiers.includes(t.displayTier)).map(t=>t.ilvlReq))]
   return requirements.length===1?requirements[0]:null

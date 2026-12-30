@@ -90,6 +90,7 @@ function showGuide(){
  box.append(notes)
  const noteBody=notes.lastElementChild
  const note=s=>say(s,false,noteBody)
+ note(weightModelLabel(i)+'；特殊揭露及重鑄另依各自分布。')
  noteBody.insertAdjacentHTML('beforeend','<h3>前綴 '+count(i,'prefix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i,'prefix'))+'　後綴 '+count(i,'suffix')+'/'+(magicOnly(baseMap[i.base])?1:rareCap(i,'suffix'))+' <small>詞綴容量上限</small></h3>')
  const {priceMap,rebuild,limit}=context
  const advanced=advancedPlan(i,goals,need,locked,priceMap,limit,restart,grade,rebuild)

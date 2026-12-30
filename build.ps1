@@ -48,6 +48,10 @@ if ($Refresh -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThi
     if ($Refresh) { python scripts/generate-equipment.py --refresh-english } else { python scripts/generate-equipment.py }
     if ($LASTEXITCODE) { throw 'Equipment data generation failed' }
 }
+if (!(Select-String -Quiet -Path web/data.js -SimpleMatch 'weightModel')) {
+    python scripts/generate-weights.py
+    if ($LASTEXITCODE) { throw 'Community weight calibration failed' }
+}
 if ($Refresh -or !(Test-Path web/artwork.js)) {
     python scripts/generate-artwork.py
     if ($LASTEXITCODE) { throw 'Artwork reference generation failed' }

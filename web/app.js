@@ -187,7 +187,7 @@ function render(){
    g.tiers.set(t,(g.tiers.get(t)||0)+o.p)
   }
  }
- $('sum').textContent=groups.size?groups.size+' 類 · 估計機率':''
+ $('sum').textContent=groups.size?groups.size+' 類 · '+weightModelLabel(i):''
  $('odds').innerHTML=[...groups].sort((a,b)=>b[1].p-a[1].p).map(([key,g])=>
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
   [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'

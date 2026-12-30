@@ -7,7 +7,7 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
  if(start.block)throw Error(start.block)
  if(!Number.isFinite(limit)||limit<=0)throw Error('請設定正數預算')
  if(achieved(start,goals,need))throw Error('目前已達標，無須消耗通貨')
- const rows=POOLS[baseMap[start.base]],cap=magicOnly(baseMap[start.base])?1:rareCap(start)
+ const rows=naturalFamilies(start),cap=magicOnly(baseMap[start.base])?1:rareCap(start)
  const possible=goals.filter(g=>matches(start,g)||rows.find(f=>f.key===g.key)?.tiers.some(t=>
    t.ilvlReq<=start.level&&(!g.tier||t.displayTier<=g.tier)&&ranges(t)[0][1]>=g.min))
  if(possible.length<need)throw Error('物品等級或數值限制使目標無法達成')

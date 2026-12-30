@@ -58,7 +58,7 @@ for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.
 for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.otherworldly||[]){f.abyss=true;f.otherworldly=true;f.key='otherworldly|'+f.id+'|'+f.name;f.title=f.localizedTitle}
 const otherworldlyFamilies=i=>globalThis.EQUIPMENT?.[baseMap[i.base]]?.otherworldly||[]
 const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:(globalThis.EQUIPMENT?.[baseMap[i.base]]?.blood||[])
-const allFamilies=i=>[...(POOLS[baseMap[i.base]]||[]),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
+const allFamilies=i=>[...naturalFamilies(i),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
  return list.map(x=>({...x,p:x.p/total}))
