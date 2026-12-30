@@ -99,6 +99,7 @@ function renderRoutePlan(){
   '<div class="route-sequence">'+path.map((step,index)=>'<button data-route-jump="'+index+'"><span class="route-number">'+(index+1)+'</span><b>'+esc(routeStepTitle(step))+'</b><small>'+esc(step.items.map(materialLabel).join('、'))+' · 平均 '+formatQuantity(usage.steps[index].attempts)+' 次</small></button>').join('')+'</div>'+
   routeComparison(first,last,'起始裝備','代表達標裝備')+
   '<div class="route-overall">'+(cost?'<div><small>'+(usage.complete?'期望總成本':'單輪期望支出')+'</small><b>'+esc(cost)+'</b></div>':'')+(routeContext.enabled?'<div><small>預算內達標率</small><b>'+routeMetric(chosen.within)+'</b></div>':'')+'<div><small>'+(usage.complete?'預估換底重建次數':'單輪最終達標率')+'</small><b>'+(usage.complete?formatQuantity(usage.rebuilds)+' 次':pct(usage.reach))+'</b></div><div><small>首次流程命中率</small><b>'+pct(chosen.p)+'</b></div></div>'+
+  '<div class="card"><button id="calculateRouteBudget">計算達標預算</button><p id="routeBudgetResult" aria-live="polite"></p></div>'+
   '<h3>'+(usage.complete?'達標流程':'單輪')+'預估通貨總用量</h3>'+routeUsageList(usage.totals)+
   '<div class="route-heading"><h3>製作步驟</h3><button id="openRouteSimulator">前往步驟模擬</button></div>'+
   path.map((step,index)=>routeStepCard(step,index,usage.steps[index],usage.complete)).join('')+
@@ -145,10 +146,31 @@ async function showRoutePlan(){
  if(context.canRestart&&!context.enabled&&need===3&&goals.length===3&&current().rarity===0&&goals.some(g=>g.key.startsWith('blood|')))safe(showRepair)()
 }
 
+async function calculateRouteBudget(){
+ const route=routeCandidates[selectedRoute],context=routeContext,box=$('routeBudgetResult')
+ if(!route||!context||!box)return
+ const button=$('calculateRouteBudget')
+ button.disabled=true
+ const result=await runPlanning('budget',{
+  path:route.path,prices:context.actual,divine:prices[6],canRestart:context.canRestart,
+  rebuild:context.rebuildActual,limit:context.limit
+ },'正在計算 P50、P90、P95 達標預算…')
+ if(!box.isConnected)return
+ button.disabled=false
+ if(!result)return
+ if(result.reason){box.textContent=result.reason;return}
+ const labels=['P50','P90','P95']
+ box.textContent=result.quantiles.map((value,index)=>labels[index]+' '+(formatDivineCost(value)||'未能估計')).join(' · ')+
+  (context.enabled?' · 所設預算內達標 '+routeMetric(result.within):'')+
+  '。金額依所選路線的工藝、重試及重建費計算，未扣出售殘值。'+
+  (route.path.some(step=>step.empirical)?' 此路線含經驗估計。':'')
+}
+
 $('routeSteps').onclick=safe(e=>{
  const choice=e.target.closest('[data-route-choice]'),jump=e.target.closest('[data-route-jump]')
  if(choice){selectedRoute=Number(choice.dataset.routeChoice);renderRoutePlan()}
  else if(jump)$('routeSteps').querySelector('[data-route-index="'+jump.dataset.routeJump+'"]').scrollIntoView({block:'start',behavior:'smooth'})
+ else if(e.target.closest('#calculateRouteBudget'))return calculateRouteBudget()
  else if(e.target.closest('#openRouteSimulator')){tab('steps');$('calc').click()}
 })
 

@@ -181,6 +181,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert not p.evaluate("routeMaterial('左旋提升之兆').includes('D/顆')")
   assert p.evaluate('routeQuantities([{p:.5},{p:.5}], 0).steps.map(s=>s.attempts)')==[4,2]
   assert p.evaluate('routeQuantities([{p:.5,recovery:1},{p:.5,recovery:1}], 0).steps.map(s=>s.attempts)')==[2,2]
+  p.click('#calculateRouteBudget')
+  p.wait_for_function("()=>!plannerJob", timeout=60000)
+  assert 'P50' in p.inner_text('#routeBudgetResult') or '缺少行情' in p.inner_text('#routeBudgetResult')
   p.click('#openRouteSimulator')
   p.wait_for_function("()=>!plannerJob", timeout=60000)
   assert p.inner_text('#plannerTitle')=='步驟模擬' and p.locator('#guideSteps').is_visible()

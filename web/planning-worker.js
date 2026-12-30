@@ -49,6 +49,8 @@ onmessage=({data:p})=>{
    const advanced=advancedPlan(item,goals,need,locked,context.priceMap,context.limit,restart,grade,context.rebuild)
    for(const route of advanced.routes)if(route.target)route.targetIndex=item.mods.indexOf(route.target)
    result={advanced,...(!done?mixedResults(p):{})}
+  }else if(p.kind==='budget'){
+   result=routeBudgetMetrics(p.path,p.prices,p.divine,p.rebuild,p.canRestart,p.limit)
   }else if(p.kind==='repair')result=repairResults(p)
   else if(p.kind==='legacy'){
    result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade)
