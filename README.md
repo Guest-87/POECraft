@@ -4,14 +4,14 @@
 
 **[下載 Windows 安裝版](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)** ｜ [版本更新與免安裝版](https://github.com/Guest-87/POECraft/releases/latest)
 
-Windows 10／11 x64 · v0.0.5 · 台服繁體中文
+Windows 10／11 x64 · v0.0.6 · 台服繁體中文
 
 ## 做裝模擬
 
 ![POECraft v0.0.1 實際做裝模擬畫面，顯示守護者巨盔、通貨選擇與崇高石候選詞綴機率](assets/screenshots/simulator.png)
 
 - 匯入遊戲裝備（Ctrl+C 或 Ctrl+Alt+C），辨識前後綴、階級、數值範圍及多行複合詞綴。遊戲內匯入鍵預設 Ctrl+N，可錄入自訂鍵並檢查 Windows 全域快捷鍵占用。
-- 64 組裝備詞池、1,829 種基底名稱、238 種通貨及工藝材料，依裝備部位切換。
+- 67 組裝備詞池、1,845 種基底名稱、270 種通貨及工藝材料，依裝備部位切換。
 - 一般、高階與完美通貨、預兆、精髓、合金、鮮血、褻瀆、破裂、熔爐標記及重鑄、神聖石、聖化、催化品質與灌注工藝。顯示工藝合法性、候選機率、保留詞、材料使用紀錄與支出。
 - 可復原、重置，並將裝備加入本機書籤。
 
@@ -29,7 +29,7 @@ Windows 10／11 x64 · v0.0.5 · 台服繁體中文
 
 ## 安裝與使用
 
-1. 下載並執行 [POECraft-Setup-x64.exe](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)。可選擇安裝根目錄，預設建立於 `%LOCALAPPDATA%\POECraft\v0.0.5`，可建立桌面或開始選單捷徑。
+1. 下載並執行 [POECraft-Setup-x64.exe](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)。可選擇安裝根目錄，預設建立於 `%LOCALAPPDATA%\POECraft\v0.0.6`，可建立桌面或開始選單捷徑。
 2. 首次執行會由原始來源下載本機圖示與 Fontin 字型，取得圖片後會即時顯示，完成快取後可離線使用。
 3. 在「設定與行情」更新台服行情，或手動填寫通貨折合崇高石的價格。
 4. 開始建立基底、匯入裝備、設定目標或模擬工藝。
@@ -59,6 +59,7 @@ node tests/import-english.js
 node tests/corruption.js
 node tests/whittling.js
 node tests/finishing.js
+node tests/abyss-liquid.js
 node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js
