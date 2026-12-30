@@ -51,10 +51,25 @@ static class UpdateTests {
         Reject(()=>UpdatePackage.ReplaceFiles(install,failed),"Interrupted swap");
         UpdatePackage.Validate(install,current);
         Assert(File.Exists(local),"Rollback retained old cache");
+        // A later failure (the new EXE cannot launch) must also restore the
+        // complete preceding installation, including its local assets.
+        string restartFailed=Path.Combine(install,".poecraft-update-restart-failed");
+        string oldWeb=Path.Combine(install,"web","rollback-probe.txt");
+        File.WriteAllText(oldWeb,"previous complete installation");
+        byte[] previousExe=File.ReadAllBytes(Path.Combine(install,"POECraft.exe"));
+        UpdatePackage.Extract(archive,Path.Combine(restartFailed,"payload"),current);
+        UpdatePackage.KeepLocalAssets(install,Path.Combine(restartFailed,"payload"));
+        UpdatePackage.ReplaceFiles(install,restartFailed);
+        Assert(!File.Exists(oldWeb),"New files are active before restart");
+        UpdatePackage.RestoreFiles(install,restartFailed);
+        UpdatePackage.Validate(install,current);
+        Assert(File.ReadAllBytes(Path.Combine(install,"POECraft.exe")).SequenceEqual(previousExe),"Exact previous executable restored");
+        Assert(File.ReadAllText(oldWeb)=="previous complete installation","Previous web folder restored");
+        Assert(File.ReadAllText(local)=="local image"&&File.ReadAllText(Path.Combine(install,"other.txt"))=="private file","Restart rollback preserved local and unrelated data");
         string bad=Path.Combine(root,"bad.zip");
         using(var zip=ZipFile.Open(bad,ZipArchiveMode.Create))zip.CreateEntry("../outside.txt");
         Reject(()=>UpdatePackage.Extract(bad,Path.Combine(root,"bad"),current),"Path traversal");
         Reject(()=>UpdatePackage.Extract(archive,Path.Combine(root,"wrongversion"),next),"Version mismatch");
-        Console.WriteLine("PASS version comparison, hash metadata, package extraction, local caches, backup, rollback, traversal and version mismatch");
+        Console.WriteLine("PASS version comparison, hash metadata, package extraction, local caches, backup, interrupted-swap and restart rollback, traversal and version mismatch");
     }
 }
