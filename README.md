@@ -4,15 +4,15 @@
 
 **[下載 Windows 安裝版](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)** ｜ [版本更新與免安裝版](https://github.com/Guest-87/POECraft/releases/latest)
 
-Windows 10／11 x64 · v0.0.3 · 台服繁體中文
+Windows 10／11 x64 · v0.0.5 · 台服繁體中文
 
 ## 做裝模擬
 
 ![POECraft v0.0.1 實際做裝模擬畫面，顯示守護者巨盔、通貨選擇與崇高石候選詞綴機率](assets/screenshots/simulator.png)
 
 - 匯入遊戲裝備（Ctrl+C 或 Ctrl+Alt+C），辨識前後綴、階級、數值範圍及多行複合詞綴。遊戲內匯入鍵預設 Ctrl+N，可錄入自訂鍵並檢查 Windows 全域快捷鍵占用。
-- 64 組裝備詞池、1,829 種基底名稱、199 種通貨及工藝材料，依裝備部位切換。
-- 一般、高階與完美通貨、預兆、精髓、合金、鮮血、褻瀆、破裂、熔爐標記及重鑄。顯示工藝合法性、候選機率、保留詞、材料使用紀錄與支出。
+- 64 組裝備詞池、1,829 種基底名稱、238 種通貨及工藝材料，依裝備部位切換。
+- 一般、高階與完美通貨、預兆、精髓、合金、鮮血、褻瀆、破裂、熔爐標記及重鑄、神聖石、聖化、催化品質與灌注工藝。顯示工藝合法性、候選機率、保留詞、材料使用紀錄與支出。
 - 可復原、重置，並將裝備加入本機書籤。
 
 ## 路線規劃
@@ -29,7 +29,7 @@ Windows 10／11 x64 · v0.0.3 · 台服繁體中文
 
 ## 安裝與使用
 
-1. 下載並執行 [POECraft-Setup-x64.exe](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)。可選擇安裝根目錄，預設建立於 `%LOCALAPPDATA%\POECraft\v0.0.3`，可建立桌面或開始選單捷徑。
+1. 下載並執行 [POECraft-Setup-x64.exe](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)。可選擇安裝根目錄，預設建立於 `%LOCALAPPDATA%\POECraft\v0.0.5`，可建立桌面或開始選單捷徑。
 2. 首次執行會由原始來源下載本機圖示與 Fontin 字型，取得圖片後會即時顯示，完成快取後可離線使用。
 3. 在「設定與行情」更新台服行情，或手動填寫通貨折合崇高石的價格。
 4. 開始建立基底、匯入裝備、設定目標或模擬工藝。
@@ -55,6 +55,10 @@ node tests/check.js
 node tests/equipment.js
 node tests/import-composite.js
 node tests/import-special.js
+node tests/import-english.js
+node tests/corruption.js
+node tests/whittling.js
+node tests/finishing.js
 node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js
@@ -65,7 +69,7 @@ node tests/recovery.js
 .\tests\hotkey.ps1
 ```
 
-初次建置會下載並校驗 WebView2 SDK、詞池資料、圖示及字型快取。使用 `-Refresh` 可重新取得資料。發布安裝程式及 ZIP 位於 `build/release/`，本機離線包位於 `build/POECraft-win-x64.zip`。
+初次建置會下載並校驗 WebView2 SDK、詞池資料、圖示及字型快取。使用 `-Refresh` 可重新取得資料。每次新增 VERSION 時，同步維護 `web/release-notes.js` 的繁中更新摘要。發布安裝程式及 ZIP 位於 `build/release/`，本機離線包位於 `build/POECraft-win-x64.zip`。
 
 - [開發進度](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發同步.md)
 - [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/做裝規劃演算法.md)
