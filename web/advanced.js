@@ -446,3 +446,190 @@ function routeQuantities(path,rebuild){
  })
  return {steps,totals:[...totals],complete,reach,rebuilds:complete&&Number.isFinite(rebuild)?Math.max(0,(1-reach)/reach):0}
 }
+const catalystTypes=[
+ ['血肉催化劑','life','生命'],['神經催化劑','mana','魔力'],['甲殼催化劑','defences','護甲／閃避／能量護盾'],
+ ['適性催化劑','attribute','能力值'],['索伏的催化劑','fire','火焰'],['托沃的催化劑','cold','冰冷'],
+ ['艾許的催化劑','lightning','閃電'],['烏爾尼多的催化劑','physical','物理'],['掠奪催化劑','attack','攻擊'],
+ ['嘶鳴催化劑','caster','法術'],['夏烏拉的催化劑','chaos','混沌'],['飛掠催化劑','speed','速度'],['死靈催化劑','minion','召喚物']
+].map(([name,tag,label])=>({name,tag,label}))
+const qualityInfusers={'護甲片':'瓦爾護甲鍛造師的灌注器','磨刀石':'瓦爾鐵匠的灌注器','奧術蝕刻師':'瓦爾奧術師的灌注器',catalyst:'瓦爾催化灌注器'}
+const qualityMaterials=[...Object.values(qualityInfusers),'護甲片','磨刀石','奧術蝕刻師','玻璃彈珠',...catalystTypes.flatMap(c=>[c.name,'精製'+c.name])]
+const finishingOmens=['祝福之兆','聖化之兆','催化喜悅之兆']
+function qualityMaterial(i){
+ const slug=baseMap[i.base]||''
+ if(/^(Rings|Amulets)$/.test(slug))return 'catalyst'
+ if(jewelPool(slug))return 'refined'
+ if(/^(Wands|Staves|Sceptres)$/.test(slug))return '奧術蝕刻師'
+ if(/^(Life_Flasks|Mana_Flasks)$/.test(slug))return '玻璃彈珠'
+ if(/^(Boots|Body_Armours|Helmets|Gloves|Tower_Shields|Crest_Shields|Targes|Bucklers)/.test(slug))return '護甲片'
+ if(/Sword|Axe|Mace|Bows|Crossbows|Daggers|Claws|Spears|Flails|Quarterstaves|Talismans/.test(slug))return '磨刀石'
+ return null
+}
+function qualityState(i){
+ if(i.quality)return i.quality
+ const line=i.extra?.find(t=>/^品質/.test(t))||''
+ const amount=Number(line.match(/[:：]\s*\+?(\d+)%/)?.[1])||0
+ const type=catalystTypes.find(c=>line.includes(c.name)||line.includes(c.label)||new RegExp('\\b'+c.tag+'\\b','i').test(line))
+ return {amount,tag:type?.tag||null}
+}
+function qualityLimit(i){
+ const ring=/^(裂痕戒指|裂隙戒指|裂痕之戒|Breach Ring)$/.test(i.base)
+ const refined=/精製.*(?:裂痕|裂隙).*戒指/.test(i.base)
+ const extra=i.mods.filter(m=>m.id==='LocalMaximumQuality').reduce((n,m)=>n+Math.max(0,m.value),0)
+ return (refined?45:ring?40:20)+extra
+}
+function setQuality(i,amount,tag=null){
+ const type=catalystTypes.find(c=>c.tag===tag)
+ const extra=(i.extra||[]).filter(line=>!/^品質/.test(line))
+ if(amount)extra.push('品質：+'+amount+'%'+(type?'（'+type.label+'）':''))
+ return {...i,quality:{amount,tag},extra}
+}
+function qualityChange(i,name,gain=1){
+ const material=qualityMaterial(i),state=qualityState(i),catalyst=catalystTypes.find(c=>name===c.name||name==='精製'+c.name)
+ if(i.block||i.mods.some(m=>m.forgemark)||!Number.isInteger(gain)||gain<1||gain>20)return null
+ const legal=catalyst?(material==='catalyst'&&name===catalyst.name||material==='refined'&&name==='精製'+catalyst.name):material===name
+ if(!legal)return null
+ const tag=catalyst?.tag||null,base=state.tag===tag?state.amount:0,max=qualityLimit(i)
+ if(base>=max)return null
+ return setQuality(i,Math.min(max,base+gain),tag)
+}
+function infuseQuality(i,name,gain,corrupt=false){
+ const material=qualityMaterial(i),q=qualityState(i),maximum=qualityLimit(i)+10
+ if(i.block||i.mods.some(m=>m.forgemark)||qualityInfusers[material]!==name||!Number.isInteger(gain)||gain<1||gain>10||q.amount>=maximum||material==='catalyst'&&!q.tag)return null
+ const next=setQuality(i,Math.min(maximum,q.amount+gain),q.tag)
+ return corrupt?{...next,corrupted:true,block:'已汙染 · 一般工藝已停止',extra:[...next.extra,'已汙染']}:next
+}
+function implicitMaximumChance(i){
+ if(i.implicitUnknown||!i.implicitRolls?.length)return null
+ return i.implicitRolls.reduce((p,s)=>p*s.bounds.reduce((q,b)=>q/(Math.round((b[1]-b[0])*valuePrecision([b]))+1),1),1)
+}
+function catalystRows(i,grade=0,side=null){
+ const q=qualityState(i)
+ if(!q.tag||!q.amount||!['catalyst','refined'].includes(qualityMaterial(i)))return []
+ const rows=outcomes(i,3,grade).filter(o=>!side||o.f.side===side)
+ if(rows.some(o=>!Array.isArray(o.t.tags)))return []
+ // Community 20% and 40% benchmarks; interpolation is a documented estimate.
+ const multiplier=1+.2*Math.min(q.amount,20)+.125*Math.max(0,q.amount-20)
+ return normalize(rows.map(o=>({...o,p:o.p*(o.t.tags.includes(q.tag)?multiplier:1)})))
+}
+function catalystValue(i,mod){
+ const q=qualityState(i)
+ if(!q.tag||!q.amount)return mod.value
+ const family=allFamilies(i).find(f=>f.key===mod.key)
+ const tier=family?.tiers.find(t=>t.displayTier===mod.tier)
+ if(!tier?.tags?.includes(q.tag))return mod.value
+ const precision=10**((String(mod.value).split('.')[1]||'').length)
+ return Math.floor(mod.value*(100+q.amount)*precision/100+1e-8)/precision
+}
+function valuePrecision(bounds){
+ return 10**Math.max(0,...bounds.flat().map(v=>(String(v).split('.')[1]||'').length))
+}
+function numericSpec(i,m){
+ if(m.fractured)return {m,fixed:true}
+ if(m.forgemark||m.abyssMark)return null
+ if(m.crafted){
+  const rule=essenceRulesFor(i).find(r=>r.id===m.essence)
+  if(!rule?.template)return null
+  return {m,bounds:rule.ranges,template:rule.template}
+ }
+ const f=allFamilies(i).find(row=>row.key===m.key)
+ const t=f?.tiers.find(t=>t.displayTier===m.tier)
+ if(!t)return null
+ const bounds=t.fixed?[]:ranges(t),templates=catalogTemplates(baseMap[i.base],f,t)
+ const template=templates.length===1?templates[0]:legacyTemplate(t)
+ if(!template)return null
+ return {m,bounds,template}
+}
+function numericAnalysis(i,kind='divine',locked=[]){
+ if(i.block||i.mods.some(m=>m.forgemark)||kind==='sanctify'&&i.rarity!==2)return {reason:'裝備狀態不允許此工藝'}
+ if(i.implicitUnknown)return {reason:'固定詞綴範圍未確認，請使用進階複製'}
+ const explicit=kind==='blessed'?[]:i.mods.map(m=>numericSpec(i,m))
+ if(explicit.some(s=>!s))return {reason:'部分詞綴階級或數值範圍待核對'}
+ const mutable=explicit.filter(s=>!s.fixed&&s.bounds.length&&(kind==='sanctify'||s.bounds.some(([lo,hi])=>lo!==hi)))
+ if(mutable.some(s=>locked.includes(s.m)))return {reason:'保留詞綴的數值可能改變'}
+ const implicit=i.implicitRolls||[]
+ if(kind==='sanctify'&&mutable.some(s=>(s.m.values||[s.m.value]).length!==s.bounds.length))return {reason:'部分詞綴完整數值待核對'}
+ if(!mutable.length&&!implicit.length)return {reason:'沒有已知可變動數值'}
+ return {reason:'',mutable,implicit}
+}
+function sampledValues(bounds,rng){
+ return bounds.map(bound=>{
+  const scale=valuePrecision([bound]),[lo,hi]=bound.map(n=>Math.round(n*scale))
+  return (lo+Math.min(hi-lo,Math.floor(rng()*(hi-lo+1))))/scale
+ })
+}
+function scaledValues(values,bounds,multiplier){
+ return values.map((v,n)=>{const scale=valuePrecision([bounds[n]||[v,v]]);return Math.round(v*multiplier*scale/100)/scale})
+}
+function renderNumbers(template,values){
+ return template.replace(/\{(\d+)\}/g,(_,n)=>String(values[+n]))
+}
+function updateNumericMod(s,values){
+ return {...s.m,text:renderNumbers(s.template,values),value:values[0]??0,values}
+}
+function applyNumeric(i,kind='divine',locked=[],rng=Math.random){
+ const a=numericAnalysis(i,kind,locked)
+ if(a.reason)throw Error(a.reason)
+ const mods=i.mods.map(m=>{
+  const s=a.mutable.find(s=>s.m===m)
+  if(!s)return m
+  const values=kind==='sanctify'?scaledValues(m.values||[m.value],s.bounds,78+Math.floor(rng()*45)):sampledValues(s.bounds,rng)
+  return updateNumericMod(s,values)
+ })
+ const extra=[...i.extra]
+ const implicitRolls=a.implicit.map(s=>{
+  const values=kind==='sanctify'?scaledValues(s.values,s.bounds,78+Math.floor(rng()*45)):sampledValues(s.bounds,rng)
+  const text=renderNumbers(s.template,values),index=extra.indexOf(s.text)
+  if(index>=0)extra[index]=text
+  return {...s,text,values}
+ })
+ return {...i,mods,extra,implicitRolls,...(kind==='sanctify'?{sanctified:true,block:'已聖化 · 一般工藝已停止',extra:[...extra,'已聖化']}:{})}
+}
+// Enumerate target hit/miss outcomes, using exact discrete ranges for ordinary
+// Divine values and 45 equally weighted multipliers for the community estimate.
+function numericGoalBranches(i,goals,kind,locked=[]){
+ const a=numericAnalysis(i,kind,locked)
+ if(a.reason)return []
+ let branches=[{item:i,p:1}]
+ for(const s of a.mutable){
+  const goal=goals.find(g=>g.key===s.m.key)
+  if(!goal)continue
+  const candidates=[]
+  if(kind==='sanctify'){
+   for(let multiplier=78;multiplier<=122;multiplier++)candidates.push(scaledValues(s.m.values||[s.m.value],s.bounds,multiplier))
+  }else{
+   const [lo,hi]=s.bounds[0],scale=valuePrecision([s.bounds[0]])
+   const low=Math.round(lo*scale),high=Math.round(hi*scale),threshold=Math.ceil(goal.min*scale),tail=s.bounds.slice(1).map(b=>b[0])
+   const tierOk=!goal.tier||s.m.tier&&s.m.tier<=goal.tier
+   const firstHit=tierOk?Math.max(low,threshold):high+1
+   const counts=[[Math.min(high,firstHit-1),Math.max(0,Math.min(high,firstHit-1)-low+1)],[high,Math.max(0,high-firstHit+1)]]
+   for(const [v,count] of counts)if(count)candidates.push({values:[v/scale,...tail],count})
+  }
+  if(!candidates.length)continue
+  const groups=new Map()
+  let total=0
+  for(const candidate of candidates){
+   const values=Array.isArray(candidate)?candidate:candidate.values,count=candidate.count||1
+   const mod=updateNumericMod(s,values),hit=matches({mods:[mod]},goal)
+   const existing=groups.get(hit)
+   total+=count
+   if(existing){existing.count+=count;if(mod.value>existing.mod.value)existing.mod=mod}
+   else groups.set(hit,{count,mod})
+  }
+  branches=branches.flatMap(({item,p})=>[...groups.values()].map(({count,mod})=>({item:{...item,mods:item.mods.map(m=>m===s.m?mod:m)},p:p*count/total})))
+ }
+ if(kind==='sanctify')branches=branches.map(b=>({...b,item:{...b.item,sanctified:true,block:'已聖化 · 一般工藝已停止',extra:[...b.item.extra,'已聖化']}}))
+ return branches
+}
+
+function catalystPreparations(i,goals){
+ const kind=qualityMaterial(i),q=qualityState(i)
+ if(!['catalyst','refined'].includes(kind)||i.block||!actions(i).includes(3))return []
+ const tags=new Set(goals.filter(g=>!matches(i,g)).flatMap(g=>allFamilies(i).find(f=>f.key===g.key)?.tiers.flatMap(t=>t.tags||[])||[]))
+ return catalystTypes.filter(c=>tags.has(c.tag)).flatMap(c=>{
+  const amount=Math.min(20,qualityLimit(i)),count=amount-(q.tag===c.tag?q.amount:0)
+  if(count<=0)return []
+  const name=(kind==='refined'?'精製':'')+c.name
+  return [{next:setQuality(i,amount,c.tag),items:Array(count).fill(name),label:c.label+'品質 '+amount+'%（每顆 +1% 保守情境）'}]
+ })
+}

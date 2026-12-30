@@ -118,7 +118,7 @@ def groups(rows):
         for index, (row, bounds) in enumerate(members, 1):
             tiers.append(dict(displayTier=index, ilvlReq=int(row["Level"]), weight=float(row.get("DropChance", 0)),
                               valueRange=bounds or [[0, 0]], statText=source.text(row["str"]),
-                              template=template, fixed=not bounds,
+                              template=template, fixed=not bounds, tags=row.get("fossil_no", []),
                               **({"englishTemplate": row["englishTemplate"]} if row.get("englishTemplate") else {})))
         result.append(dict(id=family, name=template, localizedTitle=re.sub(r"\{\d+\}", "#", template), side=side, factions=sorted(set(tag for row, _ in members for tag in row.get("fossil_no", []) if tag.startswith("conquerors_"))), tiers=tiers))
     return result

@@ -20,8 +20,13 @@ function refreshBaseSockets(value=+$('baseSockets').value){
  select.value=String(Math.min(value,limit))
  select.disabled=!limit
 }
+$('baseQualityType').replaceChildren(...catalystTypes.map(c=>new Option(c.label,c.tag)))
 function filterBases(){
  refreshBaseSockets()
+ const base={base:selectedBase,mods:[],extra:[]},kind=qualityMaterial(base)
+ $('baseQuality').max=qualityLimit(base);$('baseQuality').disabled=!kind
+ if(+$('baseQuality').value>+$('baseQuality').max)$('baseQuality').value=$('baseQuality').max
+ $('baseQualityTypeLabel').hidden=!['catalyst','refined'].includes(kind)
  const term=$('lookup').value.trim(),type=$('defence').value,part=$('part').value
  const list=Object.keys(baseMap).filter(n=>(!part||basePart(baseMap[n])===part)&&(!type||baseMap[n]===type)&&n.includes(term))
  $('baseCount').textContent=list.length+' 種'
@@ -32,6 +37,8 @@ function filterBases(){
 function syncBase(item){
  selectedBase=baseMap[item.base]?item.base:''
  $('baseLevel').value=item.level
+ $('baseQuality').value=qualityState(item).amount
+ $('baseQualityType').value=qualityState(item).tag||'life'
  refreshBaseSockets(emptySocketCount(item)||0)
  if(selectedBase){
   $('part').value=basePart(baseMap[item.base]);refreshDefences()
@@ -64,7 +71,10 @@ $('baseList').onclick=e=>{
  filterBases()
 }
 $('startBase').onclick=safe(()=>{
- const item=create(selectedBase,+$('baseLevel').value),sockets=+$('baseSockets').value
+ let item=create(selectedBase,+$('baseLevel').value);const sockets=+$('baseSockets').value,quality=+$('baseQuality').value
+ const material=qualityMaterial(item)
+ if(material&&(!Number.isInteger(quality)||quality<0||quality>qualityLimit(item)))throw Error('品質超出基底可設定範圍')
+ if(material&&quality)item=setQuality(item,quality,['catalyst','refined'].includes(material)?$('baseQualityType').value:null)
  if(sockets)item.extra.push('插槽：'+Array(sockets).fill('S').join(' '))
  loadItem(item)
 })

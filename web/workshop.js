@@ -8,8 +8,8 @@ const runeList=[
  ['岩石','+#暈眩和異常狀態門檻',50,80,110,140],['遠見','增加#%藥劑的生命和魔力恢復',8,12,16,20]
 ].flatMap(([base,text,...values])=>values.map((v,n)=>({name:['低階','','高階','完美'][n]+base+'符文',effect:text.replace('#',v)})))
 const socketNames=['巧匠石',...runeList.map(r=>r.name)]
-const sections={omen:'預兆',essence:'精髓',socket:'插槽'}
-const extraCraftNames=['瓦爾寶珠','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
+const sections={omen:'預兆',essence:'精髓',socket:'插槽',quality:'品質'}
+const extraCraftNames=[...qualityMaterials,...finishingOmens,'瓦爾寶珠','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
 function craftTiles(i,c){
  const tile=(kind,name,disabled,title)=>'<button data-section="'+kind+'" data-material="'+esc(name)+'" '+(disabled?'disabled':'')+' title="'+esc(title||name)+'" class="'+(c?.kind===kind&&c.name===name?'active':'')+'">'+craftIcon(kind,name)+esc(name)+'</button>'
  const bones=partBones(i).map(name=>{
@@ -26,7 +26,8 @@ function craftTiles(i,c){
   return tile('blood',name,!rows.some(x=>!x.reason),rows[0]?.reason||'需要可標記的詞綴及已支援的詞池')
  })
  const vaal=corruptionChoices(i)
- return [...bones,...blood,tile('corruption','瓦爾寶珠',!vaal.some(c=>!c.reason),vaal[0]?.reason||'最後工藝 · 手動試算結果')].join('')
+ const div=finishingChoices(i)
+ return [...bones,...blood,tile('finishing','神聖石',!div.some(c=>!c.reason),div[0]?.reason),tile('corruption','瓦爾寶珠',!vaal.some(c=>!c.reason),vaal[0]?.reason||'最後工藝 · 手動試算結果')].join('')
 }
 const sides=['prefix','suffix']
 let selection=null
@@ -98,6 +99,37 @@ function corruptionChoices(i){
   },typeof locked!=='undefined'&&locked.length?'可能移除保留詞綴，請先解除保留':''))
  }
  return choices
+}
+function finishingChoices(i){
+ return [['divine','重骰所有已確認數值',['神聖石']],['blessed','只重骰固定詞綴',['祝福之兆','神聖石']],['sanctify','聖化 · 目前數值乘 78%～122%',['聖化之兆','神聖石']]].map(([mode,effect,items])=>{
+  const a=numericAnalysis(i,mode,locked),reason=a.reason||(mode==='blessed'&&!a.implicit.length?'沒有已確認的固定詞綴範圍':'')
+  const maximum=mode==='blessed'&&!reason?implicitMaximumChance(i):null
+  const expected=maximum?usageDivineCost(items.map(name=>[name,1/maximum]),0,0):null
+  const cost=maximum?'；全固定詞最高值機率 '+pct(maximum)+'，平均 '+formatQuantity(1/maximum)+' 次'+(expected!=null?'，期望 '+num(expected)+' D':''):''
+  const details=[...(a.mutable||[]).map(s=>s.template+' ['+s.bounds.map(b=>b.join('～')).join(' / ')+']'),...(a.implicit||[]).map(s=>s.template+' ['+s.bounds.map(b=>b.join('～')).join(' / ')+']')]
+  return {kind:'finishing',name:'神聖石',label:items.join(' ＋ '),effect,items,mode,group:'神聖石及預兆',reason,
+   hint:mode==='sanctify'?'倍率及數值捨入為估計；聖化後結束一般工藝。':details.join('；')+cost,run:()=>applyNumeric(i,mode,locked)}
+ })
+}
+function qualityChoices(i){
+ const material=qualityMaterial(i),names=material==='catalyst'?catalystTypes.map(c=>c.name):material==='refined'?catalystTypes.map(c=>'精製'+c.name):material?[material]:[]
+ const normal=names.flatMap(name=>[1,2,3,4,5,10,20].map(gain=>{
+  const next=qualityChange(i,name,gain)
+  return {kind:'quality',name,label:name+' · 情境 +'+gain+'%',effect:next?'品質 '+qualityState(next).amount+'%':'無合法提升',group:'每顆品質增量 · 依實際工藝自行選擇',items:[name],
+   reason:next?'':'已達上限或裝備不適用',hint:'各物品等級的實際增量尚未完整驗證；請依遊戲數值選擇情境。',run:()=>next}
+ }))
+ const infuser=qualityInfusers[material]
+ if(!infuser)return normal
+ return [...normal,...[1,2,5,10].flatMap(gain=>[false,true].map(corrupt=>{
+  const next=infuseQuality(i,infuser,gain,corrupt)
+  return {kind:'quality',name:infuser,label:infuser+' · +'+gain+'%'+(corrupt?'／汙染':'／未汙染'),effect:next?'品質 '+qualityState(next).amount+'%':'無合法提升',
+   group:'灌注器 · 手動情境，汙染機率未知',items:[infuser],reason:next?'':'不適用或已達額外品質上限',hint:'此情境僅試算條件結果，不推算未知汙染機率。',run:()=>next}
+ }))]
+}
+function catalystChoice(i,side){
+ const rows=catalystRows(i,grade,side),items=[...(side?[omen(side,'提升')]:[]),'催化喜悅之兆',names[coinIndex(3)]]
+ return {kind:'omen',name:'催化喜悅之兆',catalysing:true,side,items,rows,group:'催化喜悅之兆',label:'催化喜悅之兆'+(side?' ＋ '+sideName[side]:''),
+  effect:'消耗全部催化劑品質並提高對應詞綴權重',reason:rows.length?'':'需要已確認的催化品質及詞綴標籤',hint:'權重倍率為社群估計，施作時品質歸零。',run:()=>setQuality(roll(i,3,rows),0)}
 }
 function essenceChoice(i,r,side){
  const a=essenceAnalysis(i,r.id,side,locked),replace=r.mode==='replace'
@@ -188,6 +220,8 @@ function whittlingChoice(i){
   items,rows,reason:!rows.length?'需要所有可移除詞綴的確定需求等級':rows.some(o=>locked.includes(i.mods[o.remove]))?'可能移除保留詞綴':'',run:()=>roll(i,5,rows)}
 }
 function choicesFor(kind,i=current()){
+ if(kind==='finishing')return finishingChoices(i)
+ if(kind==='quality')return qualityChoices(i)
  if(kind==='corruption')return corruptionChoices(i)
  if(kind==='socket')return socketChoices(i)
  if(kind==='blood')return bloodChoices(i)
@@ -206,6 +240,7 @@ function choicesFor(kind,i=current()){
  const {side,double}=selection||{}
  const list=sides.map(s=>omenChoice(i,s,double))
  if(side)list.push({...omenChoice(i,null,double),label:'不限方向',effect:double?'只使用大幅提升之兆':'不使用方向預兆'})
+ if(action===3&&['catalyst','refined'].includes(qualityMaterial(i)))list.push(...[null,...sides].map(side=>catalystChoice(i,side)))
  if(action===5)list.push(whittlingChoice(i))
  if(action===3)list.push({...omenChoice(i,side,!double),label:'大幅提升之兆',group:'可額外搭配',toggle:true,effect:'崇高石新增兩條詞綴'})
  return list
@@ -214,9 +249,9 @@ function workshopPreview(i){
  if(!selection)return null
  const c=selection
  if(c.kind==='blood')return forgeSelection(i,c)
- if(c.kind==='omen')return c.whittling?whittlingChoice(i):omenChoice(i,c.side,c.double)
+ if(c.kind==='omen')return c.catalysing?catalystChoice(i,c.side):c.whittling?whittlingChoice(i):omenChoice(i,c.side,c.double)
  if(c.kind==='essence')return essenceChoice(i,c.rule,c.side)
- return (c.kind==='bone'?boneChoices(i):choicesFor(c.kind,i)).find(x=>x.name===c.name&&x.effect===c.effect&&x.side===c.side)
+ return (c.kind==='bone'?boneChoices(i):choicesFor(c.kind,i)).find(x=>x.name===c.name&&x.effect===c.effect&&x.side===c.side&&(!['finishing','quality'].includes(c.kind)||x.label===c.label))
 }
 function usePick(){
  const c=workshopPreview(current())
@@ -227,7 +262,7 @@ function usePick(){
 }
 
 function craftIcon(kind,name){
- return artImage(name||{omen:'左旋提升之兆',essence:'肉體精髓',socket:'巧匠石',blood:'艾爾德拉的血瓶',bone:'保存良好的肋骨',corruption:'瓦爾寶珠'}[kind],kind)||craftGlyph(kind)
+ return artImage(name||{omen:'左旋提升之兆',essence:'肉體精髓',socket:'巧匠石',quality:'護甲片',finishing:'神聖石',blood:'艾爾德拉的血瓶',bone:'保存良好的肋骨',corruption:'瓦爾寶珠'}[kind],kind)||craftGlyph(kind)
 }
 function craftGlyph(kind){
  const [color,path]={
@@ -237,7 +272,7 @@ function craftGlyph(kind){
   blood:['#eb7261','M9 2H15V5H14V9L18 14Q20 22 12 22T6 14L10 9V5H9Z M8 13H16M9 5H15M9 16L10 19'],
   corruption:['#a85b57','M12 1L22 8L19 20L5 20L2 8Z M12 1L12 23 M2 8L22 8'],
   bone:['#bbc38c','M3 3Q19 2 20 11L19 19 17 13Q15 7 4 7ZM5 9Q17 10 15 22L12 16 3 12ZM4 14L10 18 10 21 3 17Z']
- }[kind]
+ }[kind]||['#c7a56b','M12 1L22 12L12 23L2 12Z']
  return '<svg aria-hidden="true" viewBox="0 0 24 24" stroke="'+color+'" fill="'+color+'" fill-opacity=".22" stroke-linejoin="round"><path fill-rule="evenodd" d="'+path+'"/></svg>'
 }
 function drawWorkshop(c){
@@ -246,7 +281,7 @@ function drawWorkshop(c){
  const hints={
   omen:c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&c.open?(c.side?c.items[0]:'可選擇死靈術之兆'):
    c?.kind==='essence'?'依精髓選擇搭配':action>=2?'選擇'+coins[action]+'的預兆':'目前通貨沒有搭配預兆',
-  essence:'選擇精髓與保證詞綴',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
+  essence:'選擇精髓與保證詞綴',quality:qualityState(i).amount+'% · 選擇品質工藝',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
   blood:'選擇後綴並重鑄',bone:'選擇肋骨與揭露方向'}
  $('craftRows').innerHTML=Object.entries(sections).map(([k,title])=>{
   const active=c?.kind===k
@@ -262,7 +297,7 @@ function drawWorkshop(c){
  $('apply').disabled=!!c.reason
  $('apply').textContent=c.reason?(c.kind==='blood'?'選擇可標記的詞綴':'請重新選擇工藝'):(c.open?'揭露　':'使用　')+title
  if(!c.rows?.length||c.reason){
-  $('sum').textContent=c.reason?'無法使用':c.kind==='corruption'?'情境試算 · 機率未知':'固定效果'
+  $('sum').textContent=c.reason?'無法使用':c.kind==='corruption'||c.kind==='quality'?'情境試算 · 機率未知':c.kind==='finishing'?'數值工藝':'固定效果'
   $('odds').innerHTML='<p>'+esc(c.reason||c.effect)+'</p>'
  }else if(c.kind==='essence'){
   $('odds').insertAdjacentHTML('afterbegin','<h3>保證新增　'+esc(c.effect)+'</h3>')
@@ -302,7 +337,7 @@ function showPicks(button){
     list.append(h)
    }
    const selected=c.toggle?selection?.double:c.label==='不限方向'?false:selection&&selection.kind===c.kind&&selection.side===c.side&&selection.name===c.name&&(kind==='omen'||selection.effect===c.effect)
-   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+esc(name)+'<small>'+esc(c.effect)+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double&&!c.whittling?null:c,kind,c.toggle?'大幅提升之兆':c.name)
+   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+esc(name)+'<small>'+esc(c.effect)+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double&&!c.whittling&&!c.catalysing?null:c,kind,c.toggle?'大幅提升之兆':c.name)
    b.disabled=!!c.reason
    if(c.reason)b.insertAdjacentHTML('beforeend','<em>'+esc(c.reason)+'</em>')
    b.classList.toggle('active',!!selected)

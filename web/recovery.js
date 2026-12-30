@@ -185,10 +185,10 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
  const states=[],seen=new Map(),missing=new Set(),queue=searchHeap(true)
  let truncated=false
  const hitCount=i=>goals.filter(g=>matches(i,g)).length
- const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal,m.revealRetry,m.forgemark,m.forgemark?.grade===3?m.tier:null,!!m.abyssMark,locked.indexOf(m.original||m)])
+ const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal,m.revealRetry,m.forgemark,m.tier,goals.some(g=>g.key===m.key)?m.value:null,!!m.abyssMark,locked.indexOf(m.original||m)])
  function intern(item){
   if(achieved(item,goals,need))return -2
-  const key=item.rarity+'|'+item.mods.map(modKey).sort().join('|')
+  const key=item.rarity+'|'+JSON.stringify(qualityState(item))+'|'+item.mods.map(modKey).sort().join('|')
   if(seen.has(key))return seen.get(key)
   if(states.length>=stateLimit){truncated=true;return -1}
   const n=states.length
@@ -229,7 +229,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
    if(violatesLock)return
    const total=[...edges.values()].reduce((a,b)=>a+b,0)
    if(!edges.size||Math.abs(total-1)>1e-7) return
-   if(edges.size===1&&edges.has(seen.get(i.rarity+'|'+i.mods.map(modKey).sort().join('|'))))return
+   if(edges.size===1&&edges.has(seen.get(i.rarity+'|'+JSON.stringify(qualityState(i))+'|'+i.mods.map(modKey).sort().join('|'))))return
    state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges]})
   }
   const failed=i.mods.find(m=>m.failedReveal)
@@ -266,6 +266,17 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
     if(prepared&&forgeFeasible(prepared,[...pending,mark]))offer([forgeMaterial(i,mark)],emit=>emit(addForgeMark(i,mark,locked),1))
    }
    continue
+  }
+  for(const kind of ['divine','sanctify']){
+   const branches=numericGoalBranches(i,goals,kind,locked)
+   if(branches.length)offer(kind==='divine'?['神聖石']:['聖化之兆','神聖石'],emit=>{
+    for(const b of branches)emit(kind==='sanctify'&&!achieved(b.item,goals,need)?null:b.item,b.p)
+   })
+  }
+  for(const prep of catalystPreparations(i,goals))offer(prep.items,emit=>emit(prep.next,1))
+  if(qualityState(i).amount&&qualityState(i).tag)for(let grade=0;grade<3;grade++)for(const side of [null,'prefix','suffix']){
+   const rows=catalystRows(i,grade,side)
+   if(rows.length)offer([...(side?[omen(side,'提升')]:[]),'催化喜悅之兆',grades[grade]+coins[3]],emit=>rolled(setQuality(i,0),rows,i.rarity,emit))
   }
   for(const action of actions(i))for(let grade=0;grade<(action===4?1:3);grade++){
    const rows=outcomes(i,action,grade)

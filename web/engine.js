@@ -46,10 +46,25 @@ function importedModText(f,line,values){
  return amount+' '+title
 }
 function importedProperty(line){
- const match=line.match(/^(Sockets|插槽|Quality|品質|LevelReq|需求等級)\s*[:：]\s*(.*)$/i)
+ const match=line.match(/^(Sockets|插槽|Quality(?:\s*\([^)]*\))?|品質(?:\s*[（(][^）)]*[）)])?|LevelReq|需求等級)\s*[:：]\s*(.*)$/i)
  if(!match)return null
- const name={sockets:'插槽',quality:'品質',levelreq:'需求等級'}[match[1].toLowerCase()]||match[1]
- return name+'：'+(match[2].trim()||'無')
+ const quality=/^(Quality|品質)/i.test(match[1])
+ const name=quality?'品質':{sockets:'插槽',levelreq:'需求等級'}[match[1].toLowerCase()]||match[1]
+ const tag=quality?match[1].match(/[（(]([^）)]+)[）)]/)?.[1]:null
+ return name+'：'+(match[2].trim()||'無')+(tag?'（'+tag+'）':'')
+}
+function recordImplicit(item,line){
+ item.extra.push(line)
+ const bounds=[],values=[]
+ const template=line.replace(/([+-]?\d+(?:\.\d+)?)\s*\(\s*([+-]?\d+(?:\.\d+)?)\s*(?:-|–|—|至|~)\s*([+-]?\d+(?:\.\d+)?)\s*\)/g,(_,value,lo,hi)=>{
+  const index=bounds.length
+  bounds.push([Math.min(+lo,+hi),Math.max(+lo,+hi)])
+  values.push(+value)
+  return (value.startsWith('+')?'+':'')+'{'+index+'}'
+ })
+ if(bounds.length&&values.every((v,n)=>v>=bounds[n][0]&&v<=bounds[n][1])){
+  ;(item.implicitRolls??=[]).push({text:line,template,bounds,values})
+ }else if(/\d/.test(line))item.implicitUnknown=true
 }
 function normalizeModText(text){
  text=text.replace(/(?:^|\n)local jewel effect base radius \[\d+\](?=\n|$)/gi,'')
@@ -276,7 +291,7 @@ function parse(raw){
    }
    item.extra.push(line)
   }
-  if(item.historic.length>4||lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)))item.historicBlocked=true
+  if(item.historic.length>4||lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)))item.historicBlocked=true
   return item
  }
  const base=baseMap[last]?last:(english?ENGLISH_BASES[english]:Object.keys(baseMap).sort((a,b)=>b.length-a.length).find(x=>last.includes(x))||last)
@@ -293,7 +308,9 @@ function parse(raw){
  const rows=POOLS[baseMap[base]]||[]
  if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]))item.block='此基底或稀有度目前只供檢視'
  item.corrupted=lines.some(line=>/^(?:已[汙污]染|Corrupted)$/i.test(line))
- if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
+ item.sanctified=lines.some(line=>/^(?:已聖化|聖化|Sanctified)$/i.test(line))
+ if(item.sanctified)item.block='已聖化 · 一般工藝已停止'
+ if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
  let meta='',group=[],ungrouped=[],implicitCount=0
  function flush(){
   if(group.length){addImportedGroup(item,group,meta);group=[]}
@@ -306,7 +323,7 @@ function parse(raw){
   if(compact&&/^Implicits\s*[:：]\s*\d+$/i.test(line)){
    flush();implicitCount=Number(line.split(/[:：]/)[1]);continue
   }
-  if(implicitCount>0){item.extra.push(line);implicitCount--;continue}
+  if(implicitCount>0){recordImplicit(item,line);implicitCount--;continue}
   if(line.startsWith('{')){flush();meta=line;continue}
   if(item.corrupted&&(/corruption enchant|汙染附魔|污染附魔/i.test(meta)||/\((?:enchant|附魔)\)\s*$/i.test(line))){
    const source=line.replace(/\s*\((?:enchant|附魔)\)\s*$/i,'')
@@ -320,8 +337,8 @@ function parse(raw){
   }
   if((!/前綴|後綴|prefix|suffix/i.test(meta)&&/implicit|固定|基礎詞綴|附魔|enchant|插槽|需求|品質|rune/i.test(meta))||
      /\((?:implicit|enchant|rune|固定(?:詞綴)?|附魔|符文)\)\s*$/i.test(line.normalize('NFKC'))||
-     /^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored)$/i.test(line)){
-   flush();item.extra.push(line);continue
+     /^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)){
+   flush();if(/implicit|固定|基礎詞綴/i.test(meta)||/\((?:implicit|固定(?:詞綴)?)\)\s*$/i.test(line))recordImplicit(item,line);else item.extra.push(line);continue
   }
   if(meta)group.push(line)
   else ungrouped.push(line)

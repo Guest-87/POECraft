@@ -8,7 +8,9 @@ function expense(items){
 function stepButton(title,items,fn){
  const index=steps.push(fn)-1
  const quoted=expense(items)
- return '<button data-step="'+index+'">'+esc(title)+'<small>'+items.map(name=>'<span class="guide-material">'+materialIcon(name)+esc(materialLabel(name))+'</span>').join(' ＋ ')+(quoted?' · 合計 '+esc(quoted):'')+'</small></button>'
+ const counts=new Map()
+ for(const name of items)counts.set(name,(counts.get(name)||0)+1)
+ return '<button data-step="'+index+'">'+esc(title)+'<small>'+[...counts].map(([name,count])=>'<span class="guide-material">'+materialIcon(name)+esc(materialLabel(name))+(count>1?' × '+count:'')+'</span>').join(' ＋ ')+(quoted?' · 合計 '+esc(quoted):'')+'</small></button>'
 }
 function commitStep(next,items,label=null,nextSelection=null){
  if(items.some(n=>!names.includes(n)))throw Error('查無工藝材料')
@@ -131,6 +133,22 @@ function showGuide(){
   if(!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g))){
    add(stepButton('移除暫用詞，保留其他詞綴',cleanup,()=>commitStep({...i,mods:i.mods.filter(m=>m!==bone)},cleanup)))
   }else say('褻瀆詞綴已達成目標或已鎖定，不建議移除。')
+ }
+ for(const kind of ['divine','blessed','sanctify']){
+  const analysis=numericAnalysis(i,kind,locked)
+  if(analysis.reason||kind==='blessed'&&!analysis.implicit.length)continue
+  const items=kind==='divine'?['神聖石']:[kind==='blessed'?'祝福之兆':'聖化之兆','神聖石']
+  const branches=numericGoalBranches(i,goals,kind,locked),p=branches.filter(b=>achieved(b.item,goals,need)).reduce((sum,b)=>sum+b.p,0)
+  add(stepButton('模擬 '+items.join('＋')+(kind==='blessed'?' · 固定詞綴':p?' · 達標 '+pct(p):' · 數值重骰'),items,()=>commitStep(applyNumeric(i,kind,locked),items)))
+ }
+ for(const prep of catalystPreparations(i,goals))add(stepButton('模擬 '+prep.label,prep.items,()=>commitStep(prep.next,prep.items)))
+ if(qualityState(i).tag&&qualityState(i).amount){
+  for(const side of [null,'prefix','suffix']){
+   const opts=catalystRows(i,grade,side)
+   if(!opts.length)continue
+   const items=[...(side?[omen(side,'提升')]:[]),'催化喜悅之兆',grades[grade]+coins[3]]
+   add(stepButton('模擬催化喜悅 · '+(sideName[side]||'不限方向'),items,()=>commitStep(setQuality(roll(i,3,opts),0),items)))
+  }
  }
  if(done)return say('已達標，停止追加通貨。')
  const pending=goals.filter(g=>!matches(i,g))

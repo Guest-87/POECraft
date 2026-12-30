@@ -147,6 +147,8 @@ function render(){
  const cap=i.rarity===2?rareCap(i):i.rarity===1?1:0
  let html='<div class="item">'+(baseMap[i.base]?bootIcon(i.base):'')+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
+ const q=qualityState(i),material=qualityMaterial(i)
+ if(q.amount&&material&&!['catalyst','refined'].includes(material))html+='<p>品質效果：'+esc(material==='護甲片'?'防禦值':material==='磨刀石'?'物理傷害':material==='奧術蝕刻師'?'賦予技能品質':'恢復量')+' +'+q.amount+'%</p>'
  if(i.corruptionEnchant)html+='<p class="warn">汙染附魔：'+esc(i.corruptionEnchant.text)+'</p>'
  for(const side of ['prefix','suffix',undefined]){
   const mods=i.mods.filter(m=>m.side===side)
@@ -156,8 +158,9 @@ function render(){
   for(const m of mods){
    const detail=m.tierSource==='inferred'?'依物品等級與詞綴數值推估':m.tierCandidates?.length?'多個階級符合此數值，需進階複製確認':''
    const index=i.mods.indexOf(m),mark=m.forgemark,selectable=selection?.kind==='blood'&&bloodChoices(i).some(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
+   const boosted=catalystValue(i,m)
    const text=mark?(mark.grade===4?'鮮血標記':'熔爐標記 · '+forgeMaterial(i,{mod:m,...mark}))+'（'+sideName[side]+'）':m.text
-   html+='<div class="line '+side+(mark?' marked':'')+(selectable?' mark-selectable':'')+(selectable&&selection.modIndex===index?' mark-selected':'')+'"><em title="'+esc(detail)+'">'+esc(mark?(mark.grade===4?'B?':'F?'):modTierLabel(m))+'</em>'+(selectable?'<button class="mark-affix" data-mark="'+index+'" aria-pressed="'+(selection.modIndex===index)+'">'+esc(text)+'</button>':'<span>'+esc(text)+'</span>')+(mark?'':'<button data-lock="'+index+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button>')+'</div>'
+   html+='<div class="line '+side+(mark?' marked':'')+(selectable?' mark-selectable':'')+(selectable&&selection.modIndex===index?' mark-selected':'')+'"><em title="'+esc(detail)+'">'+esc(mark?(mark.grade===4?'B?':'F?'):modTierLabel(m))+'</em>'+(selectable?'<button class="mark-affix" data-mark="'+index+'" aria-pressed="'+(selection.modIndex===index)+'">'+esc(text)+'</button>':'<span>'+esc(text)+(boosted!==m.value?' <small>（品質後 '+esc(boosted)+'）</small>':'')+'</span>')+(mark?'':'<button data-lock="'+index+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button>')+'</div>'
   }
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }

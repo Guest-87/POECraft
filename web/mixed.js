@@ -15,7 +15,7 @@ function revealChance(rows,g){
 
 function searchStateKey(item,locked){
  const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,!!m.abyssMark,locked.indexOf(m),m.bloodPrep?.map(v=>[v.mod.key,v.p])]))
- return item.rarity+'|'+mods.sort().join('|')
+ return item.rarity+'|'+JSON.stringify(qualityState(item))+'|'+mods.sort().join('|')
 }
 function searchHeap(progressFirst=false){
  const data=[]
@@ -41,6 +41,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
  const wanted=goals.map(g=>allFamilies(start).find(f=>f.key===g.key)).filter(Boolean)
  const unreachable=goals.filter(g=>{
   if(matches(start,g))return false
+  if(numericGoalBranches(start,[g],'sanctify',locked).some(b=>matches(b.item,g)))return false
   const f=wanted.find(f=>f.key===g.key)
   if(!f)return true
   const natural=f.tiers.some(t=>t.ilvlReq<=start.level&&t.weight>0&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)
@@ -93,6 +94,22 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    const kept=labels.filter(old=>{if(dominates(candidate,old)){old.discarded=true;return false}return true})
    if(queue.length>30000){truncated=true;return}
    kept.push(candidate);states.set(key,kept);queue.push(candidate)
+  }
+  if(goals.filter(g=>i.mods.some(m=>m.key===g.key)).length>=need)for(const kind of ['divine','sanctify']){
+   const branches=numericGoalBranches(i,goals,kind,locked).filter(b=>achieved(b.item,goals,need))
+   if(!branches.length)continue
+   const p=branches.reduce((sum,b)=>sum+b.p,0)
+   push(branches[0].item,kind==='divine'?['神聖石']:['聖化之兆','神聖石'],p,kind==='divine'?'重骰數值直到達標':'聖化（不可逆）',true,kind==='divine'&&p<1?0:null)
+  }
+  for(const prep of catalystPreparations(i,goals))push(prep.next,prep.items,1,prep.label,true)
+  if(qualityState(i).amount&&qualityState(i).tag)for(let k=0;k<grades.length;k++)for(const side of [null,'prefix','suffix']){
+   const rows=catalystRows(i,k,side)
+   for(const g of goals.filter(g=>!matches(i,g))){
+    const f=rows.find(r=>r.f.key===g.key)?.f,p=targetChance(rows,g)
+    if(!f||!p)continue
+    const next=setQuality({...i,mods:[...i.mods,{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier}]},0)
+    push(next,[...(side?[omen(side,'提升')]:[]),'催化喜悅之兆',grades[k]+coins[3]],p,g.title+' · 消耗品質',true)
+   }
   }
   function revealRoute(next,items,rows,g,label){
    const p=revealChance(rows,g)
