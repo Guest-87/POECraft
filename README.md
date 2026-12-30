@@ -4,14 +4,14 @@
 
 **[下載 Windows 安裝版](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)** ｜ [版本更新與免安裝版](https://github.com/Guest-87/POECraft/releases/latest)
 
-Windows 10／11 x64 · v0.0.8 · 台服繁體中文
+Windows 10／11 x64 · v0.0.9 · 台服繁體中文
 
 ## 做裝模擬
 
 ![POECraft v0.0.1 實際做裝模擬畫面，顯示守護者巨盔、通貨選擇與崇高石候選詞綴機率](assets/screenshots/simulator.png)
 
 - 匯入遊戲裝備（Ctrl+C 或 Ctrl+Alt+C），辨識前後綴、階級、數值範圍及多行複合詞綴。遊戲內匯入鍵預設 Ctrl+N，可錄入自訂鍵並檢查 Windows 全域快捷鍵占用。
-- 67 組裝備詞池、1,845 種基底名稱、544 種通貨及工藝材料，依裝備部位切換。
+- 67 組裝備詞池、1,845 種基底名稱、545 種通貨及工藝材料，依裝備部位切換。
 - 一般、高階與完美通貨、預兆、精髓、合金、鮮血、褻瀆、破裂、熔爐標記及重鑄、神聖石、聖化、催化品質與灌注工藝。顯示工藝合法性、候選機率、保留詞、材料使用紀錄與支出。
 - 可復原、重置，並將裝備加入本機書籤。
 
