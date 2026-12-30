@@ -25,6 +25,11 @@ class CraftWindow : Form {
     [STAThread] static void Main() {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
+#if !SMOKE
+        // A pre-0.0.8 updater replaces files in its original directory.
+        // Consolidate its managed shortcuts and older installations on launch.
+        try{InstallerMaintenance.Consolidate(Application.StartupPath);}catch{}
+#endif
         Application.Run(new CraftWindow());
     }
     CraftWindow() {

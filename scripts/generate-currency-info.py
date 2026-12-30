@@ -84,7 +84,18 @@ def main():
         for name, record in parser.results.items():
             if len(''.join(record['effects'])) > len(''.join(result.get(name, {}).get('effects', []))):
                 result[name] = record
+    # A legacy augment name can share the market page with its current form.
+    # Use its own verified per-part descriptions if no standalone card exists.
+    socket_path=source.ROOT/'web'/'socketables.js'
+    if socket_path.exists():
+        sockets=json.loads(socket_path.read_text(encoding='utf-8').split('=',1)[1])
+        for key,item in sockets['items'].items():
+            if item['name'] in result:continue
+            effects=list(dict.fromkeys(pool[key]['effect'] for pool in sockets['pools'].values() if key in pool))
+            if effects:result[item['name']]={'properties':['增幅','需求等級 '+str(item['level'])],'effects':effects}
     missing = sorted(set(pages) - result.keys())
+    for card in result.values():
+        card['effects']=[text.replace('[Martial|軍用]','軍用').replace('[UnLucky|帶來厄運]','帶來厄運').replace('\nlocal jewel effect base radius [300]','').replace('Empowered Spells inflict Corrupted Blood on\nHit equal to (20—30)% of Damage Dealt','賦能法術擊中時造成等同於傷害(20—30)%的腐化之血（暫譯）').replace('companions gain onslaught when you parry [1]','你招架時，夥伴獲得猛攻（暫譯）').replace(', local maximum mods allowed + [1]','').replace(', display additional socketable mods for idols [1]','') for text in card['effects']]
     print('Currency descriptions:', len(result), '/', len(pages), 'missing:', ', '.join(missing))
     path = source.ROOT / 'web' / 'currency-info.js'
     path.write_bytes(('// Taiwan PoE2DB item listing data. Game descriptions and icons © Grinding Gear Games.\n'

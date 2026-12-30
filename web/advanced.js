@@ -33,7 +33,12 @@ const ESSENCE_RULES=[
 
 const legacyEssenceRules=[...ESSENCE_RULES]
 function catalogRules(slug){
- const rules=[...(globalThis.EQUIPMENT?.[slug]?.essences||[]),...(globalThis.EQUIPMENT?.[slug]?.liquids||[])]
+ const rules=[...(globalThis.EQUIPMENT?.[slug]?.essences||[]),...(globalThis.EQUIPMENT?.[slug]?.liquids||[])].map(rule=>{
+  if(!/^Empowered Spells inflict Corrupted Blood on\s+Hit equal to/.test(rule.template||''))return rule
+  // Taiwan source itself is untranslated; retain the exact English matcher.
+  const template='賦能法術擊中時造成等同於傷害{0}%的腐化之血'
+  return {...rule,englishTemplate:rule.englishTemplate||rule.template,template,text:template.replace('{0}','('+rule.range.join('～')+')'),localizedPending:true}
+ })
  return rules.some(r=>r.alloy)?rules:[...rules,...(typeof alloyCatalog!=='undefined'?alloyCatalog[slug]||[]:[])]
 }
 ESSENCE_RULES.push(...Object.keys(globalThis.EQUIPMENT||{}).flatMap(catalogRules))

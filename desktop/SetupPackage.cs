@@ -40,9 +40,16 @@ static class SetupPackage {
             else{
                 UpdatePackage.KeepLocalAssets(install,payload);
                 UpdatePackage.ReplaceFiles(install,stage);
-                File.Copy(Path.Combine(payload,"POECraft.Uninstall.exe"),Path.Combine(install,"POECraft.Uninstall.exe"),true);
-                File.WriteAllText(Path.Combine(install,InstallerMaintenance.Marker),"POECraft");
+                try{
+                    File.Copy(Path.Combine(payload,"POECraft.Uninstall.exe"),Path.Combine(install,"POECraft.Uninstall.exe"),true);
+                    File.WriteAllText(Path.Combine(install,InstallerMaintenance.Marker),"POECraft");
+                    UpdatePackage.Validate(install,UpdatePackage.Current);
+                }catch{UpdatePackage.RestoreFiles(install,stage);throw;}
             }
+            UpdatePackage.Validate(install,UpdatePackage.Current);
+            // The committed payload has been validated; only our own staging
+            // directory may be discarded after success.
+            try{Directory.Delete(stage,true);}catch{}
             return install;
         }finally{
             // Only the unique staging folder created above is disposable. On a

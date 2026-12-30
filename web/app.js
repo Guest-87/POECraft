@@ -16,7 +16,7 @@ names.push(...new Set(advancedMaterials.filter(x=>!names.includes(x))))
 names.push(...socketNames,...extraCraftNames.filter(x=>!names.includes(x)))
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
-let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
+let historyItems=[],historyLocks=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
 let plannerMode='sim'
 const current=()=>historyItems.at(-1)
 const rate=()=>prices[units[unit].price]
@@ -52,10 +52,11 @@ const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
 function invalidate(){resetRepair();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
+ socketTarget=null
  clearPick()
  item=inferItemTiers(item)
  $('rebuild').value=''
- historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
+ historyItems=[item];historyLocks=[[]];goals=[];locked=[];log=[];need=1;action=null
  $('findGoal').value=''
  $('family').value=''
  filterFamilies();render()
@@ -145,7 +146,9 @@ function render(){
  const i=current(),valid=actions(i).filter(a=>a!==4||!grade)
  if(!valid.includes(action))action=valid[0]
  const cap=side=>i.rarity===2?rareCap(i,side):i.rarity===1?1:0
- let html='<div class="item">'+(baseMap[i.base]?bootIcon(i.base):'')+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
+ const sockets=socketSlots(i)||[]
+ const artwork=baseMap[i.base]?'<div class="gear-artwork">'+bootIcon(i.base)+(sockets.length?'<div class="gear-sockets">'+sockets.map((s,n)=>'<button type="button" data-socket-target="'+n+'" class="gear-socket '+(s?'filled ':'')+(socketTarget===n?'active':'')+'" title="'+esc(s?.name||'空插槽')+'">'+(s?materialIcon(s.name):'')+'</button>').join('')+'</div>':'')+'</div>':''
+ let html='<div class="item">'+artwork+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
  const q=qualityState(i),material=qualityMaterial(i)
  if(q.amount&&material&&!['catalyst','refined'].includes(material))html+='<p>品質效果：'+esc(material==='護甲片'?'防禦值':material==='磨刀石'?'物理傷害':material==='奧術蝕刻師'?'賦予技能品質':'恢復量')+' +'+q.amount+'%</p>'
@@ -200,22 +203,25 @@ function render(){
  drawWorkshop(preview)
 }
 $('gear').onclick=safe(e=>{
+ const socket=e.target.closest('[data-socket-target]')
+ if(socket){socketTarget=+socket.dataset.socketTarget;clearPick();render();const button=$('craftRows').querySelector('[data-section="socket"]');if(button)showPicks(button);return}
  if(e.target.closest('#reforgeBench'))return commitStep(reforgePending(current(),locked),[],'已重鑄所有標記')
  const mark=e.target.closest('[data-mark]')
  if(mark)return selectForgeAffix(+mark.dataset.mark)
  const m=current().mods[e.target.dataset.lock]
- if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];render()}
+ if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];historyLocks[log.length]=[...locked];render()}
 })
 $('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
  if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')
  if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')
- historyItems.push(roll(current(),action,options));log.push(coinIndex(action));msg('已模擬使用'+names[coinIndex(action)]);render()
+ commitStep(roll(current(),action,options),[names[coinIndex(action)]])
 })
 function rewind(n){
+ socketTarget=null
  clearPick()
- historyItems.length=n+1;log.length=n;locked=locked.map(m=>current().mods.includes(m)?m:m.original).filter(m=>current().mods.includes(m));render();msg('已復原')
+ historyItems.length=n+1;historyLocks.length=n+1;log.length=n;locked=(historyLocks[n]||[]).filter(m=>current().mods.includes(m));render();msg('已復原');refreshCraftAnalysis()
 }
 $('undo').onclick=()=>rewind(log.length-1)
 $('reset').onclick=()=>rewind(0)

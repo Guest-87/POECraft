@@ -7,7 +7,7 @@ const runeList=[
  ['重生','每秒回復#%生命',0.35,0.4,0.45,0.5],['啟發','增加#%魔力回復率',12,15,18,21],
  ['岩石','+#暈眩和異常狀態門檻',50,80,110,140],['遠見','增加#%藥劑的生命和魔力恢復',8,12,16,20]
 ].flatMap(([base,text,...values])=>values.map((v,n)=>({name:['低階','','高階','完美'][n]+base+'符文',effect:text.replace('#',v)})))
-const socketNames=['巧匠石',...runeList.map(r=>r.name)]
+const socketNames=['巧匠石',...new Set(globalThis.SOCKETABLES?Object.values(SOCKETABLES.items).map(r=>r.name):runeList.map(r=>r.name))]
 const sections={omen:'預兆',essence:'精髓',liquid:'液態情感',socket:'插槽',quality:'品質'}
 const extraCraftNames=[...qualityMaterials,...finishingOmens,'瓦爾寶珠','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
 function craftTiles(i,c){
@@ -31,34 +31,42 @@ function craftTiles(i,c){
 }
 const sides=['prefix','suffix']
 let selection=null
+let socketTarget=null
 function clearPick(){selection=null}
 function selectFinishing(){selection={kind:'finishing',mode:'divine',name:'神聖石'};render()}
 function selectCorruption(){selection={kind:'corruption',name:'瓦爾寶珠'};render()}
 function baseSocketLimit(base){
  const type=baseMap[base]||''
- if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave/i.test(type))return 2
- if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
+ if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave|Talisman/i.test(type))return 2
+ if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Sceptre|Trap|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
  return 0
 }
 function emptySocketCount(i){
- const slots=i.extra.find(t=>t.startsWith('插槽：'))?.slice(3)
- if(!slots||slots==='無')return 0
- if(slots==='空')return 1
- if(/^S(?:\s+S)*$/i.test(slots))return slots.split(/\s+/).length
- return null
+ const slots=socketSlots(i)
+ return slots===null?null:slots.filter(s=>!s).length
 }
 function socketState(i){
- if(i.extra.some(t=>/符文|rune/i.test(t)))return 'filled'
- const sockets=emptySocketCount(i)
- return sockets===null?'unknown':sockets?'empty':'none'
+ const slots=socketSlots(i)
+ return slots===null?'unknown':slots.some(s=>!s)?'empty':slots.length?'filled':'none'
 }
 function socketChoices(i){
- const state=socketState(i),sockets=emptySocketCount(i),limit=baseSocketLimit(i.base)
- return [{name:'巧匠石',effect:'增加一個增幅插槽'},...runeList].map(({name,effect},n)=>({
-  kind:'socket',name,effect,group:n?'符文 · 護甲效果':'開啟插槽',items:[name],
-  reason:i.block||(!limit?'此基底沒有已核對的增幅插槽':state==='unknown'?'匯入插槽狀態待確認':n===0?(state==='filled'?'已有鑲嵌物，插槽數量待確認':sockets>=limit?'已達插槽上限':''):!baseMap[i.base]?.startsWith('Boots')?'此部位符文效果待核對':state==='none'?'請先使用巧匠石':state==='filled'?'已有符文，暫不支援替換':''),
-  run:()=>({...i,extra:[...i.extra.filter(t=>!t.startsWith('插槽：')),n?'插槽：'+name+' · '+effect:sockets?'插槽：'+Array(sockets+1).fill('S').join(' '):'插槽：空']})
- }))
+ const slots=socketSlots(i),limit=baseSocketLimit(i.base),data=globalThis.SOCKETABLES?.pools?.[baseMap[i.base]]
+ const available=data?Object.entries(data).map(([id,r])=>({...r,...SOCKETABLES.items[id],id})):runeList.map(r=>({...r,id:r.name,kind:'Rune'}))
+ const group={Rune:'符文',SoulCore:'靈魂核心',UniqueRune:'特殊符文',Idol:'魔偶'}
+ const reason=i.block||(!limit?'此基底沒有已核對的增幅插槽':slots===null?'匯入插槽狀態待確認':'')
+ const insertion=Number.isInteger(socketTarget)&&socketTarget>=0&&socketTarget<(slots?.length||0)?socketTarget:slots?.indexOf(null)??-1
+ const open={kind:'socket',name:'巧匠石',effect:'增加一個增幅插槽',group:'開啟插槽',items:['巧匠石'],
+  reason:reason||(slots?.length>=limit?'已達插槽上限':''),run:()=>withSocketSlots(i,[...slots,null])}
+ return [open,...available.map(r=>{
+  const upgrade=r.id==='Artificers_Rune'||r.effect==='升級插槽中的符文'
+  const target=upgrade?slots?.findIndex(s=>s?.id&&SOCKETABLES.items[s.id]?.kind==='Rune'&&/^(低階|高階)/.test(s.name)||s?.id&&SOCKETABLES.items[s.id]?.kind==='Rune'&&!/^(完美|高階|低階)/.test(s.name)):null
+  const next=upgrade&&target>=0?available.find(a=>a.name===(slots[target].name.startsWith('低階')?slots[target].name.slice(2):slots[target].name.startsWith('高階')?'完美'+slots[target].name.slice(2):'高階'+slots[target].name)):null
+  const structural=/允許\+1條(?:前綴|後綴)|詞綴.*(?:轉換|轉化)|Transforms.*modifiers/i.test(r.effect+' '+r.english)
+  const missing=upgrade?!next?'沒有已核對的可升級符文':'':insertion<0?'請先開啟空插槽或點選要替換的插槽':slots[insertion]?.bound||slots[insertion]&&!slots[insertion].id?'此增幅已綁定或來源待確認':r.unique&&slots.some((s,n)=>n!==insertion&&s?.id===r.id)?'已鑲嵌同名特殊增幅':structural?'額外詞綴容量或詞綴轉換效果待核對':''
+  return {kind:'socket',name:r.name,effect:r.effect,group:group[r.kind]||'增幅',items:[r.name],
+   reason:reason||missing,hint:(r.bound?'插槽綁定，鑲嵌後不能替換。':'一般增幅可覆蓋。')+(r.bonded?' 命定效果（聖賢智慧條件）：'+r.bonded:''),
+   run:()=>{const updated=[...slots];updated[upgrade?target:insertion]=upgrade?next:r;socketTarget=null;return withSocketSlots(i,updated)}}
+ })]
 }
 // PoE2DB 1.0 non-unique equipment corruption outcomes. The distribution
 // between outcome classes is unknown, so the user chooses a conditional scenario.
@@ -79,9 +87,9 @@ function corruptionChoices(i){
    return {...i,corruptionEnchant:{id:enchant.id,values,text}}
   }))
  }
- const sockets=emptySocketCount(i)
+ const sockets=socketSlots(i)
  if(baseSocketLimit(i.base)&&!/^(Wands|Sceptres|Staves|Foci|Quivers)$/.test(slug)){
-  choices.push(scenario('增加一個插槽（可以超過一般上限）',()=>({...i,extra:[...i.extra.filter(t=>!t.startsWith('插槽：')),'插槽：'+Array(sockets+1).fill('S').join(' ')]}),sockets===null||socketState(i)==='filled'?'插槽內容待確認':''))
+  choices.push(scenario('增加一個插槽（可以超過一般上限）',()=>withSocketSlots(i,[...sockets,null]),sockets===null?'插槽內容待確認':''))
  }
  const maximum=Math.min(Math.floor(i.mods.length/2),i.mods.filter(m=>!m.fractured).length)
  for(let count=1;count<=maximum;count++){

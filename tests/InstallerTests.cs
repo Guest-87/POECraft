@@ -13,7 +13,7 @@ static class InstallerTests {
         var maintenance=assembly.GetType("InstallerMaintenance");
         var destination=maintenance.GetMethod("Destination",BindingFlags.Static|BindingFlags.NonPublic);
         var version=assembly.GetName().Version;
-        string suffix=Path.Combine("POECraft","v"+version.ToString(3));
+        string suffix=Path.Combine("POECraft","app");
         string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),suffix);
         using(var form=(Form)Activator.CreateInstance(assembly.GetType("SetupWindow"),true)){
             var field=assembly.GetType("SetupWindow").GetField("root",BindingFlags.Instance|BindingFlags.NonPublic);
@@ -64,7 +64,17 @@ static class InstallerTests {
         Assert(File.ReadAllText(Path.Combine(profile,"bookmarks-probe"))=="saved","reinstall preserves profile");
         string shortcutFolder=Path.Combine(root,"shortcuts");
         maintenance.GetMethod("Shortcut",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{shortcutFolder,installed});
+        maintenance.GetMethod("Shortcut",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{shortcutFolder,installed});
         Assert(Directory.GetFiles(shortcutFolder,"*.lnk").Length==1,"start menu shortcut");
+        Assert(File.Exists(Path.Combine(shortcutFolder,"POECraft.lnk")),"stable shortcut name");
+        string legacy=Path.Combine(root,"POECraft","v0.0.7");Directory.CreateDirectory(legacy);
+        File.Copy(Path.Combine(installed,"POECraft.exe"),Path.Combine(legacy,"POECraft.exe"));
+        File.WriteAllText(Path.Combine(legacy,".poecraft-installed"),"POECraft");
+        string unmanaged=Path.Combine(root,"POECraft","v0.0.1");Directory.CreateDirectory(unmanaged);
+        File.WriteAllText(Path.Combine(unmanaged,"keep.txt"),"unmanaged");
+        maintenance.GetMethod("Consolidate",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{installed});
+        Assert(!Directory.Exists(legacy),"managed old version removed after install");
+        Assert(File.Exists(Path.Combine(unmanaged,"keep.txt")),"unmanaged directory preserved");
         var shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         var shortcut=shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{Directory.GetFiles(shortcutFolder,"*.lnk")[0]});
         var iconPath=(string)shortcut.GetType().InvokeMember("IconLocation",BindingFlags.GetProperty,null,shortcut,null);

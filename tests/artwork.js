@@ -1,7 +1,7 @@
 'use strict'
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const file of ['data','bases','engine','planner','abyss','advanced','workshop','artwork','currency-info'])vm.runInThisContext(fs.readFileSync('web/'+file+'.js','utf8'))
+for(const file of ['data','bases','socketables','engine','planner','abyss','advanced','workshop','artwork','currency-info'])vm.runInThisContext(fs.readFileSync('web/'+file+'.js','utf8'))
 initPools()
 const craftNames=[...new Set([...coins,...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c)),'神聖石',...materials,...advancedMaterials,...socketNames,...extraCraftNames])]
 for(const name of [...Object.keys(baseMap),...craftNames]){

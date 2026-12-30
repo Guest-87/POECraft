@@ -14,7 +14,7 @@ import subprocess
 
 source = importlib.import_module('fetch-equipment')
 ROOT = source.ROOT
-CURRENCY_PAGES = ['Stackable_Currency', 'Essence_league', 'Omen', 'Rune', 'Bloodmarks', 'Forgemarks', 'Upgrading_Forgemarks', 'Abyss', 'Liquid_Emotions', 'Waystones']
+CURRENCY_PAGES = ['Stackable_Currency', 'Essence_league', 'Omen', 'Rune', 'Soul_Core', 'Idol', 'Bloodmarks', 'Forgemarks', 'Upgrading_Forgemarks', 'Abyss', 'Liquid_Emotions', 'Waystones']
 
 class ItemLinks(HTMLParser):
     def __init__(self):
@@ -61,7 +61,7 @@ class ItemLinks(HTMLParser):
 
 def load_names():
     program = """const fs=require('fs'),vm=require('vm');global.document={addEventListener(){}};
-for(const n of ['data','bases','engine','planner','abyss','advanced','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'));
+for(const n of ['data','bases','socketables','engine','planner','abyss','advanced','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'));
 initPools();console.log(JSON.stringify({bases:Object.keys(baseMap),english:ENGLISH_BASES,materials:[...new Set([...coins,...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c)),'神聖石',...materials,...advancedMaterials,...socketNames,...extraCraftNames])]}));"""
     return json.loads(subprocess.check_output(['node', '-e', program], cwd=ROOT, text=True, encoding='utf-8'))
 

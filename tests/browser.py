@@ -126,7 +126,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.fill('#findGoal','')
   assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==groups and p.locator('#add').is_enabled()
   goal()
-  p.locator('#guideSteps button').filter(has_text='低階肉體精髓').first.click()
+  execute=p.locator('#guideSteps button[data-step]').filter(has_text='低階肉體精髓').first
+  execute.evaluate('(el)=>{const panel=el.closest(".guide-branch-body");if(panel&&panel.hidden)panel.previousElementSibling.click()}')
+  execute.click()
   assert '工藝' in p.inner_text('#gear')
   p.click('#undo')
   paste('魔法','+1% 冰冷抗性')
@@ -172,7 +174,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('[data-lock="0"]')
   p.click('#calc')
   p.evaluate('Math.random=()=>0')
-  p.locator('#guideSteps button').filter(has_text='破裂石').first.click()
+  execute=p.locator('#guideSteps button[data-step]').filter(has_text='破裂石').first
+  execute.evaluate('(el)=>{const panel=el.closest(".guide-branch-body");if(panel&&panel.hidden)panel.previousElementSibling.click()}')
+  execute.click()
   assert '破裂' in p.inner_text('#gear') and '已鎖' in p.inner_text('#gear')
   p.click('#undo')
   assert '已鎖' in p.inner_text('#gear')
@@ -193,7 +197,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#add')
   assert p.locator('#goals .goal-side').inner_text()=='後綴'
   p.click('#calc')
-  p.get_by_role('button',name='模擬標記並重鑄',exact=False).click()
+  execute=p.locator('#guideSteps button[data-step]').filter(has_text='模擬標記並重鑄').first
+  execute.evaluate('(el)=>{const panel=el.closest(".guide-branch-body");if(panel&&panel.hidden)panel.previousElementSibling.click()}')
+  execute.click()
   assert '賦予技能：分解' in p.inner_text('#gear') and '破裂' in p.inner_text('#gear')
   if Path('web/data.js').exists():
    shutil.copyfile('web/data.js',root/'data.js')

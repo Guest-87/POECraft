@@ -75,6 +75,43 @@ function importedProperty(line){
  const tag=quality?match[1].match(/[（(]([^）)]+)[）)]/)?.[1]:null
  return name+'：'+(match[2].trim()||'無')+(tag?'（'+tag+'）':'')
 }
+function socketSlots(i){
+ if(Array.isArray(i.sockets))return i.sockets
+ const raw=i.extra?.find(t=>t.startsWith('插槽：'))?.slice(3)
+ if(!raw||raw==='無')return []
+ if(raw==='空')return [null]
+ if(/^S(?:\s+S)*$/i.test(raw))return raw.split(/\s+/).map(()=>null)
+ const legacy=raw.match(/^(.+) · (.+)$/)
+ if(legacy){
+  const rules=globalThis.SOCKETABLES?.pools?.[baseMap[i.base]]||{}
+  const candidates=Object.entries(rules).filter(([id,r])=>SOCKETABLES.items[id].name===legacy[1]&&normalizeModText(r.effect)===normalizeModText(legacy[2]))
+  if(candidates.length===1){const [id,r]=candidates[0];return [{id,...SOCKETABLES.items[id],...r}]}
+  return [{name:legacy[1],effect:legacy[2]}]
+ }
+ return null
+}
+function withSocketSlots(i,slots){
+ const extra=i.extra.filter(t=>!t.startsWith('插槽：')&&!t.startsWith('鑲嵌 · ')&&!/^\{(?:rune|符文)\}/i.test(t)&&! /\((?:rune|符文)\)\s*$/i.test(t))
+ if(slots.length)extra.push('插槽：'+slots.map(()=> 'S').join(' '))
+ for(const slot of slots.filter(Boolean))extra.push('鑲嵌 · '+slot.name+'：'+slot.effect.replace(/\n/g,' ／ ')+(slot.bonded?'（命定／聖賢智慧：'+slot.bonded.replace(/\n/g,' ／ ')+'）':''))
+ return {...i,extra,sockets:slots}
+}
+function resolveImportedSockets(i){
+ const rules=globalThis.SOCKETABLES?.pools?.[baseMap[i.base]]||{}
+ const lines=i.extra.filter(t=>/^\{(?:rune|符文)\}/i.test(t)||/\((?:rune|符文)\)\s*$/i.test(t)).map(t=>t.replace(/^\{(?:rune|符文)\}\s*|\s*\((?:rune|符文)\)\s*$/gi,''))
+ if(!lines.length)return
+ const slots=socketSlots(i)
+ if(!slots?.length)return
+ const matches=Object.entries(rules).map(([id,r])=>({id,...SOCKETABLES.items[id],...r}))
+ const found=[]
+ for(let offset=0;offset<lines.length;){
+  const candidates=matches.filter(m=>[m.effect,m.english].some(text=>text&&normalizeModText(text)===normalizeModText(lines.slice(offset,offset+text.split('\n').length).join('\n'))))
+  if(candidates.length!==1){found.push({name:'鑲嵌物待確認',effect:lines.slice(offset).join('\n')});break}
+  const m=candidates[0];found.push(m);offset+=m.effect.split('\n').length
+ }
+ if(found.length>slots.length)return
+ Object.assign(i,withSocketSlots(i,[...found,...Array(slots.length-found.length).fill(null)]))
+}
 function recordImplicit(item,line){
  item.extra.push(line)
  const bounds=[],values=[]
@@ -285,6 +322,36 @@ function addUngrouped(item,lines){
  }
  const results=search(0,[])
  if(results.length===1){item.mods.push(...results[0]);return}
+ // Some compact exporters sort individual stat lines instead of preserving
+ // hybrid affix boundaries. Recover only a unique complete legal partition.
+ if(!results.length&&lines.length<=12){
+  const cache=new Map(),solutions=new Map()
+  function candidates(indices){
+   const key=indices.join(','),text=indices.map(n=>lines[n]).join('\n')
+   if(!cache.has(key)){
+    let found=importCandidates(item,text)
+    if(indices.length>1)found=[...found,...importCandidates(item,text,'{ Desecrated Modifier }')]
+    cache.set(key,found)
+   }
+   return cache.get(key)
+  }
+  function reconstruct(left,mods){
+   if(solutions.size>1)return
+   if(!left.length){
+    const key=mods.map(m=>JSON.stringify([m.key,m.values,m.desecrated])).sort().join('|')
+    solutions.set(key,mods);return
+   }
+   const first=left[0],occupied=[...item.mods,...mods]
+   const groups=[[first],...left.slice(1).flatMap(n=>[[first,n],[n,first]])]
+   for(const group of groups)for(const m of candidates(group)){
+    if(occupied.some(x=>modGroupConflict(x,m))||occupied.filter(x=>x.side===m.side).length>=cap(m.side)||m.desecrated&&occupied.some(x=>x.desecrated))continue
+    reconstruct(left.filter(n=>!group.includes(n)),[...mods,m])
+   }
+  }
+  reconstruct(lines.map((_,n)=>n),[])
+  if(solutions.size===1){item.mods.push(...solutions.values().next().value);return}
+  if(solutions.size>1)item.block||='複合詞綴分組有歧義，請使用 Ctrl+Alt+C'
+ }
  if(results.length>1)item.block||='複合詞綴分組有歧義，請使用 Ctrl+Alt+C'
  else item.block||='含未辨識詞綴或數值超出詞池，暫停試算'
  // Preserve recognizable individual lines for inspection even if the whole item is unsafe.
@@ -346,6 +413,7 @@ function parse(raw){
    flush();implicitCount=Number(line.split(/[:：]/)[1]);continue
   }
   if(implicitCount>0){recordImplicit(item,line);implicitCount--;continue}
+  if(/^\{(?:rune|符文)\}\s*\S/i.test(line)){flush();item.extra.push(line);continue}
   if(line.startsWith('{')){flush();meta=line;continue}
   if(item.corrupted&&(/corruption enchant|汙染附魔|污染附魔/i.test(meta)||/\((?:enchant|附魔)\)\s*$/i.test(line))){
    const source=line.replace(/\s*\((?:enchant|附魔)\)\s*$/i,'')
@@ -360,12 +428,13 @@ function parse(raw){
   if((!/前綴|後綴|prefix|suffix/i.test(meta)&&/implicit|固定|基礎詞綴|附魔|enchant|插槽|需求|品質|rune/i.test(meta))||
      /\((?:implicit|enchant|rune|固定(?:詞綴)?|附魔|符文)\)\s*$/i.test(line.normalize('NFKC'))||
      /^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)){
-   flush();if(/implicit|固定|基礎詞綴/i.test(meta)||/\((?:implicit|固定(?:詞綴)?)\)\s*$/i.test(line))recordImplicit(item,line);else item.extra.push(line);continue
+   flush();if(/implicit|固定|基礎詞綴/i.test(meta)||/\((?:implicit|固定(?:詞綴)?)\)\s*$/i.test(line))recordImplicit(item,line);else item.extra.push(/rune|符文/i.test(meta)&&!/\((?:rune|符文)\)\s*$/i.test(line)?'{rune}'+line:line);continue
   }
   if(meta)group.push(line)
   else ungrouped.push(line)
  }
  flush()
+ if(typeof resolveImportedSockets==='function')resolveImportedSockets(item)
 
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{'))))item.block||='無法確認破裂詞綴位置，請使用進階複製'

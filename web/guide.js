@@ -19,11 +19,15 @@ function commitStep(next,items,label=null,nextSelection=null){
  locked=kept
  clearPick()
  selection=nextSelection
- historyItems.push(next)
+ historyItems.push(next);historyLocks.push([...locked])
  log.push(items.map(n=>names.indexOf(n)))
  render()
  msg(label||'已模擬 '+items.join(' ＋ '))
- if(plannerMode!=='sim')showGuide()
+ refreshCraftAnalysis()
+}
+function refreshCraftAnalysis(){
+ if(plannerMode==='steps')showGuide()
+ else if(plannerMode==='route')showRoutePlan()
 }
 function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
  const items=count(i,opposite(side))===rareCap(i,opposite(side))?[]:[omen(side,'死靈術')]
@@ -67,6 +71,29 @@ function openWell(i,side,ancient,items,variant=null){
   $('well').showModal()
 }
 function showGuide(){
+ try{buildGuide()}finally{collapseGuideBranches()}
+}
+function collapseGuideBranches(){
+ const box=$('guideSteps'),children=[...box.children]
+ let branch=null,body=null
+ for(const node of children){
+  if(node.matches('.planner-notes,h3')){branch=null;body=null;continue}
+  if(node.matches('div.card')&&node.querySelector('b')){
+   branch=document.createElement('section');branch.className='guide-branch'
+   const button=document.createElement('button');button.className='guide-branch-toggle';button.type='button';button.setAttribute('aria-expanded','false')
+   button.append(...[...node.childNodes].map(child=>child.cloneNode(true)))
+   body=document.createElement('div');body.className='guide-branch-body';body.hidden=true
+   button.onclick=()=>{
+    const panel=button.nextElementSibling,open=panel.hidden
+    for(const other of box.querySelectorAll('.guide-branch-toggle')){other.setAttribute('aria-expanded','false');other.nextElementSibling.hidden=true}
+    panel.hidden=!open;button.setAttribute('aria-expanded',String(open))
+   }
+   node.before(branch);branch.append(button,body);node.remove();continue
+  }
+  if(branch&&body){body.append(node);if(node.matches('button[data-step]')){branch=null;body=null}}
+ }
+}
+function buildGuide(){
  const i=current(),box=$('guideSteps')
  steps=[]
  box.replaceChildren()
@@ -114,6 +141,15 @@ function showGuide(){
    add('<details class="card"><summary>各步預估用量</summary>'+quantities.steps.map((step,index)=>'<p>第 '+(index+1)+' 步 · '+esc(best.path[index].label.split('；')[0])+' · 平均 '+formatQuantity(step.attempts)+' 次，原地重試 '+formatQuantity(step.retries)+' 次<br>'+esc(step.usage.map(([name,count])=>materialLabel(name)+' × '+formatQuantity(count)).join('、'))+'</p>').join('')+'</details>')
    const marks=best.path[0].forge
    if(marks)add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterial(i,m)),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterial(i,m)))))
+   else{
+    const first=best.path[0],currency=first.items.at(-1)
+    const a=coins.findIndex(coin=>currency===coin||grades.some(g=>currency===g+coin))
+    const tier=grades.findIndex(g=>currency===g+coins[a]),side=sides.find(s=>first.items.includes(omen(s,a===3?'提升':'加冕')))
+    if(a>=0&&a<=3&&tier>=0&&first.items.length===(side?2:1)){
+     const options=a===3?directed(i,tier,side):outcomes(i,a,tier).filter(o=>!side||o.f.side===side)
+     if(options.length)add(stepButton('執行第一步 · '+first.label,first.items,()=>commitStep(roll(i,a,normalize(options)),first.items)))
+    }
+   }
   }
   if(!result.paths.length)note(result.reason||'目前搜尋沒有達成全部指定目標的候選。')
   if(context.enabled&&result.missing.length)note('混合搜尋缺價 · '+result.missing.join('、'))
@@ -128,6 +164,7 @@ function showGuide(){
   if(context.enabled&&route.cost>limit){say('超過預算，停止。',true);continue}
   if(route.kind==='essence'&&!route.risk)add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyEssence(i,route.rule,route.side,locked),route.materials)))
   if(route.kind==='fracture')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyFracture(i,route.target),route.materials)))
+  if(route.kind==='exalt')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(roll(i,3,directed(i,grade)),route.materials)))
  }
  if(bone){
   say('目前褻瀆詞綴　'+bone.text+'。再次褻瀆前，先決定是否保留。')

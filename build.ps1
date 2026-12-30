@@ -52,6 +52,10 @@ if (!(Select-String -Quiet -Path web/data.js -SimpleMatch 'weightModel')) {
     python scripts/generate-weights.py
     if ($LASTEXITCODE) { throw 'Community weight calibration failed' }
 }
+if ($Refresh -or !(Test-Path web/socketables.js)) {
+    python scripts/generate-socketables.py
+    if ($LASTEXITCODE) { throw 'Socket data generation failed' }
+}
 if ($Refresh -or !(Test-Path web/artwork.js)) {
     python scripts/generate-artwork.py
     if ($LASTEXITCODE) { throw 'Artwork reference generation failed' }
@@ -67,7 +71,7 @@ if ($LASTEXITCODE) { throw 'Font cache incomplete' }
 Copy-Item web/* "$out\web" -Recurse -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $icon="/win32icon:$PSScriptRoot\assets\poecraft.ico"
-& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Program.cs desktop\ImportHotkey.cs desktop\HotkeyDialog.cs desktop\UpdatePackage.cs desktop\LocalAssets.cs build\Version.cs
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll desktop\InstallerMaintenance.cs desktop\Program.cs desktop\ImportHotkey.cs desktop\HotkeyDialog.cs desktop\UpdatePackage.cs desktop\LocalAssets.cs build\Version.cs
 if ($LASTEXITCODE){throw 'Compilation failed'}
 & $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.Update.exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll desktop\UpdateHost.cs desktop\UpdatePackage.cs desktop\InstallerMaintenance.cs build\Version.cs
 if($LASTEXITCODE){throw 'Updater compilation failed'}

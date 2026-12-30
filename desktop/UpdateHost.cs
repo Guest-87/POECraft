@@ -26,7 +26,10 @@ static class UpdateHost {
                 if(restarted==null)throw new InvalidOperationException("無法重新啟動程式。");
                 restarted.Dispose();
                 try{InstallerMaintenance.RefreshVersion(install,version);}catch{}
+                try{InstallerMaintenance.Consolidate(install);}catch{}
             } catch { UpdatePackage.RestoreFiles(install,stage);throw; }
+            try{Directory.Delete(Path.Combine(stage,"backup"),true);}catch{}
+            try{Directory.Delete(Path.Combine(stage,"payload"),true);}catch{}
             return 0;
         } catch (Exception error) {
             MessageBox.Show("更新未完成。原版本的備份保留在更新暫存目錄。\n" + error.Message,

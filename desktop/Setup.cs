@@ -81,6 +81,7 @@ sealed class SetupWindow : Form {
                 InstallerMaintenance.Register(installed);
                 if(start.Checked)InstallerMaintenance.Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.Programs),installed);
                 if(desktop.Checked)InstallerMaintenance.Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),installed);
+                InstallerMaintenance.Consolidate(installed);
             }catch(Exception error){note="\n捷徑或解除安裝資訊未能完整登錄："+error.Message;}
             status.Text="安裝完成，可直接開啟程式。"+note;
             install.Text="開啟 POECraft";install.Enabled=true;
