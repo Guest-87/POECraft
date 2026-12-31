@@ -66,7 +66,7 @@ function updateBudgetVisibility(){
 }
 const rows=()=>goalFamilies(current())
 function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
-function invalidate(){cancelPlanning();resetRepair();if(typeof resetComparisons==='function')resetComparisons();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
+function invalidate(){cancelPlanning();resetRepair();if(typeof resetComparisons==='function')resetComparisons();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView();if(typeof combatChanged==='function')combatChanged()}
 function loadItem(item){
  socketTarget=null
  clearPick()
@@ -315,20 +315,24 @@ const manualPrices=new Set()
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
 function tab(mode){
  if(mode!==plannerMode)cancelPlanning()
+ const combat=mode==='combat'
+ if(!combat)leaveCombat()
  plannerMode=mode
  const plan=mode!=='sim',route=mode==='route'
- layout(plan,false,route)
+ layout(plan,false,route,combat)
  $('planGrade').textContent=(grades[grade]||'一般')+'通貨 · 可在做裝模擬切換'
  $('plannerTitle').textContent=route?'路線規劃':'步驟模擬'
  $('calc').textContent=route?'產生製作路線':'分析下一步工藝'
  $('repairPanel').hidden=!route;$('swapPanel').hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
  $('legacy').hidden=route||!$('routes').children.length
- $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan&&!route);$('routePlan').classList.toggle('active',route)
+ $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',mode==='steps');$('combat').classList.toggle('active',combat);$('routePlan').classList.toggle('active',route)
  if(route&&!$('routeSteps').children.length)resetRouteView()
+ if(combat)enterCombat()
 }
 $('sim').onclick=()=>tab('sim')
 $('plan').onclick=()=>tab('steps')
 $('routePlan').onclick=()=>tab('route')
+$('combat').onclick=safe(()=>tab('combat'))
 $('goPlan').onclick=()=>{tab('route');$('calc').click()}
 const preferenceStorage='poecraft.preferences.v1'
 function savePreferences(){
@@ -471,7 +475,7 @@ $('importConfirm').onclick=()=>{
    $('importDialog').close()
    after()
   }else{
-   loadItem(item)
+   acceptItem(item)
    $('importDialog').close()
   }
  }catch(error){
@@ -479,7 +483,9 @@ $('importConfirm').onclick=()=>{
   $('importError').hidden=false
  }
 }
-const receive=safe(text=>loadItem(parse(text)))
+// 在實戰分頁匯入，代表做完一步的結果，不會蓋掉模擬中的裝備。
+function acceptItem(item){if(plannerMode==='combat')combatImport(item);else loadItem(item)}
+const receive=safe(text=>acceptItem(parse(text)))
 document.addEventListener('paste',e=>{if(!e.target.closest?.('input,textarea,[contenteditable]')&&!document.querySelector('dialog[open]')){e.preventDefault();receive(e.clipboardData.getData('text/plain'))}})
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key.toLowerCase()==='z'&&e.target.tagName!=='INPUT'&&!document.querySelector('dialog[open]'))$('undo').click()

@@ -159,6 +159,23 @@ function swapResults(p){
  return compareSwap({item,goals,need,locked,prices:context.actual,sources,currentSale,instill,progress,maxOperations:context.maxOperations,
   sale:valuer&&(other=>valuer(other)??0)})
 }
+// 實戰的下一步。有換購來源時與換購比較，否則只求不換裝備的最佳補救。
+function nextResults(p){
+ const compared=p.sources.length?swapResults(p):{repair:null,best:null,verdict:'noSource',sources:[],missing:[]}
+ if(compared.best)return compared
+ const {item,goals,need,locked,context,instill,divine}=p,most=context.maxOperations??Infinity
+ progress('正在尋找最省的下一步…')
+ const graph=genericRepairGraph(item,goals,need,context.actual,REPAIR_STATE_CAP,locked,true)
+ if(!graph)return compared
+ const exit=1000*divine,search=exploreRepair(graph,goals,{exit,limit:1000})
+ const missing=[...new Set([...compared.missing,...graph.missing])]
+ if(search?.upper==null||!(search.chance>1e-12))return {...compared,missing}
+ const operations=search.operations/search.chance
+ if(operations>most)return {...compared,missing,repairReason:tooManyOperations(operations,most)}
+ // 放棄成本只用來避免過早放棄，不屬於實際花費。
+ return {...compared,missing,repair:{cost:search.upper-(1-search.chance)*exit+(instill?.done?0:instill?.cost||0),chance:search.chance,converged:search.converged,
+  action:search.action?.items||[],odds:stepOdds(graph,search.action,goals)}}
+}
 onmessage=({data:p})=>{
  try{
   let result
@@ -191,12 +208,12 @@ onmessage=({data:p})=>{
   }else if(p.kind==='repairBudget'){
    result=repairBudgetMetrics(p.policy,p.divine,p.limit)
    if(p.profit&&!result.reason)result={...result,profit:repairProfit(p.policy,p.divine,p.profit)}
-  }else if(['purchase','repair','swap'].includes(p.kind)){
+  }else if(['purchase','repair','swap','next'].includes(p.kind)){
    const q=resolveAldur(resolveStats(p.query||p))
    if(q.finishing&&p.kind!=='repair')q.instill={...(q.instill||{done:false}),cost:(q.instill?.cost||0)+q.finishing.cost}
    if(q.finishing&&p.kind!=='purchase'&&achieved(q.item,q.goals,q.need))result={statReason:'詞綴已備妥，只需鑲嵌 '+q.finishing.items.join('＋')+' 轉化。'}
    else if(q.statReason)result={statReason:q.statReason}
-   else result={...(p.kind==='purchase'?comparePurchases({...q,sale:marketValuer(q.valuations),progress}):p.kind==='repair'?withFinishing(repairResults(q),q.finishing):swapResults(q)),statLabel:q.statLabel,...(q.finishing?{finishing:q.finishing}:{})}
+   else result={...(p.kind==='purchase'?comparePurchases({...q,sale:marketValuer(q.valuations),progress}):p.kind==='repair'?withFinishing(repairResults(q),q.finishing):p.kind==='next'?nextResults(q):swapResults(q)),statLabel:q.statLabel,...(q.finishing?{finishing:q.finishing}:{})}
   }else if(p.kind==='legacy'){
    result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade,p.context.rebuildActual)
   }else if(p.kind==='batch'){
