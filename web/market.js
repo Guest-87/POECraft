@@ -24,6 +24,25 @@ function splitListingText(raw){
  if(rarity)blocks.push(block)
  return blocks.map(rows=>rows.join('\n'))
 }
+// 同一件裝備的識別：詞綴與數值、物等、品質等內容完全相同。不含價格，改價後仍視為同一件。
+function listingFingerprint(item){
+ const mods=item.mods.map(m=>JSON.stringify([m.key||m.text,m.side,m.values?.length?m.values:[m.value],!!m.fractured,!!m.crafted,!!m.desecrated])).sort()
+ return JSON.stringify([item.base,item.name||'',item.level,item.rarity,!!item.corrupted,!!item.sanctified,qualityState(item),[...item.extra||[]].sort(),mods])
+}
+const listingSeller=listing=>(listing.seller||'').trim().toLowerCase()
+// 同一賣家的同一件只留最新一筆，同時貼上則留最低價。未填賣家的掛單若與已知賣家的同一件相同，視為重複。
+function distinctListings(listings){
+ const rows=new Map(),known=new Set(),price=l=>l.amount
+ for(const listing of listings){
+  const item=listingFingerprint(listing.item),seller=listingSeller(listing),key=seller+'|'+item,old=rows.get(key)
+  if(seller)known.add(item)
+  if(!old||listing.listedAt>old.listing.listedAt||listing.listedAt===old.listing.listedAt&&listing.currency===old.listing.currency&&price(listing)<price(old.listing))rows.set(key,{listing,item,seller})
+ }
+ return [...rows.values()].filter(row=>row.seller||!known.has(row.item)).map(row=>row.listing)
+}
+function listingSellerNote(text){
+ return text.match(/^\s*(?:賣家|Seller)\s*[:：]\s*(\S.{0,79}?)\s*$/im)?.[1]||''
+}
 function parseListings(raw,manual,time){
  if(raw.length>200000)throw Error('掛單文字過長，請分次貼上')
  const blocks=splitListingText(raw)
@@ -32,10 +51,10 @@ function parseListings(raw,manual,time){
   const price=listingPriceNote(text)||(blocks.length===1?manual:null)
   if(!price||!(price.amount>0)||!MARKET_CURRENCIES.includes(price.currency))
    throw Error('第 '+(index+1)+' 件缺少標價，請單件貼上並填寫價格')
-  const kept=text.split('\n').filter(line=>!/~(?:b\/o|price|價格|一口價)\s*\d/i.test(line)&&!/^\s*(?:註記|備註|Note)\s*[:：]/i.test(line)).join('\n')
+  const kept=text.split('\n').filter(line=>!/~(?:b\/o|price|價格|一口價)\s*\d/i.test(line)&&!/^\s*(?:註記|備註|Note|賣家|Seller)\s*[:：]/i.test(line)).join('\n')
   const item=parse(kept)
   if(!baseMap[item.base]||item.mods.some(m=>!m.key||!m.side))throw Error('第 '+(index+1)+' 件含未辨識基底或詞綴，請改用進階複製文字')
-  return {item,amount:price.amount,currency:price.currency,seller:manual?.seller||'',listedAt:time,source:'貼上掛單'}
+  return {item,amount:price.amount,currency:price.currency,seller:listingSellerNote(text)||manual?.seller||'',listedAt:time,source:'貼上掛單'}
  })
 }
 
@@ -54,18 +73,19 @@ function quantile(sorted,q){
  const at=(sorted.length-1)*q,low=Math.floor(at)
  return sorted[low]+(sorted[Math.min(low+1,sorted.length-1)]-sorted[low])*(at-low)
 }
-// 每位賣家只取最低價，售價以市場最低掛價估計：同類裝備買得到的價格，不應低於假設能賣出的價格。
+// 每位賣家只取最低價。未填賣家的掛單無法證明來自不同人，合計只算一位。售價以市場最低掛價估計：同類裝備買得到的價格，不應低於假設能賣出的價格。
 // 樣本不足時回報樣本，但不產生估價。
 function valueListings(listings,rates,now,discount=1){
- const sellers=new Map(),result={samples:0,stale:0,unpriced:0,sellers:0,price:null,low:null,median:null,newest:null,oldest:null,levels:null}
- listings.forEach((listing,index)=>{
+ const sellers=new Map(),distinct=distinctListings(listings),result={samples:0,duplicate:listings.length-distinct.length,unnamed:0,stale:0,unpriced:0,sellers:0,price:null,low:null,median:null,newest:null,oldest:null,levels:null}
+ distinct.forEach(listing=>{
   if(!listingFresh(listing,now)){result.stale++;return}
   const price=listingPrice(listing,rates)
   if(price==null){result.unpriced++;return}
   result.samples++
   result.newest=Math.max(result.newest??0,listing.listedAt);result.oldest=Math.min(result.oldest??Infinity,listing.listedAt)
   result.levels=result.levels?[Math.min(result.levels[0],listing.item.level),Math.max(result.levels[1],listing.item.level)]:[listing.item.level,listing.item.level]
-  const seller=listing.seller?'s:'+listing.seller.toLowerCase():'n:'+index
+  const seller=listingSeller(listing)
+  if(!seller)result.unnamed++
   if(!sellers.has(seller)||sellers.get(seller)>price)sellers.set(seller,price)
  })
  const prices=[...sellers.values()].sort((a,b)=>a-b)
@@ -89,7 +109,9 @@ function marketValuations(listings,goals,rates,now,discount=1){
 // 換購候選：同部位詞池、可繼續製作或已是成品的掛單。相同狀態只留最便宜者。
 function purchaseCandidates(listings,start,goals,need,rates,now,limit=4,locked=[]){
  const best=new Map(),skipped={stale:0,unpriced:0,unsuitable:0,duplicate:0,limited:0}
- for(const listing of listings){
+ const distinct=distinctListings(listings)
+ skipped.duplicate+=listings.length-distinct.length
+ for(const listing of distinct){
   const {item}=listing
   if(!listingFresh(listing,now)){skipped.stale++;continue}
   const price=listingPrice(listing,rates),finished=achieved(item,goals,need)

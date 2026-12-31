@@ -25,7 +25,7 @@ function repairStateClass(item,goals){
 // 根狀態不可直接放棄，否則無法比較「繼續補救」與「換購」。
 function repairValues(graph,exit,{leaf=null,sale=()=>0}={}){
  const {states}=graph,n=states.length,order=[]
- const value=new Float64Array(n),chance=new Float64Array(n),choice=new Array(n).fill(null)
+ const value=new Float64Array(n),chance=new Float64Array(n),operations=new Float64Array(n),choice=new Array(n).fill(null)
  for(let s=0;s<n;s++){
   const quit=exit-sale(s)
   if(states[s].actions.length){
@@ -44,22 +44,23 @@ function repairValues(graph,exit,{leaf=null,sale=()=>0}={}){
  for(;sweeps<40;sweeps++){
   let change=0
   for(const s of order){
-   let best=s?exit-sale(s):Infinity,p=0,pick=null
+   let best=s?exit-sale(s):Infinity,p=0,uses=0,pick=null
    for(const a of states[s].actions){
-    let cost=a.cost,hit=0
+    let cost=a.cost,hit=0,used=1
     for(const [to,w] of a.edges){
      if(to===-2){hit+=w;continue}
      if(to<0){cost+=w*dead;continue}
-     cost+=w*value[to];hit+=w*chance[to]
+     cost+=w*value[to];hit+=w*chance[to];used+=w*operations[to]
     }
-    if(cost<best){best=cost;p=hit;pick=a}
+    if(cost<best){best=cost;p=hit;uses=used;pick=a}
    }
    if(Number.isFinite(best))change=Math.max(change,Math.abs(value[s]-best))
-   value[s]=best;chance[s]=p;choice[s]=pick
+   value[s]=best;chance[s]=p;operations[s]=uses;choice[s]=pick
   }
   if(change<=1e-9*Math.max(1,Math.abs(exit)))break
  }
- return {value,chance,choice,sweeps}
+ // operations 是這件裝備達標或放棄前的平均操作次數。
+ return {value,chance,operations,choice,sweeps}
 }
 
 // 解 x = W(起點; x + fee)。W 對 x 為凹函數，以切線逼近不動點。
@@ -155,7 +156,7 @@ function exploreRepair(graph,goals,{fee=0,exit=null,limit=1000,batch=30,toleranc
   const size=Math.min(Math.max(batch,Math.ceil(graph.expandedCount/5)),limit-graph.expandedCount)
   for(const [s] of leaves.slice(0,size))repairExpand(graph,s)
  }
- return {upper:upper?.value[0]??null,estimate,chance:upper?.chance[0]??0,action:upper?.choice[0]??null,
+ return {upper:upper?.value[0]??null,estimate,chance:upper?.chance[0]??0,operations:upper?.operations[0]??0,action:upper?.choice[0]??null,
   converged,expanded:graph.expandedCount,states:graph.states.length}
 }
 const REPAIR_STATE_CAP=150000

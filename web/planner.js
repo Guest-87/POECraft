@@ -3,7 +3,7 @@ function matches(i,g){
  return i.mods.some(m=>!m.forgemark&&m.key===g.key&&m.value>=g.min&&(!g.tier||(m.tier?m.tier<=g.tier:m.tierCandidates?.length&&m.tierCandidates.every(t=>t<=g.tier))))
 }
 function achieved(i,goals,need){return goals.filter(g=>matches(i,g)).length>=need}
-function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=Math.random,grade=0){
+function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=Math.random,grade=0,rebuild=0){
  if(!goals.length)throw Error('請先新增目標')
  if(start.block)throw Error(start.block)
  if(!Number.isFinite(limit)||limit<=0)throw Error('請設定正數預算')
@@ -22,7 +22,7 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
   ['補滿後重抽','補滿詞綴後以混沌石重抽，達標或預算不足就停止。',true,false],
   ['重抽優先','升至稀有後直接使用混沌石，達標或預算不足就停止。',true,true]
  ]
- if(restart&&!locked.length)strategies.push(['換同種基底','補滿未達標就從同等級普通基底重做。',false,false,true])
+ if(restart&&!locked.length&&rebuild!=null)strategies.push(['換同種基底','補滿未達標就從同等級普通基底重做。',false,false,true])
  const results=[],samples=600
 
  for(const [name,explain,replace,early,renew] of strategies){
@@ -38,12 +38,12 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
      if(i.mods.length<2)a=1
      else if(!magicOnly(baseMap[i.base]))a=2
      else if(replace)a=4
-     else if(renew){i=create(start.base,start.level);a=0}
+     else if(renew){cost+=rebuild;i=create(start.base,start.level);a=0}
      else break
     }
     else if(i.mods.length<totalRareCap(i)&&!(early&&i.mods.length))a=3
     else if(replace)a=5
-    else if(renew){i=create(start.base,start.level);a=0}
+    else if(renew){cost+=rebuild;i=create(start.base,start.level);a=0}
     else break
     if(!(prices[a]>0)){missing.add(coins[a]);break}
     if(cost+prices[a]>limit+1e-8)break

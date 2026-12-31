@@ -68,7 +68,7 @@ function priceProfit(report,salePrice){
 
 // 各來源獨立計算：買這一種、失敗就再買同一種，直到達標。
 // 最低總成本的來源與允許換買別種時相同，因為最便宜的來源不會改買較貴的。
-function comparePurchases({goals,need,prices,divine,sources,instill=null,valuations={},limit=800,progress=null}){
+function comparePurchases({goals,need,prices,divine,sources,instill=null,valuations={},limit=800,progress=null,maxOperations=Infinity}){
  const missing=new Set()
  const saleFor=graph=>s=>s<0?0:valuations[valuationClass(graph.states[s].item,goals)]??0
  const evaluate=(source,graph,priced)=>{
@@ -109,6 +109,7 @@ function comparePurchases({goals,need,prices,divine,sources,instill=null,valuati
   if(!result.policy&&result.degenerate){result=evaluate(source,graph,false);saleIgnored=true}
   for(const name of graph.missing)missing.add(name)
   if(!result.policy)return {...source,failed:true}
+  if(result.policy.operations>maxOperations)return {...source,failed:true,operations:result.policy.operations,reason:tooManyOperations(result.policy.operations,maxOperations)}
   const {search,policy}=result,report=repairProfit(policy,divine,{outlay:source.price,finishing})
   if(report.reason)return {...source,failed:true,reason:report.reason}
   const total=report.cost

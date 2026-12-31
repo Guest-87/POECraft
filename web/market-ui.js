@@ -9,7 +9,13 @@ function readListings(){
  return rows
 }
 function writeListings(rows){localStorage.setItem(MARKET_STORAGE,JSON.stringify(rows))}
-function addListings(rows){writeListings([...readListings(),...rows.map(row=>({...row,id:crypto.randomUUID(),item:snapshotItem(row.item)}))])}
+// 重複貼上只更新原有的一筆，不增加樣本。
+function addListings(rows){
+ const added=rows.map(row=>({...row,id:crypto.randomUUID(),item:snapshotItem(row.item)}))
+ const all=[...readListings(),...added],kept=distinctListings(all)
+ writeListings(kept)
+ return all.length-kept.length
+}
 // 滴注另計費用，掛單只比對詞綴目標。
 const affixGoals=()=>goals.filter(g=>!g.instill)
 const marketRates=()=>({'神聖石':prices[6],'混沌石':prices[5]})
@@ -28,7 +34,7 @@ const valuationPrices=values=>Object.fromEntries(Object.entries(values).filter((
 const marketTime=time=>new Date(time).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
 function valuationText(value){
  if(!value?.sellers)return '沒有可比掛單，售價未知'
- const range='最低掛價 '+divineMoney(value.low)+'，中位 '+divineMoney(value.median)+' · '+value.sellers+' 位賣家 · 物等 '+[...new Set(value.levels)].join('～')+' · '+marketTime(value.oldest)+' 起'
+ const range='最低掛價 '+divineMoney(value.low)+'，中位 '+divineMoney(value.median)+' · '+value.sellers+' 位賣家'+(value.unnamed?'（'+value.unnamed+' 筆未填賣家，合計算一位）':'')+' · 物等 '+[...new Set(value.levels)].join('～')+' · '+marketTime(value.oldest)+' 起'
  return value.price==null?'樣本不足（需 '+MARKET_MIN_SELLERS+' 位賣家），不採用估價 · '+range:'估計 '+divineMoney(value.price)+'（最低掛價折算） · '+range
 }
 
@@ -45,10 +51,15 @@ function renderMarket(){
  $('marketList').replaceChildren(...rows.map(row=>{
   const line=document.createElement('li'),remove=document.createElement('button')
   line.textContent=row.item.base+' · 物等 '+row.item.level+' · '+(row.item.mods.map(m=>m.text).join('、')||'無詞綴')+' · 掛價 '+row.amount+' '+row.currency+
-   (row.seller?' · '+row.seller:' · 賣家未填')+' · '+marketTime(row.listedAt)+(listingFresh(row,now)?'':' · 已過期')+' '
+   ' · '+marketTime(row.listedAt)+(listingFresh(row,now)?'':' · 已過期')+' '
   remove.textContent='移除'
   remove.onclick=()=>{writeListings(readListings().filter(r=>r.id!==row.id));renderMarket();resetComparisons()}
-  line.append(remove)
+  // 未填賣家的掛單可事後補填，補填後才計入不同賣家。
+  const seller=document.createElement('input')
+  Object.assign(seller,{value:row.seller||'',maxLength:80,placeholder:'賣家未填'})
+  seller.setAttribute('aria-label','賣家')
+  seller.onchange=()=>{writeListings(distinctListings(readListings().map(r=>r.id===row.id?{...r,seller:seller.value.trim()}:r)));renderMarket();resetComparisons()}
+  line.append(seller,remove)
   return line
  }))
  $('marketClear').disabled=!rows.length
@@ -62,9 +73,9 @@ $('marketAdd').onclick=()=>{
   if(!amount.validity.valid)throw Error('請輸入有效的掛價')
   const manual={amount:amount.value===''?0:+amount.value,currency:$('marketCurrency').value,seller:$('marketSeller').value.trim()}
   const added=parseListings($('marketText').value,manual,Date.now())
-  addListings(added)
+  const repeated=addListings(added)
   $('marketText').value='';amount.value='';$('marketSeller').value=''
-  marketError();renderMarket();resetComparisons();msg('已加入 '+added.length+' 筆掛單')
+  marketError();renderMarket();resetComparisons();msg('已加入 '+added.length+' 筆掛單'+(repeated?'，其中 '+repeated+' 筆重複，已合併':''))
  }catch(error){marketError(error)}
 }
 $('marketClear').onclick=()=>{
@@ -74,20 +85,22 @@ $('marketClear').onclick=()=>{
   msg('已清除 '+(rows.length-fresh.length)+' 筆過期掛單')
  }catch(error){marketError(error)}
 }
-for(const id of ['swapBasePrice','swapCurrentSale','swapDiscount'])$(id).oninput=()=>{cancelPlanning();resetComparisons()}
+for(const id of ['swapCurrentSale','swapDiscount'])$(id).oninput=()=>{cancelPlanning();resetComparisons()}
+// 白底價也用作路線規劃的換底費用。
+$('swapBasePrice').oninput=invalidate
 
 function renderSwap(){
  const {result:r,sale,valuation,skipped,instill}=swapResult,box=$('swapResults')
  const sourceName=s=>(s.label||(s.finished?'成品 · ':'半成品 · ')+s.item.base)+(s.item.mods.length?'（'+s.item.mods.map(m=>m.text).join('、')+'）':'')
  const next=r.repair?.action.join(' ＋ ')||'重鑄台'
  const headline={
-  swap:r.reason==='noRepair'?'目前裝備沒有已建模且已報價的補救方法，建議換購':'建議出售目前裝備並換購',
+  swap:r.reason==='noRepair'?(r.repairReason?'補救'+r.repairReason+'，建議換購':'目前裝備沒有已建模且已報價的補救方法，建議換購'):'建議出售目前裝備並換購',
   repair:'建議繼續補救，下一步 '+next,
   close:'兩者差距在估計誤差內，目前略偏向'+(r.leaning==='swap'?'換購':'補救，下一步 '+next),
   noSource:'缺少可換購的來源，無法比較'
  }[r.verdict]
  const prior=optionalDivineInput('priorCost'),original=optionalDivineInput('originalCost')
- const known=[...skipped.stale?['過期 '+skipped.stale]:[],...skipped.unpriced?['缺匯率 '+skipped.unpriced]:[],...skipped.unsuitable?['部位、狀態或保留條件不符 '+skipped.unsuitable]:[],...skipped.duplicate?['同狀態較貴 '+skipped.duplicate]:[],...skipped.limited?['超過比較數量 '+skipped.limited]:[]]
+ const known=[...skipped.stale?['過期 '+skipped.stale]:[],...skipped.unpriced?['缺匯率 '+skipped.unpriced]:[],...skipped.unsuitable?['部位、狀態或保留條件不符 '+skipped.unsuitable]:[],...skipped.duplicate?['重複或同狀態較貴 '+skipped.duplicate]:[],...skipped.limited?['超過比較數量 '+skipped.limited]:[]]
  box.innerHTML='<div class="card"><b id="swapVerdict">'+esc(headline)+'</b>'+(r.best?
   (r.verdict==='swap'||r.leaning==='swap'?'<p>換購對象　'+esc(sourceName(r.best))+'</p>':'')+
   '<p>補救期望追加成本 <b>'+(r.repair?divineMoney(r.repair.cost):'無可用方法')+'</b>'+(r.repair?'　·　不換裝備的達標率 '+pct(r.repair.chance):'')+'</p>'+
@@ -96,7 +109,7 @@ function renderSwap(){
   (r.repair&&r.verdict!=='swap'?'<p>目前裝備淨售價高於 '+divineMoney(r.breakEvenSale)+' 時，換購較划算。</p>':'')+
   (prior!=null||original!=null?'<p>既有投入 '+formatDivineCost((prior||0)+(original||0))+' 只供參考，不影響建議。</p>':''):'<p>請貼上同部位掛單，或填寫白底價格。</p>')+'</div>'+
   '<p>目前裝備估價　'+esc(valuation)+'</p>'+(instill?'<p>'+(instill.done?'目前裝備已完成滴注，換購另計重新滴注 ':'兩邊都已計入最後滴注 ')+divineMoney(instill.cost)+'。</p>':'')+(r.saleIgnored?'<p class="warn">失敗品估價高於重新取得及製作的成本，會形成不合理的轉售獲利。後續失敗品改以 0 計算。</p>':'')+
-  r.sources.map(s=>'<div class="card swap-source"><b>'+esc(sourceName(s))+'</b><p>'+(s.failed?'找不到已報價的達標路線':'購入 '+divineMoney(s.price)+' ＋ 續作 '+divineMoney(s.craft)+' ＝ '+divineMoney(s.total)+(s.finished?'':'　·　單件達標率 '+pct(s.chance)+(s.action?'　·　第一步 '+esc(s.action.join(' ＋ ')||'重鑄台'):'')))+'</p>'+
+  r.sources.map(s=>'<div class="card swap-source"><b>'+esc(sourceName(s))+'</b><p>'+(s.failed?esc(s.reason||'找不到已報價的達標路線'):'購入 '+divineMoney(s.price)+' ＋ 續作 '+divineMoney(s.craft)+' ＝ '+divineMoney(s.total)+(s.finished?'':'　·　單件達標率 '+pct(s.chance)+(s.action?'　·　第一步 '+esc(s.action.join(' ＋ ')||'重鑄台'):'')))+'</p>'+
    '<small>'+esc((s.source||'手動輸入')+(s.seller?' · '+s.seller:'')+(s.listedAt?' · '+marketTime(s.listedAt):'')+(s.converged===false&&!s.failed?' · 搜尋未收斂，估計最低 '+divineMoney(s.estimate):''))+'</small></div>').join('')+
   '<details class="planner-notes"><summary>計算方式與限制</summary><p>成本為期望值，包含續作失敗後再次購入的費用，並假設能以相同價格買到同等裝備。掛價不是成交價。失敗品估價假設每件都能依折算後掛價售出，可調低折算比例檢查結論是否改變。詞池、權重及缺價限制與路線規劃相同。</p>'+
   (r.repair&&!r.repair.converged?'<p>補救搜尋未收斂，'+divineMoney(r.repair.cost)+' 為可執行方案的成本，估計最低 '+divineMoney(r.repair.estimate)+'。</p>':'')+

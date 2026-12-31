@@ -47,6 +47,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  p.click('#undo')
  assert '增加25%冷卻時間恢復率' not in p.inner_text('#gear')
  p.reload()
+ # 重開後還原上次裝備，以下改用全新基底。
+ assert '烏特雷的星空' in p.inner_text('#gear')
+ p.evaluate("loadItem(create('鐵鍛脛甲',82))")
  # Verify first launch, dismissal, skipped versions, downgrade and retained preferences.
  p.evaluate("showReleaseNotes('v0.0.4')")
  assert p.locator('#releaseNotesDialog').is_visible()
