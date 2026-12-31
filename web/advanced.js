@@ -676,6 +676,14 @@ function scaledValues(values,bounds,multiplier,up=false){
  return values.map((v,n)=>{const scale=valuePrecision([bounds[n]||[v,v]]),x=v*multiplier*scale/100;return (up?Math.ceil(x-1e-9):Math.round(x+1e-9))/scale})
 }
 function sanctifyOdds(i,goals,need,locked=[]){
+ // DPS 與防禦由多條詞綴共同決定，改以固定種子抽樣。
+ if(goals.some(g=>g.stat)){
+  if(numericAnalysis(i,'sanctify',locked).reason)return {low:0,high:0}
+  let seed=1,hits=0
+  const random=()=>(seed=seed*48271%2147483647)/2147483647,samples=2000
+  for(let n=0;n<samples;n++)if(achieved(applyNumeric(i,'sanctify',locked,random),goals,need))hits++
+  return {low:hits/samples,high:hits/samples,samples}
+ }
  const odds=up=>numericGoalBranches(i,goals,'sanctify',locked,up).filter(b=>achieved(b.item,goals,need)).reduce((sum,b)=>sum+b.p,0)
  return {low:Math.min(odds(false),odds(true)),high:Math.max(odds(false),odds(true))}
 }

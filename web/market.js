@@ -110,7 +110,13 @@ function listingDifference(other,item,goals){
  if(other.base!==item.base)result.unknown.add('基底')
  else add('物品等級',unlockedTiers(other)-unlockedTiers(item))
  if(other.base!==item.base&&other.level!==item.level)result.unknown.add('物品等級')
- const hits=new Set(goalHits(item,goals)),mods=i=>[...i.mods].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0)
+ const hits=new Set(goalHits(item,goals)),stats=goals.filter(g=>g.stat&&hits.has(g.key))
+ // 以 DPS 或防禦為目標時比較總值，組成總值的詞綴不再逐條比較。差距在 5% 內視為相同。
+ for(const g of stats){
+  const a=itemStat(other,g.stat),b=itemStat(item,g.stat)
+  add('目標'+g.title,a==null||b==null?null:Math.abs(a-b)<=b*.05?0:a-b)
+ }
+ const mods=i=>i.mods.filter(m=>hits.has(m.key)||!stats.some(g=>affectsStat(i,m,g.stat))).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0)
  const target=i=>mods(i).filter(m=>hits.has(m.key)),rest=i=>mods(i).filter(m=>!hits.has(m.key))
  const compare=(label,left,right)=>{
   if(left.length!==right.length||left.some((m,n)=>m.key!==right[n].key))return result.unknown.add(label)
@@ -211,7 +217,7 @@ function purchaseCandidates(listings,start,goals,need,rates,now,limit=4,locked=[
   if(price==null){skipped.unpriced++;continue}
   const keeps=locked.every(m=>item.mods.some(other=>other.key===m.key&&other.value>=m.value))
   if(baseMap[item.base]!==baseMap[start.base]||!keeps||!finished&&(item.block||item.corrupted||item.sanctified)){skipped.unsuitable++;continue}
-  const key=finished?'finished':repairStateClass(item,goals)[0]+'|'+item.level
+  const key=finished?'finished':repairStateClass(item,goals)[0]+'|'+item.level+goals.filter(g=>g.stat).map(g=>'|'+Math.round(itemStat(item,g.stat)??0))
   const old=best.get(key)
   if(old)skipped.duplicate++
   if(!old||price<old.price)best.set(key,{id:listing.id,item,price,finished,seller:listing.seller,listedAt:listing.listedAt,source:listing.source,hits:goals.filter(g=>matches(item,g)).length})

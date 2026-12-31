@@ -194,7 +194,7 @@ function drawQualityAssumptions(c){
 }
 function drawSanctifyOdds(i){
  const hit=goals.length?sanctifyOdds(i,goals,need,locked):null
- $('odds').insertAdjacentHTML('beforeend','<p>'+(hit?'聖化後達標機率 '+(hit.high-hit.low<1e-12?pct(hit.low):pct(hit.low)+'～'+pct(hit.high)+'（四捨五入與進位兩種說法）'):'新增目標詞綴可試算聖化達標機率。')+'</p><p>倍率 0.78 至 1.22，每條詞綴各抽一次，以 45 個等距值等機率估計。品質請先補滿，聖化後無法再改。</p>')
+ $('odds').insertAdjacentHTML('beforeend','<p>'+(hit?'聖化後達標機率 '+(hit.high-hit.low<1e-12?pct(hit.low):pct(hit.low)+'～'+pct(hit.high)+'（四捨五入與進位兩種說法）')+(hit.samples?'（抽樣 '+hit.samples+' 次）':''):'新增目標詞綴可試算聖化達標機率。')+'</p><p>倍率 0.78 至 1.22，每條詞綴各抽一次，以 45 個等距值等機率估計。品質請先補滿，聖化後無法再改。</p>')
 }
 function catalystChoice(i,side){
  const rows=catalystRows(i,grade,side),items=[...(side?[omen(side,'提升')]:[]),'催化喜悅之兆',names[coinIndex(3)]]
