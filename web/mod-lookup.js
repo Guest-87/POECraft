@@ -242,7 +242,7 @@ function ordinaryBlock(mod,block,slugs){
  })
  return '<div class="lookup-block" data-block="'+mod.blocks.indexOf(block)+'"><span class="lookup-badge '+block.side+'">'+MOD_SIDES[block.side]+'</span><span class="lookup-badge">'+esc(MOD_SECTION_NAMES[modSection(block)])+'</span>'+
   (block.note?' <small class="warn">'+esc(block.note)+'</small>':'')+
-  '<p>'+slotNames(slugs).map(esc).join('、')+'</p>'+(limits.length?'<p class="warn">部分基底才有：'+limits.map(esc).join('；')+'</p>':'')+
+  '<p class="lookup-slots">'+slotNames(slugs).map(esc).join('、')+'</p>'+(limits.length?'<p class="warn">部分基底才有：'+limits.map(esc).join('；')+'</p>':'')+
   '<table><thead><tr><th>'+(named?'材料':'階級')+'</th><th>數值範圍</th>'+(named?'':'<th>物品等級</th>')+(canAdd?'<th></th>':'')+'</tr></thead><tbody>'+block.tiers.map((t,n)=>
    '<tr><td>'+(named?esc(t.name):t.tier?'T'+t.tier:'—')+'</td><td>'+(t.ranges.length?t.ranges.map(modRange).join(' / '):'固定效果')+'</td>'+(named?'':'<td>'+level(t)+'</td>')+
    (canAdd?'<td><button data-add="'+n+'">＋ 加入目標</button></td>':'')+'</tr>').join('')+'</tbody></table>'+

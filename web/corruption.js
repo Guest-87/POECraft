@@ -215,28 +215,3 @@ function chanceChoices(i){
   return {...choice,run:(rng=Math.random)=>drawOutcome(choice,rng)}
  })
 }
-
-// 悉妮蔻拉的髮絲：固定下一次通貨的結果，任何改變都會移除預覽。 https://poe2db.tw/tw/Hinekoras_Lock
-const foresightLock='悉妮蔻拉的髮絲'
-function foresightChoice(i,rng=Math.random){
- const reason=i.foresee!=null?'已可預覽下一次通貨結果':i.corrupted?vaalState(i):i.block
- return {kind:'foresight',name:foresightLock,items:[foresightLock],group:'預覽',effect:'預覽下一次通貨的結果',reason,hint:'選擇任一工藝即可看到結果，使用後預覽消失。每種通貨的結果各自固定。',
-  run:()=>({...i,foresee:Math.floor(rng()*2**32)})}
-}
-function seededRandom(seed,key){
- let state=seed>>>0
- for(const c of key)state=Math.imul(state^c.codePointAt(0),2654435761)>>>0
- return ()=>{
-  state=state+0x6D2B79F5>>>0
-  let t=Math.imul(state^state>>>15,1|state)
-  t=t+Math.imul(t^t>>>7,61|t)^t
-  return ((t^t>>>14)>>>0)/4294967296
- }
-}
-// 工藝函式預設使用 Math.random；同步執行期間換成固定亂數，預覽與實際使用才會一致。
-function withForesight(i,items,fn){
- if(i.foresee==null)return fn()
- const original=Math.random
- Math.random=seededRandom(i.foresee,items.join('+'))
- try{return fn()}finally{Math.random=original}
-}

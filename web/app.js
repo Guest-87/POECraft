@@ -13,7 +13,7 @@ const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 names.push(...materials)
 names.push(...new Set(advancedMaterials.filter(x=>!names.includes(x))))
-names.push(...socketNames,...extraCraftNames.filter(x=>!names.includes(x)))
+names.push(...socketNames,...extraCraftNames.filter(x=>!names.includes(x)),...retiredCrafts)
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],historyLocks=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
@@ -185,7 +185,6 @@ function render(){
  const q=qualityState(i),material=qualityMaterial(i)
  if(q.amount&&material&&!['catalyst','refined'].includes(material))html+='<p>品質效果：'+esc(material==='護甲片'?'防禦值':material==='磨刀石'?'物理傷害':material==='奧術蝕刻師'?'賦予技能品質':'恢復量')+' +'+q.amount+'%</p>'
  for(const enchant of enchantsOf(i))html+='<p class="warn">汙染附魔：'+esc(enchant.text)+(enchant.upgraded?'（已升級）':'')+'</p>'
- if(i.foresee!=null)html+='<p>可預覽下一次通貨的結果</p>'
  for(const side of ['prefix','suffix',undefined]){
   const mods=i.mods.filter(m=>m.side===side)
   if(!mods.length&&!cap(side))continue
@@ -241,7 +240,6 @@ function render(){
  renderCurrencyBill()
  updatePreview(i)
  drawWorkshop(preview)
- if(preview?!preview.reason&&!preview.open&&!['blood','foresight'].includes(preview.kind):options.length)drawForesight(i,preview?preview.items:[names[coinIndex(action)]],preview?()=>preview.run():()=>roll(i,action,options))
  if(typeof drawModTable==='function')drawModTable()
  if(typeof queueSession==='function')queueSession()
 }
@@ -255,12 +253,12 @@ $('gear').onclick=safe(e=>{
  const m=current().mods[e.target.dataset.lock]
  if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];historyLocks[log.length]=[...locked];render()}
 })
-$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else if(special.dataset.section==='alchemy')selectAlchemy();else if(['vaal','chance','foresight'].includes(special.dataset.section))selectDirect(special.dataset.section,special.dataset.material);else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
+$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else if(special.dataset.section==='alchemy')selectAlchemy();else if(['vaal','chance'].includes(special.dataset.section))selectDirect(special.dataset.section,special.dataset.material);else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
  if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')
  if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')
- commitStep(withForesight(current(),[names[coinIndex(action)]],()=>roll(current(),action,options)),[names[coinIndex(action)]])
+ commitStep(roll(current(),action,options),[names[coinIndex(action)]])
 })
 function rewind(n){
  socketTarget=null
@@ -304,17 +302,30 @@ function drawInstillGoal(){
  $('instillGoalBox').hidden=!available
  if(available&&!list.options.length)list.append(new Option('選擇核心天賦…',''),...[...new Set(INSTILLS.map(r=>r.name))].map(name=>new Option(name,name)))
 }
-// 武器與防具可用計算後的總值作為目標。
+// 計算後的 DPS、防禦與偽屬性可作為目標。只列出目前裝備支援的項目。
 function drawStatGoal(){
- const item=current(),choices=statChoices(item),select=$('statGoal')
- const relevant=/Swords|Axes|Maces|Bows|Daggers|Claws|Spears|Flails|Quarterstaves|Talismans|Boots|Gloves|Helmets|Body_Armours|Shields|Targes|Bucklers|Foci/.test(baseMap[item.base]||'')
- $('statGoalBox').hidden=!relevant
- if(!relevant)return
+ const item=current(),base=baseChoices(item),pseudo=pseudoChoices(item),select=$('statGoal'),choices=[...base,...pseudo]
+ const equipment=/Swords|Axes|Maces|Bows|Daggers|Claws|Spears|Flails|Quarterstaves|Talismans|Boots|Gloves|Helmets|Body_Armours|Shields|Targes|Bucklers|Foci/.test(baseMap[item.base]||'')
+ $('statGoalBox').hidden=!equipment&&!choices.length
  const key=choices.join()
- if(select.dataset.choices!==key){select.dataset.choices=key;select.replaceChildren(...choices.map(name=>new Option(STAT_LABELS[name],name)))}
+ if(select.dataset.choices!==key){
+  const kept=select.value
+  select.dataset.choices=key
+  select.replaceChildren(...[['偽屬性',pseudo],[base===WEAPON_STATS?'武器 DPS':'防禦總值',base]].filter(([,list])=>list.length).map(([label,list])=>{
+   const group=document.createElement('optgroup')
+   group.label=label;group.append(...list.map(name=>new Option(STAT_LABELS[name],name)))
+   return group
+  }))
+  if(choices.includes(kept))select.value=kept
+ }
  select.disabled=$('statMin').disabled=$('addStatGoal').disabled=!choices.length
- $('statNow').textContent=choices.length?'目前 '+statSummary(item)+(choices===WEAPON_STATS?'。不含暴擊與角色加成。':'。'):'此基底缺少基礎數值，無法計算 DPS 或防禦。'
+ drawStatNow()
 }
+function drawStatNow(){
+ const item=current(),stat=$('statGoal').value,value=stat&&itemStat(item,stat)
+ $('statNow').textContent=!stat?'此基底缺少基礎數值，無法計算 DPS 或防禦。':'目前 '+(PSEUDO[stat]?showStat(stat,value):statSummary(item)+(WEAPON_STATS.includes(stat)?'。不含暴擊與角色加成':''))+'。'
+}
+$('statGoal').addEventListener('change',drawStatNow)
 $('addStatGoal').onclick=safe(()=>{
  const stat=$('statGoal').value,input=$('statMin')
  if(!statChoices(current()).includes(stat))throw Error('此裝備無法使用這個目標')
@@ -418,8 +429,8 @@ $('calc').onclick=safe(async()=>{
 $('settings').onclick=()=>$('config').showModal()
 $('guide').onchange=()=>{savePreferences();render()}
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())
-$('prices').innerHTML=names.map((n,k)=>k===3?'':'<label><span class="price-material">'+materialIcon(n)+esc(n)+'</span><input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
-function filterPrices(){$('priceNone').hidden=filterItems($('prices').children,searchTerms($('priceFind')),row=>row.querySelector('.price-material'))>0}
+$('prices').innerHTML=names.map((n,k)=>k===3?'':'<label'+(retiredCrafts.includes(n)?' hidden data-retired':'')+'><span class="price-material">'+materialIcon(n)+esc(n)+'</span><input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
+function filterPrices(){$('priceNone').hidden=filterItems([...$('prices').children].filter(row=>!('retired' in row.dataset)),searchTerms($('priceFind')),row=>row.querySelector('.price-material'))>0}
 liveSearch($('priceFind'),filterPrices)
 $('prices').oninput=e=>{
  const n=Number(e.target.id.slice(5))

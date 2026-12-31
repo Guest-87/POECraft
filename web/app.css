@@ -167,7 +167,7 @@ summary{cursor:pointer;color:var(--gold);padding:8px 5px}
 .target-values #tier{flex:2 1 201px}
 .target-values #min{flex:1 1 103px}
 .target-values:has(#tier.wide) #tier{flex-basis:100%}
-#add,#addStatGoal{border-style:dashed}#statGoalBox{margin-bottom:8px}
+#add,#addStatGoal{border-style:dashed}#statGoalBox{margin-bottom:8px}#statGoalBox .search-select{flex:2 1 201px;width:auto}#statGoalBox .target-values #statMin{flex:1 1 103px}
 dialog{width:500px;max-height:90vh;color:#e9ddca;padding:19px;border-color:#896735}
 dialog h2{margin:-19px -19px 14px}
 dialog::backdrop{background:#000b}
@@ -413,6 +413,7 @@ main.looking>#modLookup{display:flex;grid-column:1/-1}
 @media(max-width:1000px){.lookup-section,.lookup-halves{grid-template-columns:minmax(0,1fr)}.lookup-col.prefix,.lookup-col.suffix{grid-column:1}}
 .lookup-block{border-top:1px solid var(--edge);padding:9px 12px}
 .lookup-block>p{margin:3px 0 7px}
+.lookup-block>.lookup-slots{margin:6px 0 9px;font-size:17px;font-weight:700;line-height:1.5;color:#f2d5a4}
 .lookup-badge{display:inline-block;border:1px solid currentColor;border-radius:3px;padding:1px 6px;margin-right:6px;font-size:13px;color:#e3bc7c}
 .lookup-badge.prefix{color:#de8a68}.lookup-badge.suffix{color:#9da9d8}
 .lookup-block table{border-collapse:collapse;width:100%;max-width:720px;font-size:14px}

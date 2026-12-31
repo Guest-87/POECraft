@@ -116,15 +116,11 @@ assert(siphonChoice(once).reason.includes('腰帶'))
 const armed=withSocketSlots(rare('Gloves_str'),[{id:'Kolrs_Hunt',...SOCKETABLES.items.Kolrs_Hunt,...SOCKETABLES.pools.Gloves_str.Kolrs_Hunt,bound:false}]);assert(extractionChoice(armed).outcomes[0].run().destroyed);assert(extractionChoice(rare('Gloves_str')).reason)
 console.log('PASS '+upgrades+' upgraded enchantments, second corruption, sacrifice, siphoner and extraction')
 
-// D13：機會石與預兆、下一次結果預覽。
+// D13：機會石與預兆。悉妮蔻拉的髮絲已移除。
 const normal=create(baseOf('Belts'),82),[chance,safe,ancient]=chanceChoices(normal)
 near(sum(chance.outcomes),1);assert.equal(chance.run(()=>0).rarity,3);assert(chance.run(()=>.9).destroyed)
 assert.deepEqual(safe.items,['機會之兆','機會石']);assert.equal(safe.run(()=>.9).rarity,0);assert(!safe.run(()=>.9).destroyed)
 assert.deepEqual(ancient.items,['遠古之兆','機會石']);assert.equal(ancient.outcomes.length,1);assert(chanceChoices(belt).every(c=>c.reason))
-const seen=foresightChoice(plain).run(),items=['混沌石'],step=()=>roll(seen,5)
-const first=withForesight(seen,items,step),original=Math.random
-assert.deepEqual(withForesight(seen,items,step),first);assert.equal(Math.random,original);assert.throws(()=>withForesight(seen,items,()=>{throw Error('x')}));assert.equal(Math.random,original)
-const other=new Set([...Array(12)].map((_,n)=>JSON.stringify(withForesight({...seen,foresee:n},items,step).mods)));assert(other.size>1)
-assert(foresightChoice(seen).reason);assert.equal(foresightChoice(once).reason,'');assert(foresightChoice({...once,frozen:true}).reason)
-for(const name of [...vaalCraftNames,chanceOrb,...Object.values(chanceOmens),foresightLock])assert(extraCraftNames.includes(name),name)
-console.log('PASS chance orbs, omens and foreseen results')
+for(const name of [...vaalCraftNames,chanceOrb,...Object.values(chanceOmens)])assert(extraCraftNames.includes(name),name)
+assert(!extraCraftNames.includes('悉妮蔻拉的髮絲')&&retiredCrafts.includes('悉妮蔻拉的髮絲'))
+console.log('PASS chance orbs and omens')
