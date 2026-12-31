@@ -386,17 +386,29 @@ $('updateInstall').onclick=()=>{
 }
 $('assetCache').onclick=()=>bridge?.postMessage('assetCache')
 $('fetch').onclick=()=>{if(!bridge)return;$('fetch').disabled=true;bridge.postMessage('rates');$('source').textContent='正在讀取流亡2編年史…'}
-$('paste').onclick=()=>{
+let itemImportHandler=null
+function openItemImport(handler=null){
+ itemImportHandler=handler
  $('importText').value=''
  $('importError').hidden=true
  $('importDialog').showModal()
  $('importText').focus()
 }
+$('paste').onclick=()=>openItemImport()
+$('importDialog').addEventListener('close',()=>{itemImportHandler=null})
 $('importText').oninput=()=>{$('importError').hidden=true}
 $('importConfirm').onclick=()=>{
  try{
-  loadItem(parse($('importText').value))
-  $('importDialog').close()
+  const item=parse($('importText').value)
+  if(itemImportHandler){
+   const after=itemImportHandler(item)
+   itemImportHandler=null
+   $('importDialog').close()
+   after()
+  }else{
+   loadItem(item)
+   $('importDialog').close()
+  }
  }catch(error){
   $('importError').textContent=error.message
   $('importError').hidden=false

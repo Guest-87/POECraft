@@ -1,0 +1,35 @@
+'use strict'
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+for(const name of ['data','bases','socketables','engine','planner','abyss','advanced','craft-record'])
+ vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'),{filename:name+'.js'})
+initPools()
+const start={...create('鐵鍛脛甲',82),rarity:2}
+const [life,fire]=['IncreasedLife','FireResistance'].map(id=>naturalFamilies(start).find(f=>f.id===id))
+const mod=(family,value)=>({id:family.id,key:family.key,side:family.side,value,values:[value],tier:1,text:family.title+' '+value})
+const base={...start,mods:[mod(fire,42)]}
+const config={id:'one',name:'鞋',item:base,goals:[{key:life.key,min:140}],need:1,locked:base.mods,paid:2,time:42}
+assert.throws(()=>newCraftPlan({...config,goals:[]}),/目標/)
+assert.throws(()=>newCraftPlan({...config,paid:-1}),/實付/)
+const plan=newCraftPlan(config)
+const result={...base,mods:[mod(life,150),{...base.mods[0],tier:null}]}
+assert.deepEqual(craftRecordDiff(base,result),{added:[result.mods[0].text],removed:[],properties:[]})
+assert.deepEqual(craftActiveLocks(plan,result),[result.mods[1]])
+assert.equal(craftActiveLocks(plan,{...result,mods:[mod(fire,40)]}).length,0)
+const crafted=addCraftStep(plan,result,[['崇高石',1],['崇高石',2]],1.5,43)
+assert.deepEqual(craftPlanTotals(crafted),{crafting:1.5,unknown:0,knownTotal:3.5,exactTotal:3.5,materials:[['崇高石',3]]})
+assert.equal(craftCurrentItem(crafted),result)
+assert.throws(()=>addCraftStep(plan,{...result,level:81},[],null,43),/不同/)
+assert.throws(()=>addCraftStep(plan,result,[['崇高石',0]],null,43),/正整數/)
+assert.throws(()=>addCraftStep(plan,{...result,mods:[{text:'未知'}]},[],null,43),/未辨識/)
+const second=addCraftStep(crafted,result,[['無效石',1]],null,44)
+assert.deepEqual(second.steps[1].diff,{added:[],removed:[],properties:[]})
+assert.equal(craftPlanTotals(second).exactTotal,null)
+assert.equal(craftPlanTotals(second).knownTotal,3.5)
+assert.equal(craftPlanTotals(second).unknown,1)
+assert.equal(craftCurrentItem(undoCraftStep(crafted)),base)
+assert.equal(undoCraftStep(second).steps.length,1)
+assert.equal(second.steps.length,2)
+assert.equal(craftPlanTotals(addCraftStep(plan,result,[],0,43)).unknown,0)
+const corrupted={...result,corrupted:true,block:'已汙染'}
+assert(craftRecordDiff(result,corrupted).properties.includes('汙染 未汙染 → 已汙染'))
+console.log('PASS observed craft diffs, actual quantities, unknown vs free, preserved goals, locked affixes and undo')

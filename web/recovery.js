@@ -417,3 +417,133 @@ function solveKeepRepair(graph,horizon=9){
  }
  return {fee:0,penalty:0,swaps:0,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:root.cost,keep:true}
 }
+
+// Visits are per successful item for restart policies and per attempt for
+// keep-original policies. Retain that scale when grouping by step in a round.
+function repairStageUsage(flow,horizon){
+ const stages=new Map()
+ for(const {h,visits,a} of flow){
+  const step=horizon-h+1
+  if(!stages.has(step))stages.set(step,{step,visits:0,cost:0,usage:new Map()})
+  const stage=stages.get(step)
+  stage.visits+=visits
+  stage.cost+=visits*a.cost
+  for(const name of a.items)stage.usage.set(name,(stage.usage.get(name)||0)+visits)
+ }
+ return [...stages.values()].map(stage=>({...stage,usage:[...stage.usage]}))
+}
+
+// Aggregate arrivals to each (state, spend) during one round through the chosen
+// policy. A failed round includes the rebuild fee only when this policy restarts.
+function repairRoundCosts(policy){
+ const success=new Map(),failure=new Map()
+ const add=(map,key,p)=>map.set(key,(map.get(key)||0)+p)
+ let arrivals=new Map([[0,new Map([[0,1]])]]),expanded=0
+ for(let h=policy.horizon;h>0&&arrivals.size;h--){
+  const next=new Map()
+  for(const [state,spending] of arrivals){
+   const action=policy.layers[h][state]?.a
+   if(!action||!Number.isFinite(action.cost)||action.cost<0)return null
+   for(const [spent,mass] of spending){
+    const cost=spent+action.cost
+    for(const [to,p] of action.edges){
+     if(!(p>0)||mass===0)continue
+     if(++expanded>250000||!Number.isFinite(cost))return null
+     const weight=mass*p
+     if(to===-2)add(success,cost,weight)
+     else if(to>=0&&policy.layers[h-1][to]){
+      if(!next.has(to))next.set(to,new Map())
+      add(next.get(to),cost,weight)
+     }else add(failure,cost+(policy.keep?0:policy.fee),weight)
+    }
+   }
+  }
+  arrivals=next
+ }
+ const total=map=>[...map.values()].reduce((sum,p)=>sum+p,0)
+ if(Math.abs(total(success)-policy.p)>1e-8||Math.abs(total(success)+total(failure)-1)>1e-8)return null
+ return {success:[...success].sort(([a],[b])=>a-b),failure:[...failure].sort(([a],[b])=>a-b)}
+}
+
+function repairBudgetMetrics(policy,divine,limit){
+ if(!policy?.p||!(divine>0&&Number.isFinite(divine)))return {reason:'缺少補救方案或神聖石匯率'}
+ const costs=repairRoundCosts(policy)
+ if(!costs)return {reason:'補救結果展開超過計算範圍，無法估計達標預算'}
+ const quantileTargets=[.5,.9,.95]
+ const toDivine=cost=>Math.ceil(cost/divine*10000-1e-9)/10000
+ const keeps=policy.keep||!costs.failure.length
+ const failCost=costs.failure[0]?.[0]
+ if(keeps||costs.failure.length===1){
+  if(keeps)return {
+   quantiles:quantileTargets.map(q=>{
+    let mass=0
+    const entry=costs.success.find(([,p])=>(mass+=p)+1e-12>=q)
+    return entry?toDivine(entry[0]):null
+   }),
+   within:Number.isFinite(limit)?costs.success.reduce((sum,[cost,p])=>sum+(cost<=limit+1e-9?p:0),0):null
+  }
+  function chance(budget){
+   return costs.success.reduce((sum,[cost,p])=>{
+    if(cost>budget+1e-9)return sum
+    if(failCost===0)return sum+p/policy.p
+    const attempts=1+Math.floor((budget-cost+1e-9)/failCost)
+    return sum+(p/policy.p)*-Math.expm1(attempts*Math.log1p(-policy.p))
+   },0)
+  }
+  return {
+   quantiles:quantileTargets.map(q=>{
+    let low=-1,high=Math.max(1,Math.ceil(costs.success.at(-1)[0]/divine*10000))
+    while(high<=1e10&&chance(high*divine/10000)+1e-12<q)high*=2
+    if(high>1e10)return null
+    while(high-low>1){
+     const mid=Math.floor((low+high)/2)
+     if(chance(mid*divine/10000)+1e-12>=q)high=mid
+     else low=mid
+    }
+    return high/10000
+   }),
+   within:Number.isFinite(limit)?Math.min(1,chance(limit)):null
+  }
+ }
+
+ // Sample complete runs using the exact round outcomes. A geometric draw
+ // gives the number of failed rounds before success. No stall or over-budget
+ // sample is discarded, including on policies with very low success rates.
+ const samples=8192
+ let seed=789521
+ function random(){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0
+  return (seed+.5)/2**32
+ }
+ function sampler(rows){
+  let total=0
+  const cumulative=rows.map(([,p])=>total+=p)
+  return ()=>{
+   const x=random()*total
+   let lo=0,hi=cumulative.length-1
+   while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(x<cumulative[mid])hi=mid
+    else lo=mid+1
+   }
+   return rows[lo][0]
+  }
+ }
+ const success=sampler(costs.success),fail=sampler(costs.failure)
+ const logFailure=Math.log1p(-policy.p),observed=[]
+ let draws=0,hits=0
+ for(let n=0;n<samples;n++){
+  const count=Math.floor(Math.log(random())/logFailure)
+  draws+=count
+  if(draws>60000000)return {reason:'重試抽樣超過計算上限，無法估計達標預算'}
+  let amount=success()
+  for(let k=0;k<count;k++)amount+=fail()
+  if(amount<=limit+1e-9)hits++
+  observed.push(amount)
+ }
+ observed.sort((a,b)=>a-b)
+ return {
+  quantiles:quantileTargets.map(q=>toDivine(observed[Math.ceil(samples*q)-1])),
+  within:Number.isFinite(limit)?hits/samples:null,samples
+ }
+}

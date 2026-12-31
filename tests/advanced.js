@@ -91,3 +91,18 @@ function enumerate(b,n=0){
 for(let b=0;b<16;b++)assert.equal(retryStats(pair,b,1).within,enumerate(b))
 assert.equal(retryStats(pair,10,1).expected,23)
 console.log('PASS capacity, fracture rebuild, budget and exhaustive two-stage retries')
+
+const inputs=[{p:.25,items:['破裂石']}]
+const market={'破裂石':2}
+assert.deepEqual(routeBudgetMetrics(inputs,market,1,3,true,7),{
+ quantiles:[12,42,52],within:7/16
+})
+assert.deepEqual(routeBudgetMetrics(inputs,market,1,null,false,7),{
+ quantiles:[null,null,null],within:.25
+})
+assert.match(routeBudgetMetrics(inputs,{},1,0,true,10).reason,/破裂石/)
+assert.match(routeBudgetMetrics(inputs,market,1,null,true,10).reason,/重建費/)
+assert.deepEqual(routeBudgetMetrics([
+ {p:1,items:[]},{p:.5,items:['崇高石'],recovery:99,recoveryItems:['無效石']}
+],{'崇高石':1,'無效石':2},1,null,false,4),{quantiles:[1,10,13],within:.75})
+console.log('PASS budget quantiles, conditional local recovery, missing prices and impossible thresholds')
