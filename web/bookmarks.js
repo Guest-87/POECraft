@@ -11,6 +11,7 @@ function readBookmarks(){
  if(!raw)return {version:1,folders:[{id:FAVORITES_FOLDER,name:'我的最愛'}],entries:[]}
  const data=JSON.parse(raw)
  if(data.version!==1||!Array.isArray(data.folders)||!Array.isArray(data.entries)||!data.folders.some(f=>f.id===FAVORITES_FOLDER))throw Error('書籤資料無法讀取')
+ for(const entry of data.entries)if(typeof repairPobSockets==='function')entry.item=repairPobSockets(entry.item)
  return data
 }
 

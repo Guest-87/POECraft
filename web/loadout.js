@@ -25,7 +25,8 @@ function loadoutReport(entries,{level=null,maji=false}={}){
  for(const entry of entries){
   bySlot.set(entry.slot,[...(bySlot.get(entry.slot)||[]),entry])
   const slots=socketSlots(entry.item)
-  if(!slots||slots.some(s=>s&&!s.id))unknown.push(entry.name+'：插槽內容待確認')
+  if(!slots)unknown.push(entry.name+'：插槽內容待確認')
+  for(const slot of (slots||[]).filter(s=>s&&!s.id))unknown.push(entry.name+'：無法辨識鑲嵌物「'+(slot.name==='鑲嵌物待確認'?slot.effect.replace(/\n/g,' ／ '):slot.name)+'」')
   for(const socket of (slots||[]).filter(s=>s?.id))sockets.push({entry,socket})
  }
  for(const [slot,list] of bySlot){
@@ -41,7 +42,7 @@ function loadoutReport(entries,{level=null,maji=false}={}){
  }
  for(const {key,max,rows} of limited.values())if(rows.length>max)
   problems.push('「'+key+'」全身僅限 '+max+' 個，目前 '+rows.length+' 個：'+rows.map(r=>r.entry.name+'（'+r.socket.name+'）').join('、')+'。這些裝備會失效。')
- const required=sockets.map(r=>({...r,level:SOCKETABLES.items[r.socket.id]?.level||1})).sort((a,b)=>b.level-a.level)[0]
+ const required=sockets.map(r=>({...r,level:SOCKETABLES.items[r.socket.id]?.level||r.socket.level||1})).sort((a,b)=>b.level-a.level)[0]
  if(required&&level!=null&&required.level>level)problems.push('角色等級 '+level+' 不足，'+required.entry.name+'的'+required.socket.name+'需要等級 '+required.level)
  const counts={
   runes:sockets.filter(r=>/Rune$/.test(loadoutKind(r.socket)||'')).length,

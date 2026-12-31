@@ -264,6 +264,39 @@ function pobAffixes(item,lines,expected){
 }
 
 const pobStatus=text=>({'corrupted':'已汙染','twice corrupted':'已二次汙染','mirrored':'已鏡像','sanctified':'已聖化','unidentified':'未鑑定'})[text.toLowerCase()]||text
+// 鑲嵌物資料：一般增幅取自 SOCKETABLES，深淵之眼與渡鴉碎片取自詞綴查詢的資料。
+function pobAugment(base,name){
+ const slug=baseMap[base],same=row=>englishBaseText(row.english||'')===englishBaseText(name)
+ const found=Object.entries(globalThis.SOCKETABLES?.items||{}).find(([,row])=>same(row))
+ if(found){
+  const rule=globalThis.SOCKETABLES.pools[slug]?.[found[0]]
+  return rule?{id:found[0],...found[1],...rule}:{name:found[1].name,effect:'效果待確認'}
+ }
+ const extra=Object.entries(globalThis.MOD_EXTRA?.augments||{}).find(([,row])=>same(row))
+ if(!extra)return {name,effect:'效果待確認'}
+ const {effects,...row}=extra[1],rule=effects.find(e=>e.slugs.includes(slug))
+ return rule?{id:extra[0],...row,bound:row.kind==='CongealedMist',effect:rule.effect}:{name:row.name,effect:'效果待確認'}
+}
+// 有些 POB 會把裝備賦予的技能也列成 Rune，例如 Raise Shield。那不是鑲嵌物。
+function pobGrantedSkills(lines){
+ return new Set(lines.map(text=>text.match(/^(?:Grants? Skill|賦予技能)\s*[:：]\s*(?:(?:Level|等級)\s*\d+\s+)?(.+)$/i)?.[1].trim()).filter(Boolean))
+}
+// 修正 v0.1.4 匯入的書籤：移除誤列為鑲嵌物的技能，並補上後來能辨識的鑲嵌物。
+function repairPobSockets(item){
+ const pending=slot=>slot&&!slot.id&&slot.effect==='效果待確認'
+ if(!Array.isArray(item?.sockets)||!item.sockets.some(pending)||!Array.isArray(item.extra))return item
+ const skills=pobGrantedSkills(item.extra),limit=baseSocketLimit(item.base)
+ const translated=name=>Object.hasOwn(globalThis.IMPLICITS?.skills||{},name)?IMPLICITS.skills[name]:name
+ let spare=Math.max(0,item.sockets.length-limit),changed=false
+ const slots=item.sockets.flatMap(slot=>{
+  if(!pending(slot))return [slot]
+  if(skills.has(slot.name)||skills.has(translated(slot.name))){changed=true;return spare-->0?[]:[null]}
+  const found=pobAugment(item.base,slot.name)
+  if(!found.id)return [slot]
+  changed=true;return [found]
+ })
+ return changed?withSocketSlots(item,slots):item
+}
 // 傳回裝備與需要讓使用者知道的事項。
 function pobItem(raw){
  if(raw.length>POB_LIMIT.itemText)throw Error('裝備文字過長')
@@ -292,17 +325,17 @@ function pobItem(raw){
  const quality=Number(fields.catalystquality)||Number(fields.quality)||0
  if(quality>0&&quality<=100)item=setQuality(item,quality,Number(fields.catalystquality)?pobCatalysts.find(([pattern])=>pattern.test(fields.catalyst||''))?.[1]||null:null)
  // POB 直接列出鑲嵌物名稱，效果採本機資料，不採用合併後的數值。
- const count=Math.min(10,Math.max((fields.sockets||'').split(/\s+/).filter(Boolean).length,data.runes.filter(name=>name!=='None').length))
+ const granted=pobGrantedSkills(body.map(line=>line.text))
+ const runes=data.runes.filter(name=>!granted.has(name)),skillOnly=runes.length<data.runes.length&&!runes.some(name=>name!=='None')&&!baseSocketLimit(item.base)
+ const count=skillOnly?0:Math.min(10,Math.max((fields.sockets||'').split(/\s+/).filter(Boolean).length,runes.filter(name=>name!=='None').length))
  let socketsKnown=true
  if(count){
-  const rules=globalThis.SOCKETABLES?.pools?.[baseMap[item.base]]||{},all=Object.entries(globalThis.SOCKETABLES?.items||{})
   const slots=Array.from({length:count},(_,n)=>{
-   const name=data.runes[n]
+   const name=runes[n]
    if(!name||name==='None')return null
-   const found=all.find(([,row])=>englishBaseText(row.english||'')===englishBaseText(name))
-   if(found&&rules[found[0]])return {id:found[0],...found[1],...rules[found[0]]}
-   socketsKnown=false;notes.push('鑲嵌物效果待確認：'+(found?.[1].name||name))
-   return {name:found?.[1].name||name,effect:'效果待確認'}
+   const slot=pobAugment(item.base,name)
+   if(!slot.id){socketsKnown=false;notes.push('鑲嵌物效果待確認：'+slot.name)}
+   return slot
   })
   item=withSocketSlots(item,slots)
  }

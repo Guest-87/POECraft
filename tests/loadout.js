@@ -26,5 +26,5 @@ const foxed=[wear('胸甲','Body_Armours_str',['狐狸魔偶',idolName]),wear('�
 assert.deepEqual(loadoutReport(foxed).bonded.filter(b=>b.active).map(b=>b.text.split('：')[0]),['胸甲 · '+idolName])
 assert(loadoutReport(foxed,{maji:true}).bonded.every(b=>b.active))
 const unclear=wear('手套','Gloves_str',null);unclear.item.extra=[...unclear.item.extra.filter(t=>!t.startsWith('插槽：')),'插槽：待確認'];unclear.item.sockets=undefined
-assert.equal(loadoutReport([unclear]).unknown.length,1)
+assert.deepEqual(loadoutReport([unclear]).unknown,['手套：插槽內容待確認'])
 console.log('PASS character limits, shared caps, cross-item scaling, bonded activation and unknown sockets')
