@@ -15,10 +15,10 @@ function layout(plan,targets,route=false){
 $('backOdds').onclick=()=>layout(false,false)
 $('history').onclick=()=>$('record').showModal()
 function refreshBaseSockets(value=+$('baseSockets').value){
- const select=$('baseSockets'),limit=baseSocketLimit(selectedBase)
+ const select=$('baseSockets'),limit=baseSocketLimit(selectedBase)?MAX_SOCKETS:0
  select.replaceChildren(...Array.from({length:limit+1},(_,n)=>new Option(String(n),String(n))))
  select.value=String(Math.min(value,limit))
- select.disabled=!limit
+ $('baseSocketLabel').hidden=!limit
 }
 $('baseQualityType').replaceChildren(...catalystTypes.map(c=>new Option(c.label,c.tag)))
 function filterBases(){
@@ -27,10 +27,10 @@ function filterBases(){
  $('baseQuality').max=qualityLimit(base);$('baseQuality').disabled=!kind
  if(+$('baseQuality').value>+$('baseQuality').max)$('baseQuality').value=$('baseQuality').max
  $('baseQualityTypeLabel').hidden=!['catalyst','refined'].includes(kind)
- const term=$('lookup').value.trim(),type=$('defence').value,part=$('part').value
- const list=Object.keys(baseMap).filter(n=>(!part||basePart(baseMap[n])===part)&&(!type||baseMap[n]===type)&&n.includes(term))
+ const terms=searchTerms($('lookup')),type=$('defence').value,part=$('part').value
+ const list=Object.keys(baseMap).filter(n=>(!part||basePart(baseMap[n])===part)&&(!type||baseMap[n]===type)&&searchMatches(n,terms))
  $('baseCount').textContent=list.length+' 種'
- $('baseList').innerHTML=list.map(n=>'<button data-base="'+esc(n)+'" class="'+(n===selectedBase?'active':'')+'">'+bootIcon(n)+'<span>'+esc(n)+(specialBases.has(n)?'<small> · 特殊基底</small>':'')+'</span></button>').join('')||'<p>查無符合的基底</p>'
+ $('baseList').innerHTML=list.map(n=>'<button data-base="'+esc(n)+'" class="'+(n===selectedBase?'active':'')+'">'+bootIcon(n)+'<span>'+searchHighlight(n,terms)+(specialBases.has(n)?'<small> · 特殊基底</small>':'')+'</span></button>').join('')||'<p>查無符合的基底</p>'
  $('startBase').disabled=!list.includes(selectedBase)
  $('startBase').textContent=$('startBase').disabled?'請選擇基底':'建立 '+selectedBase
 }
@@ -39,11 +39,11 @@ function syncBase(item){
  $('baseLevel').value=item.level
  $('baseQuality').value=qualityState(item).amount
  $('baseQualityType').value=qualityState(item).tag||'life'
- refreshBaseSockets(emptySocketCount(item)||0)
+ refreshBaseSockets(socketSlots(item)?.length||0)
  if(selectedBase){
   $('part').value=basePart(baseMap[item.base]);refreshDefences()
   if($('defence').value&&$('defence').value!==baseMap[item.base])$('defence').value=''
-  if(!selectedBase.includes($('lookup').value.trim()))$('lookup').value=''
+  if(!searchMatches(selectedBase,searchTerms($('lookup'))))$('lookup').value=''
  }
  filterBases()
  const active=$('baseList').querySelector('.active')
@@ -63,7 +63,7 @@ function refreshDefences(){
  refreshDefences()
  $('part').onchange=()=>{refreshDefences();selectedBase='';filterBases()}
 $('defence').onchange=filterBases
-$('lookup').oninput=filterBases
+liveSearch($('lookup'),filterBases)
 $('baseList').onclick=e=>{
  const b=e.target.closest('[data-base]')
  if(!b)return
@@ -71,7 +71,7 @@ $('baseList').onclick=e=>{
  filterBases()
 }
 $('startBase').onclick=safe(()=>{
- let item=create(selectedBase,+$('baseLevel').value);const sockets=+$('baseSockets').value,quality=+$('baseQuality').value
+ let item=create(selectedBase,+$('baseLevel').value);const sockets=baseSocketLimit(selectedBase)?+$('baseSockets').value:0,quality=+$('baseQuality').value
  const material=qualityMaterial(item)
  if(material&&(!Number.isInteger(quality)||quality<0||quality>qualityLimit(item)))throw Error('品質超出基底可設定範圍')
  if(material&&quality)item=setQuality(item,quality,['catalyst','refined'].includes(material)?$('baseQualityType').value:null)
@@ -79,12 +79,10 @@ $('startBase').onclick=safe(()=>{
  loadItem(item)
 })
 function filterMods(){
- const term=$('findMod').value.trim()
- const list=[...$('odds').querySelectorAll('details')]
- for(const el of list)el.hidden=!el.querySelector('summary span').textContent.includes(term)
- $('noMatch').hidden=!list.length||list.some(el=>!el.hidden)
+ const list=[...$('odds').querySelectorAll('details,.corruption-result')]
+ $('noMatch').hidden=!list.length||filterItems(list,searchTerms($('findMod')),el=>el.querySelector('summary span')||el)>0
 }
-$('findMod').oninput=filterMods
+liveSearch($('findMod'),filterMods)
 function currencyCard(name,kind='material'){
  const info=globalThis.CURRENCY_INFO?.[name]
  const properties=info?.properties||[]
@@ -102,6 +100,9 @@ function updatePreview(i){
  $('past').textContent=log.length?$('past').textContent:'尚無模擬紀錄'
  filterMods()
 }
+// 選項少且固定的選單（稀有度、階級、數量、計價通貨）維持一般下拉。
+searchSelect($('family'),$('findGoal'))
+for(const id of ['part','defence','baseQualityType','instillGoal','customBaseName','customAffix','socketJewelName','craftPlanList','craftResultCurrency','bookmarkFolder','bookmarkSlot'])searchSelect($(id))
 loadItem(create('鐵鍛脛甲',82))
 msg('台服 · 1.0.0')
 
@@ -135,9 +136,9 @@ $('openCustomBase').onclick=()=>{
  menu.value=selectedBase||current().base
  $('customLevel').value=$('baseLevel').value
  $('customRarity').value='2'
- let affixes=[]
+ let affixes=[],sockets=menu.value===selectedBase&&baseSocketLimit(selectedBase)?Array(+$('baseSockets').value).fill(null):[]
  let read
- function item(){return customBase(menu.value,+$('customLevel').value,+$('customRarity').value,affixes)}
+ function item(){return customBase(menu.value,+$('customLevel').value,+$('customRarity').value,affixes,sockets)}
  function refresh(){
   try{
    const preview=item(),choices=customBaseChoices(preview)
@@ -162,11 +163,37 @@ $('openCustomBase').onclick=()=>{
    $('addCustomAffix').disabled=$('applyCustomBase').disabled=true
   }
  }
- for(const field of [menu,$('customLevel'),$('customRarity')])field.onchange=()=>{affixes=[];refresh()}
+ // 更換符文後，保留仍然合法的詞綴。
+ function keepAffixes(){
+  const kept=[]
+  for(const affix of affixes)try{customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...kept,affix],sockets);kept.push(affix)}catch{}
+  affixes=kept
+ }
+ function drawSockets(){
+  const available=customAugments(menu.value)
+  $('customSocketLabel').hidden=!baseSocketLimit(menu.value)
+  $('customSockets').replaceChildren(...Array.from({length:MAX_SOCKETS+1},(_,n)=>new Option(String(n),String(n))))
+  $('customSockets').value=String(sockets.length)
+  $('customAugments').replaceChildren(...sockets.map((id,index)=>{
+   const label=document.createElement('label'),select=document.createElement('select')
+   label.textContent='插槽 '+(index+1)+' '
+   select.append(new Option('空插槽',''),...available.map(r=>new Option(r.name+' · '+r.effect.replace(/\n/g,' ／ '),r.id)))
+   select.value=id||''
+   select.onchange=()=>{sockets[index]=select.value||null;keepAffixes();refresh()}
+   label.append(select);searchSelect(select)
+   return label
+  }))
+ }
+ $('customSockets').onchange=()=>{
+  const size=+$('customSockets').value
+  sockets=Array.from({length:size},(_,n)=>sockets[n]||null);keepAffixes();drawSockets();refresh()
+ }
+ menu.onchange=()=>{affixes=[];sockets=[];drawSockets();refresh()}
+ for(const field of [$('customLevel'),$('customRarity')])field.onchange=()=>{affixes=[];refresh()}
  $('addCustomAffix').onclick=()=>{
   try{
    const affix=read()
-   customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...affixes,affix])
+   customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...affixes,affix],sockets)
    affixes.push(affix)
    refresh()
   }catch(error){$('customError').textContent=error.message}
@@ -177,6 +204,7 @@ $('openCustomBase').onclick=()=>{
    $('customBaseDialog').close()
   }catch(error){$('customError').textContent=error.message}
  }
+ drawSockets()
  refresh()
  $('customBaseDialog').showModal()
 }

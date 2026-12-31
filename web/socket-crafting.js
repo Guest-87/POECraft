@@ -1,5 +1,36 @@
 'use strict'
 
+// 巧匠石可開到的插槽數。有些裝備原本就更多，自製基底一律可選到 5 個（使用者 2026-12-31 決定）。
+const MAX_SOCKETS=5
+function baseSocketLimit(base){
+ const type=baseMap[base]||''
+ if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave|Talisman/i.test(type))return 2
+ if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Sceptre|Trap|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
+ return 0
+}
+const baseAugments=base=>Object.entries(globalThis.SOCKETABLES?.pools?.[baseMap[base]]||{}).map(([id,r])=>({...r,...SOCKETABLES.items[id],id}))
+const jewelSocketAugment='Cadigans_Epiphany'
+const isUpgradeAugment=r=>r.id==='Artificers_Rune'||r.effect==='升級插槽中的符文'
+const isStructuralAugment=r=>r.id!=='Serles_Triumph'&&/允許\+1條(?:前綴|後綴)|詞綴.*(?:轉換|轉化)|Transforms.*modifiers/i.test(r.effect+' '+r.english)
+// 可留在插槽內的增幅。升級符文與珠寶插槽轉換使用後不會留下，效果待核對者也不列入。
+const customAugments=base=>baseAugments(base).filter(r=>!isUpgradeAugment(r)&&r.id!==jewelSocketAugment&&(aldurElements[r.id]||!isStructuralAugment(r)))
+// ids 每格一項，空插槽為 null。
+function withCustomSockets(item,ids){
+ if(!ids.length)return item
+ if(!baseSocketLimit(item.base))throw Error('此部位沒有插槽')
+ if(ids.length>MAX_SOCKETS)throw Error('最多 '+MAX_SOCKETS+' 個插槽')
+ const available=customAugments(item.base)
+ const slots=ids.map(id=>{
+  if(!id)return null
+  const augment=available.find(r=>r.id===id)
+  if(!augment)throw Error('此部位無法鑲嵌所選增幅')
+  return augment
+ })
+ const repeated=slots.find((slot,n)=>slot?.unique&&slots.findIndex(s=>s?.id===slot.id)!==n)
+ if(repeated)throw Error('同一件裝備只能鑲嵌一個'+repeated.name)
+ return withSocketSlots(item,slots)
+}
+
 // 職業詞綴的 id 即互斥群組，key 保留原名稱，已存的目標不受影響。
 const chronomancyGroups={ChronomancyDuration:'SkillEffectDuration',ChronomancyCooldown:'CooldownRecovery',ChronomancySprint:'MovementVelocityWhileSprinting',ChronomancyCharges:'ChargeChanceToNotConsume',ChronomancyDebuffExpiry:'DebuffTime'}
 // 台服 1.0 PoE2DB Uhtreds_Sidereus，僅收錄效果範圍與物等。
@@ -334,19 +365,20 @@ function isRavenTouched(item){
 }
 
 function customBaseChoices(item){
- return naturalFamilies(item).flatMap(family=>{
+ return [...naturalFamilies(item),...socketFamilies(item)].flatMap(family=>{
   const capacity=item.rarity===2?rareCap(item,family.side):item.rarity
   if(count(item,family.side)>=capacity||item.mods.some(mod=>modGroupConflict(mod,family)))return []
   return family.tiers.filter(tier=>tier.ilvlReq<=item.level&&tier.weight>0).map(tier=>({family,tier}))
  })
 }
 
-function customBase(base,level,rarity,affixes){
+function customBase(base,level,rarity,affixes,sockets=[]){
  if(!baseMap[base])throw Error('請選擇支援的基底')
  let item=create(base,level)
  if(item.block)throw Error(item.block)
  if(![0,1,2].includes(rarity)||rarity===2&&magicOnly(baseMap[base]))throw Error('此基底不支援所選稀有度')
- item={...item,rarity}
+ // 先鑲嵌再加詞綴，職業符文帶來的詞綴才能選。
+ item=withCustomSockets({...item,rarity},sockets)
  for(const {key,tierNumber,values} of affixes){
   const choice=customBaseChoices(item).find(({family,tier})=>family.key===key&&tier.displayTier===tierNumber)
   if(!choice)throw Error('此詞綴與物等、位置或同組詞綴衝突')
@@ -362,13 +394,6 @@ function previewSocketedJewel(item,jewel){
  const extra=item.extra.filter(line=>!line.startsWith('珠寶插槽：'))
  const socketedJewel=jewel?{base:jewel.base,name:jewel.name,mods:jewel.mods.map(mod=>({...mod}))}:null
  return {...item,socketedJewel,extra:[...extra,'珠寶插槽：'+(jewel?(jewel.name||jewel.base):'空')]}
-}
-
-function baseSocketLimit(base){
- const type=baseMap[base]||''
- if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave|Talisman/i.test(type))return 2
- if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Sceptre|Trap|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
- return 0
 }
 
 // 規劃用：這件裝備鑲入指定符文需要的材料與鑲後狀態。插槽綁定的符文鑲上後不能取下或替換。

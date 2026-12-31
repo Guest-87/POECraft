@@ -79,7 +79,6 @@ function loadItem(item){
  // 舊書籤可能存有換界石。
  if(waystoneBase(item.base))item={...item,block:waystoneNotice}
  historyItems=[item];historyLocks=[[]];goals=[];locked=[];log=[];need=1;action=null
- $('findGoal').value=''
  $('family').value=''
  filterFamilies();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
@@ -90,7 +89,6 @@ function goalRuneNote(item,g){
 }
 function filterFamilies(){
  const select=$('family'),selected=select.value
- const terms=$('findGoal').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
  const groups=new Map()
  rows().forEach((f,n)=>{
   const side=sideName[f.side]
@@ -98,8 +96,6 @@ function filterFamilies(){
   const rune=f.socketCraft?runeForGoal(current(),f.key):null
   const category=(rune?'符文':f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
   const label='【'+category+'】'+f.title+(rune&&!hasSocketAugment(current(),rune.id)?'（需鑲 '+rune.name+'）':'')
-  const search=[label,f.name,f.id,...f.tiers.map(t=>t.statText)].join(' ').toLowerCase()
-  if(!terms.every(term=>search.includes(term)))return
   if(!groups.has(category))groups.set(category,[])
   groups.get(category).push(new Option(label,String(n)))
  })
@@ -150,7 +146,6 @@ function modTierLabel(mod,item=current()){
  }
  return marker?marker+(tier&&!mod.crafted?' '+tier:''):tier||'待核'
 }
-$('findGoal').oninput=filterFamilies
 $('family').onchange=tiers
 function renderCurrencyBill(){
  const usage=new Map()
@@ -284,9 +279,9 @@ $('add').onclick=safe(()=>{
  need=goals.length;$('min').value='';render();msg('目標已新增')
 })
 function drawInstillGoal(){
- const available=instillChoices(current()).length>0,list=$('instillGoalList')
+ const available=instillChoices(current()).length>0,list=$('instillGoal')
  $('instillGoalBox').hidden=!available
- if(available&&!list.children.length)list.append(...[...new Set(INSTILLS.map(r=>r.name))].map(name=>new Option('',name)))
+ if(available&&!list.options.length)list.append(new Option('選擇核心天賦…',''),...[...new Set(INSTILLS.map(r=>r.name))].map(name=>new Option(name,name)))
 }
 // 武器與防具可用計算後的總值作為目標。
 function drawStatGoal(){
@@ -308,7 +303,7 @@ $('addStatGoal').onclick=safe(()=>{
  need=goals.length;input.value='';render();msg('目標已新增')
 })
 $('addInstillGoal').onclick=safe(()=>{
- const name=$('instillGoal').value.trim(),recipes=INSTILLS.filter(r=>r.name===name).map(r=>r.items)
+ const name=$('instillGoal').value,recipes=INSTILLS.filter(r=>r.name===name).map(r=>r.items)
  if(!recipes.length)throw Error('請從清單選擇滴注核心天賦')
  if(goals.some(g=>g.instill))throw Error('一次只能規劃一個滴注目標，請先移除原目標')
  goals.push({key:'instill|'+name,instill:name,recipes,title:'滴注 '+name,side:'instill',min:0,tier:0})
@@ -400,6 +395,8 @@ $('settings').onclick=()=>$('config').showModal()
 $('guide').onchange=()=>{savePreferences();render()}
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 $('prices').innerHTML=names.map((n,k)=>k===3?'':'<label><span class="price-material">'+materialIcon(n)+esc(n)+'</span><input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
+function filterPrices(){$('priceNone').hidden=filterItems($('prices').children,searchTerms($('priceFind')),row=>row.querySelector('.price-material'))>0}
+liveSearch($('priceFind'),filterPrices)
 $('prices').oninput=e=>{
  const n=Number(e.target.id.slice(5))
  prices[n]=+e.target.value>0?+e.target.value:null

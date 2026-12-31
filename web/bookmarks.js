@@ -132,10 +132,20 @@ function renderBookmarkLibrary(){
   }
   contents.append(group)
  }
+ filterBookmarks()
 }
+function filterBookmarks(){
+ const terms=searchTerms($('bookmarkFind'))
+ for(const group of $('bookmarkContents').querySelectorAll('.bookmark-slot')){
+  const shown=filterItems(group.querySelectorAll('.bookmark-entry'),terms,entry=>entry.querySelector('.bookmark-load'))
+  group.hidden=!!terms.length&&!shown
+ }
+}
+liveSearch($('bookmarkFind'),filterBookmarks)
 
 $('browseBookmarks').onclick=()=>{
  bookmarkError('bookmarkError',null)
+ $('bookmarkFind').value=''
  $('bookmarkDialog').showModal()
  try{renderBookmarkLibrary()}catch(error){bookmarkError('bookmarkError',error)}
 }

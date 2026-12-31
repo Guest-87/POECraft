@@ -279,7 +279,12 @@ async function showRepair(event){
    '<p>本方案排序時每次換底額外計入 '+divineMoney(r.penalty)+'，顯示支出已扣除此偏好權重。工藝次數按每步一次，未計更換基底。</p>'+
    (graph.search?'<p>已展開 '+graph.search.expanded+' 個狀態。'+(graph.search.converged?'搜尋已收斂，未展開狀態對成本的影響估計在 1% 內。':'搜尋未收斂，再擴大搜尋可能找到更低成本。')+'</p>':'')+
    (graph.truncated?'<p>部分補救狀態達到 '+(graph.stateLimit||15000)+' 個搜尋上限，按'+(keep?'停止':'換底')+'估算。</p>':'')+(graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
-  if(saleRows.length){$('salvageSearch').value=saleQuery;updateSaleOptions()}
+  searchSelect($('repairOutcome'))
+  if(saleRows.length){
+   $('salvageSearch').value=saleQuery
+   liveSearch($('salvageSearch'),()=>{saleQuery=$('salvageSearch').value;salePage=0;updateSaleOptions()})
+   updateSaleOptions()
+  }
   showRepairBudgetResult(budgetResults.get(selected))
  }
  function showRepairBudgetResult(result){
@@ -319,8 +324,8 @@ async function showRepair(event){
  }
  function updateSaleOptions(){
   if(!$('salvageOutcome'))return
-  const query=saleQuery.trim().toLowerCase(),pageSize=100
-  const filtered=saleRows.map((row,n)=>({row,n})).filter(({row})=>row.label.toLowerCase().includes(query))
+  const terms=searchTerms(saleQuery),pageSize=100
+  const filtered=saleRows.map((row,n)=>({row,n})).filter(({row})=>searchMatches(row.label,terms))
   const pages=Math.max(1,Math.ceil(filtered.length/pageSize))
   salePage=Math.min(salePage,pages-1)
   $('salvageOutcome').innerHTML='<option value="">選擇失敗結果…</option>'+filtered.slice(salePage*pageSize,(salePage+1)*pageSize).map(({row:t,n})=>'<option value="'+n+'">'+esc(t.label)+' · 預期出售 '+formatQuantity(t.count)+' 次'+(repairEstimates.has(t.key)?' · '+formatDivineCost(repairEstimates.get(t.key).price):t.estimate!=null?' · 掛單估價 '+divineMoney(t.estimate):' · 未估價')+'</option>').join('')
@@ -347,9 +352,6 @@ async function showRepair(event){
   }else if(e.target.id==='clearSalvage'){
    repairEstimates.clear();safe(showRepair)(true)
   }
- }
- box.oninput=e=>{
-  if(e.target.id==='salvageSearch'){saleQuery=e.target.value;salePage=0;updateSaleOptions()}
  }
  box.onchange=e=>{
   if(e.target.id==='repairOutcome'&&e.target.value!==''){trail.push(+e.target.value);draw()}
