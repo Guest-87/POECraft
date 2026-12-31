@@ -182,7 +182,7 @@ function renderCombatAdvice(plan){
    '<p>這一步 '+esc(cost==null?'未計價':formatDivineCost(cost))+(odds?'　·　達標 '+pct(odds.done)+'　·　多中一個目標 '+pct(odds.gain)+'　·　失去目標 '+pct(odds.lose):'')+'</p>'+
    (swap?'':stepNotesHtml(result.repair.action)+(bone?'<p>揭露時優先選目標詞。沒有目標詞時選哪一條，匯入後會說明該留或該洗。</p>':'')+(removal?'<p>這一步可能洗掉正在卡位的詞，平均花費已計入這個風險。</p>':'')):
    '<p>'+esc(result.repairReason?'補救'+result.repairReason+'。':'請核對物品等級、同組衝突與行情。')+'</p>')+
-  '<div class="route-overall"><div><small>繼續補救平均還要</small><b>'+(result.repair?esc(divineMoney(result.repair.cost)):'無可用方法')+'</b>'+(result.repair?'<small>這件直接做到達標的機率 '+pct(result.repair.chance)+(result.best?'，做壞改買的費用已計入':'')+'</small>':'')+'</div>'+
+  '<div class="route-overall"><div><small>'+(result.repair&&!result.best&&result.repair.chance<.995?'做到達標或做壞為止，平均會花':'繼續補救平均還要')+'</small><b>'+(result.repair?esc(divineMoney(result.repair.cost)):'無可用方法')+'</b>'+(result.repair?'<small>這件直接做到達標的機率 '+pct(result.repair.chance)+(result.best?'，做壞改買的費用已計入':'')+'</small>':'')+'</div>'+
   '<div><small>賣掉換購平均還要</small><b>'+(result.best?esc(divineMoney(result.swapCost)):'沒有可比較的來源')+'</b>'+(result.best?'<small>買入及續作 '+esc(divineMoney(result.restart))+' − 售價 '+esc(sale.price==null?'未知，以 0 計':divineMoney(sale.price))+'</small>':'<small>查詢市集，或填寫同基底白底價</small>')+'</div></div>'+
   (result.verdict==='close'?'<p>兩者差距在估計誤差內。</p>':'')+
   (result.best&&swap?'<p>換購對象　'+esc(result.best.label||result.best.item.mods.map(m=>m.text).join('、')||result.best.item.base)+'，'+esc(divineMoney(result.best.price))+'</p>':'')+
