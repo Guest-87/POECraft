@@ -53,6 +53,34 @@ function populateBookmarkFolders(data,selected){
  menu.value=data.folders.some(f=>f.id===selected)?selected:FAVORITES_FOLDER
 }
 
+function renderLoadout(folder,entries){
+ const box=document.createElement('section'),worn=entries.filter(e=>e.equipped)
+ box.id='loadoutPanel';box.className='card'
+ const add=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;box.append(node);return node}
+ add('b','角色配裝檢查 · 裝備中 '+worn.length+' 件')
+ const level=document.createElement('input'),maji=document.createElement('input')
+ level.type='number';level.min=1;level.max=100;level.step=1;level.value=folder.level??'';level.placeholder='選填';level.dataset.loadout='level'
+ maji.type='checkbox';maji.checked=!!folder.maji;maji.dataset.loadout='maji'
+ add('label','角色等級 ').append(level)
+ add('label','').append(maji,' 已配置聖賢智慧（薩滿）')
+ if(!worn.length){add('p','勾選下方書籤的「裝備中」，即可檢查全身限制與跨裝備效果。');return box}
+ const report=loadoutReport(worn,{level:folder.level??null,maji:!!folder.maji})
+ if(report.problems.length)for(const text of report.problems)add('p',text,'warn')
+ else add('p','未發現全身限制衝突。','ok')
+ for(const text of report.unknown)add('p',text,'warn')
+ add('p','符文 '+report.counts.runes+' 個 · 魔偶 '+report.counts.idols+' 個 · 已汙染裝備 '+report.counts.corrupted+' 件'+(report.required>1?' · 增幅需求等級 '+report.required:''))
+ for(const text of report.effects)add('p',text)
+ for(const [active,title] of [[true,'生效的命定效果'],[false,'未生效的命定效果（需要聖賢智慧）']]){
+  const rows=report.bonded.filter(r=>r.active===active)
+  if(!rows.length)continue
+  const details=add('details','');details.open=active
+  const summary=document.createElement('summary');summary.textContent=title+' '+rows.length+' 項';details.append(summary)
+  for(const row of rows){const p=document.createElement('p');p.textContent=row.text;details.append(p)}
+ }
+ add('small','僅限數量以全身計算是依玩家攻略的說明。裝備本身的等級與屬性需求、武器切換未計入。')
+ return box
+}
+
 function renderBookmarkLibrary(){
  const data=readBookmarks()
  const folders=$('bookmarkFolders'),contents=$('bookmarkContents')
@@ -70,6 +98,7 @@ function renderBookmarkLibrary(){
  const title=document.createElement('h3')
  title.textContent=activeBookmarkFolder==='all'?'全部書籤':data.folders.find(f=>f.id===activeBookmarkFolder).name
  contents.append(title)
+ if(activeBookmarkFolder!=='all')contents.append(renderLoadout(data.folders.find(f=>f.id===activeBookmarkFolder),entries))
  for(const slot of equipmentSlots){
   const list=entries.filter(e=>e.slot===slot)
   const group=document.createElement('details'),summary=document.createElement('summary')
@@ -93,7 +122,13 @@ function renderBookmarkLibrary(){
     load.append(line)
    }
    remove.textContent='移除';remove.className='bookmark-remove';remove.dataset.remove=entry.id
-   card.append(load,remove);group.append(card)
+   card.append(load,remove)
+   if(activeBookmarkFolder!=='all'){
+    const label=document.createElement('label'),box=document.createElement('input')
+    box.type='checkbox';box.checked=!!entry.equipped;box.dataset.equip=entry.id
+    label.append(box,' 裝備中');card.append(label)
+   }
+   group.append(card)
   }
   contents.append(group)
  }
@@ -128,6 +163,26 @@ $('bookmarkContents').onclick=e=>{
    data.entries=data.entries.filter(x=>x.id!==remove.dataset.remove)
    writeBookmarks(data);renderBookmarkLibrary()
   }
+ }catch(error){bookmarkError('bookmarkError',error)}
+}
+$('bookmarkContents').onchange=e=>{
+ const {equip,loadout}=e.target.dataset
+ if(!equip&&!loadout)return
+ try{
+  const data=readBookmarks()
+  if(equip){
+   const entry=data.entries.find(x=>x.id===equip)
+   if(!entry)throw Error('找不到此書籤')
+   entry.equipped=e.target.checked
+  }else{
+   const folder=data.folders.find(f=>f.id===activeBookmarkFolder)
+   if(loadout==='maji')folder.maji=e.target.checked
+   else{
+    if(!e.target.validity.valid)throw Error('請輸入 1 至 100 的角色等級')
+    folder.level=e.target.value===''?null:+e.target.value
+   }
+  }
+  writeBookmarks(data);renderBookmarkLibrary();bookmarkError('bookmarkError',null)
  }catch(error){bookmarkError('bookmarkError',error)}
 }
 $('saveBookmark').onclick=()=>{
