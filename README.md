@@ -71,6 +71,7 @@ node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js
 node tests/swap.js
+node tests/market-query.js
 node tests/purchase.js
 node tests/item-stats.js
 node tests/craft-record.js
@@ -81,6 +82,7 @@ node tests/smoke-browser.js
 .\tests\installer.ps1
 .\tests\assets.ps1
 .\tests\hotkey.ps1
+.\tests\market.ps1
 ```
 
 初次建置會下載並校驗 WebView2 SDK、詞池資料、圖示及字型快取。使用 `-Refresh` 可重新取得資料。每次新增 VERSION 時，同步維護 `web/release-notes.js` 的繁中更新摘要。發布安裝程式及 ZIP 位於 `build/release/`，本機離線包位於 `build/POECraft-win-x64.zip`。
