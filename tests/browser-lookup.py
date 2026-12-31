@@ -59,9 +59,9 @@ with sync_playwright() as pw:
  assert box('normal').locator('.lookup-col.prefix .lookup-mod').count()==8 and box('normal').locator('.lookup-col.suffix .lookup-mod').count()==13
  left,right=[box('normal').locator('.lookup-col.'+side).bounding_box() for side in ('prefix','suffix')]
  assert left['x']+left['width']<=right['x'] and abs(left['y']-right['y'])<2
- assert box('normal').locator('.lookup-total').first.inner_text().split()[:3]==['合計','70','82']
+ # 列上只有詞綴與標籤，不顯示階級數、等級與比重。
+ assert p.locator('#modLookup .lookup-mod summary>em').count()==0 and '比重' not in p.locator('#modLookup').text_content()
  thrud=box('rune:索魯德的強權');assert thrud.locator('.lookup-exclusive .lookup-mod').count()==4 and '毀滅' not in thrud.inner_text()
- assert thrud.locator('.lookup-exclusive .weight').first.inner_text()=='—'
  shot('claws')
  box('normal').locator('.lookup-col.prefix>summary').click();assert not box('normal').locator('.lookup-col.prefix .lookup-mod').first.is_visible()
  p.click('#lookupTags [data-tag=fire]');assert not box('normal').locator('.lookup-col.prefix .lookup-mod').first.is_visible()

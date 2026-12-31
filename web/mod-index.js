@@ -81,8 +81,7 @@ let ordinaryModIndex=null
 function ordinaryMods(){
  if(ordinaryModIndex)return ordinaryModIndex
  const mods=new Map()
- // weights 為各階比重，不知道時不填。比重依部位不同，因此不影響合併。
- function add(slug,template,english,tags,row,weights){
+ function add(slug,template,english,tags,row){
   const title=modTitle(template)
   if(!mods.has(title))mods.set(title,{title,english:new Set(),published:new Set(),blocks:new Map()})
   const mod=mods.get(title)
@@ -90,17 +89,15 @@ function ordinaryMods(){
   for(const tag of publishedTags([...(tags||[]),...(siteTags(title)||[])]))mod.published.add(tag)
   // 詞綴內容完全相同的部位合併成一塊。
   const key=JSON.stringify([row.source,row.side,row.via||'',row.group||'',row.tiers])
-  if(!mod.blocks.has(key))mod.blocks.set(key,{...row,slugs:[],weights:{}})
+  if(!mod.blocks.has(key))mod.blocks.set(key,{...row,slugs:[]})
   const block=mod.blocks.get(key)
   if(!block.slugs.includes(slug))block.slugs.push(slug)
-  if(weights)block.weights[slug]=weights
  }
  const tierRows=family=>family.tiers.map(t=>({tier:t.displayTier,level:t.ilvlReq,ranges:t.fixed?[]:ranges(t)}))
  for(const [slug,entry] of Object.entries(globalThis.EQUIPMENT||{})){
   if(/^Waystones/.test(slug))continue
   for(const source of ['normal','abyss','otherworldly','blood'])for(const family of entry[source]||[])
-   add(slug,family.name,family.tiers[0].englishTemplate,family.tiers.flatMap(t=>t.tags||[]),{source,side:family.side,group:family.id,tiers:tierRows(family)},
-    source==='normal'&&entry.weightModel?.status==='calibrated'?family.tiers.map(t=>t.weight):null)
+   add(slug,family.name,family.tiers[0].englishTemplate,family.tiers.flatMap(t=>t.tags||[]),{source,side:family.side,group:family.id,tiers:tierRows(family)})
   const materials=new Map()
   for(const rule of catalogRules(slug)){
    const source=rule.liquid?'liquid':rule.alloy?'alloy':'essence',template=essenceText(rule,rule.template),key=[source,rule.side,template].join('|')
@@ -113,7 +110,7 @@ function ordinaryMods(){
   if(base)for(const family of goalFamilies({base,level:100,rarity:2,mods:[],extra:[]}).filter(f=>f.socketCraft)){
    const first=family.tiers[0],pool=classSocketPools.find(p=>p.families.includes(family)||p.familiesFor?.(slug).includes(family))
    const via=SOCKETABLES.items[pool?pool.socket:'Betrayal_of_Aldur']?.name
-   add(slug,first.template,first.englishTemplate,first.tags,{source:'rune',side:family.side,via,group:family.id,note:first.weight||!pool?'':'目前不會出現',tiers:tierRows(family)},first.weight||!pool?null:family.tiers.map(()=>0))
+   add(slug,first.template,first.englishTemplate,first.tags,{source:'rune',side:family.side,via,group:family.id,note:first.weight||!pool?'':'目前不會出現',tiers:tierRows(family)})
   }
  }
  for(const row of globalThis.MOD_EXTRA?.genesis||[])for(const slug of row.slugs)
