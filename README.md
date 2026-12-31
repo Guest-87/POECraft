@@ -4,7 +4,7 @@
 
 **[下載 Windows 安裝版](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)** ｜ [版本更新與免安裝版](https://github.com/Guest-87/POECraft/releases/latest)
 
-Windows 10／11 x64 · v0.1.4 · 台服繁體中文
+Windows 10／11 x64 · v0.1.5 · 台服繁體中文
 
 ## 做裝模擬
 
