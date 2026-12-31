@@ -168,7 +168,7 @@ function renderCombatAdvice(plan){
   box.innerHTML='<div class="card combat-next"><h3>已達標</h3><p>可以售出並在下方記錄實際收入，或在右側加上更高的目標繼續做。</p><p>目前裝備估價　'+esc(sale.text)+'</p>'+now+'</div>'
   return
  }
- const keep=combatKeepHtml(item),r=combatAdvice
+ const keep=requiredCraftsHtml(item)+combatKeepHtml(item),r=combatAdvice
  if(!r||r.note||r.missing){
   if(r?.missing){
    box.innerHTML=missingPriceHtml(r.missing,r.options)+keep
@@ -186,7 +186,7 @@ function renderCombatAdvice(plan){
  box.innerHTML='<div class="card combat-next"><h3 id="combatNext">'+esc(headline)+'</h3>'+
   (result.repair?(swap?'<p>若要繼續補救，下一步是 '+esc(next)+'。</p>':'')+
    '<p>這一步 '+esc(cost==null?'未計價':formatDivineCost(cost))+(odds?'　·　達標 '+pct(odds.done)+'　·　多中一個目標 '+pct(odds.gain)+'　·　失去目標 '+pct(odds.lose):'')+'</p>'+
-   (swap?'':(result.repair.note?'<p>'+esc(result.repair.note)+'</p>':'')+stepNotesHtml(result.repair.action)+(bone?'<p>揭露時優先選目標詞。沒有目標詞時選哪一條，匯入後會說明該留或該洗。</p>':'')+(removal?'<p>這一步可能洗掉正在卡位的詞，平均花費已計入這個風險。</p>':'')):
+   (swap?'':outlineHtml(result.repair)+(result.repair.note?'<p>'+esc(result.repair.note)+'</p>':'')+stepNotesHtml(result.repair.action)+(bone?'<p>揭露時優先選目標詞。沒有目標詞時選哪一條，匯入後會說明該留或該洗。</p>':'')+(removal?'<p>這一步可能洗掉正在卡位的詞，平均花費已計入這個風險。</p>':'')):
    '<p>'+esc(combatFailure(item,result))+'</p>')+
   '<div class="route-overall"><div><small>'+(result.repair&&!result.best&&result.repair.chance<.995?'做到達標或做壞為止，平均會花':'繼續補救平均還要')+'</small><b>'+(result.repair?esc(divineMoney(result.repair.cost)):result.repairCostlier?'比換購貴':'無可用方法')+'</b>'+(result.repair?'<small>這件直接做到達標的機率 '+pct(result.repair.chance)+(result.best?'，做壞改買的費用已計入':'')+'</small>':'')+'</div>'+
   '<div><small>賣掉換購平均還要</small><b>'+(result.best?esc(divineMoney(result.swapCost)):'沒有可比較的來源')+'</b>'+(result.best?'<small>買入及續作 '+esc(divineMoney(result.restart))+' − 售價 '+esc(sale.price==null?'未知，以 0 計':divineMoney(sale.price))+'</small>':'<small>查詢市集，或填寫同基底白底價</small>')+'</div></div>'+
@@ -194,7 +194,7 @@ function renderCombatAdvice(plan){
   (result.best&&swap?'<p>換購對象　'+esc(result.best.label||result.best.item.mods.map(m=>m.text).join('、')||result.best.item.base)+'，'+esc(divineMoney(result.best.price))+'</p>':'')+
   '<p>目前裝備估價　'+esc(sale.text)+'</p>'+now+
   (result.finishing?'<p>詞綴達標後再鑲嵌 '+esc(result.finishing.items.join('＋'))+'，已計入。</p>':'')+
-  (r.instill?'<p>最後滴注 '+esc(divineMoney(r.instill.cost))+' 已計入。</p>':'')+
+  (r.instill?'<p>最後的「'+esc(r.instill.name)+'」 '+esc(divineMoney(r.instill.cost))+' 已計入。'+esc(finishRisk(r.instill))+'</p>':'')+
   missingPriceHtml(result.missing)+
   '<p class="route-hint">平均值為估計，'+esc(weightModelLabel(item))+'。'+(result.repair?.converged===false?'搜尋未完全收斂，實際可能更低。':'')+'</p></div>'+keep
  bindMissingPrice(box,combatAdvise)
@@ -203,6 +203,16 @@ function renderCombatAdvice(plan){
 function combatFailure(item,result){
  return repairBlockReason(item,goals,need)||(result.repairReason?'補救'+result.repairReason+'。':
   unpriced(result.missing).length?'不使用缺價通貨時，找不到能達標的做法。缺價的有 '+unpriced(result.missing).join('、')+'。':'規則上做得到，但在搜尋上限內找不到達標的做法。可先減少目標，做到一部分再加回來。')
+}
+// 詞綴都達標後，下一步就是收尾工藝。
+function finishingResult({recipe,name}){
+ const steps=recipe.steps||[{items:recipe.items,p:1,label:name}],[first]=steps
+ return {verdict:'finishing',best:null,sources:[],missing:[],repair:{cost:recipe.cost,chance:recipe.p??1,converged:true,action:first.items,odds:null,
+  note:first.label+(first.warn?'。'+first.warn:'。'),outline:steps.map(s=>s.items)}}
+}
+function outlineHtml(repair){
+ const steps=repair.outline||[]
+ return steps.length<2?'':'<p>順利時的順序：'+steps.map((items,n)=>(n+1)+'. '+esc(items.join(' ＋ ')||'重鑄台')).join(' → ')+'。每做一步重新匯入後會重算。</p>'
 }
 // 手動售價優先，其次採市集掛單估價。
 function combatSale(item){
@@ -233,11 +243,13 @@ async function combatAdvise(){
  if(socketPoolWarning(item))return note(socketPoolWarning(item))
  for(const id of ['combatSale','combatBase'])if(!$(id).validity.valid)return note('請核對售價與白底價。')
  const context=planningContext(),filling=instillGoalPlan(item,goals,need,context.actual),wanted=filling?filling.affixes:goals,count=filling?filling.withNeed:need
- if(filling&&!filling.done&&!filling.recipe)return ask(filling.missing,{skippable:false,text:'滴注目標一定要用到這些材料，請填入價格。'})
- if(!wanted.length||achieved(item,wanted,count))return note('詞綴已達標，只剩滴注 '+filling.recipe.items.join('＋')+'。')
+ if(filling&&!filling.done&&!filling.recipe)return filling.reason?note(filling.reason+'。'):ask(filling.missing,{skippable:false,text:'「'+filling.name+'」一定要用到這些材料，請填入價格。'})
+ if(!wanted.length||achieved(item,wanted,count)){combatAdvice={result:finishingResult(filling)};return renderCombat()}
  const recipe=filling&&(filling.recipe||instillGoalPlan({...create(item.base,item.level),rarity:2},goals,need,context.actual).recipe)
- if(filling&&!recipe)return note('滴注缺少行情，無法計算換購後重新滴注的費用。')
- const instill=recipe?{cost:recipe.cost,done:filling.done}:null,sale=combatSale(item),quotes={},own=valuationClass(item,affixGoals())
+ if(filling&&!recipe)return note('「'+filling.name+'」缺少行情，無法計算換購後重做的費用。')
+ const required=requiredUnpriced(item)
+ if(required.length&&!skipUnpriced&&!repairBlockReason(item,goals,need))return ask(required,{text:requiredPriceText})
+ const instill=recipe?{cost:recipe.cost,p:recipe.p,name:filling.name,done:filling.done}:null,sale=combatSale(item),quotes={},own=valuationClass(item,affixGoals())
  if(sale.manual&&own&&sale.price!=null)quotes[own]=sale.price
  const sources=purchaseCandidates(readListings(),item,wanted,count,marketRates(),Date.now(),4,locked).rows
  if($('combatBase').value!==''&&!locked.length)sources.push({id:'base',label:'白底重做 · '+item.base,item:create(item.base,item.level),price:+$('combatBase').value*prices[6],finished:false})
@@ -263,7 +275,7 @@ function combatImport(item){
  if(waystoneBase(item.base))throw Error(waystoneNotice)
  item=inferItemTiers(item)
  const known=new Set(goalFamilies(item).map(f=>f.key))
- const kept=goals.filter(g=>g.instill?instillChoices(item).length:g.stat?statChoices(item).includes(g.stat):known.has(g.key))
+ const kept=goals.filter(g=>g.finish?finishFamilies(item).some(f=>f.key===g.key):g.instill?instillChoices(item).length:g.stat?statChoices(item).includes(g.stat):known.has(g.key))
  combatDraft=null
  applyWorkspace(itemWorkspace(item,kept,kept.length===goals.length?need:Math.max(1,kept.length)))
  renderCombat();msg('已匯入 '+item.base+'，請在右側設定目標')

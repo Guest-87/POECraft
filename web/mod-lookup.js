@@ -206,13 +206,13 @@ function augmentBlock({mod,effects}){
   others.map(row=>'<p>'+(row.section==='bonded'?'命定效果（需要聖賢智慧）':'鑲嵌效果')+'</p>'+table(row.effects)).join('')+'</div>'
 }
 // 少數部位的詞綴只出現在部分基底，例如各元素法杖。
-const canTarget=block=>!/^(?:minion|caster)$/.test(block.source)&&block.side!=='enchant'&&!block.note&&block.tiers[0].family!=='EssenceAbyss'
+const canTarget=block=>!/^(?:minion|caster)$/.test(block.source)&&!block.note&&block.tiers[0].family!=='EssenceAbyss'
 const lookupBases=new Map()
 function basesFor(mod,block,slug){
  const key=[mod.id,mod.blocks.indexOf(block),slug].join('|')
  if(!lookupBases.has(key)){
   const all=(BASES[slug]||[]).filter(base=>baseMap[base]===slug&&!base.includes('DNT-UNUSED')&&!create(base,82).block)
-  const entry=equipmentCatalog[slug]||{},limited=canTarget(block)&&Object.keys({...entry.baseWeights,...entry.basePools}).length
+  const entry=equipmentCatalog[slug]||{},limited=canTarget(block)&&(block.source==='upgrade'||Object.keys({...entry.baseWeights,...entry.basePools}).length)
   lookupBases.set(key,{all,able:limited?all.filter(base=>lookupFamily(create(base,82),mod,block,block.tiers[0])):all})
  }
  return lookupBases.get(key)
@@ -257,6 +257,12 @@ function uniqueBlock(mod){
 // 目標清單與查詢用同一份詞池，以來源、前後綴與敘述對應。
 function lookupFamily(item,mod,block,row){
  const slug=baseMap[item.base]
+ if(block.side==='enchant'){
+  const kind=block.source==='upgrade'?'upgrade':'enchant',title=mod.title.replace(/\n/g,'＋')
+  // 升級後改為固定數值的附魔，查詢表仍以 # 表示。
+  const loose=text=>text.replace(/[\d.]+/g,'#'),list=finishFamilies(item).filter(f=>f.finish===kind)
+  return list.find(f=>f.title===title)||list.find(f=>loose(f.title)===loose(title))
+ }
  const kind=f=>f.socketCraft?'rune':f.blood?'blood':f.otherworldly?'otherworldly':f.abyss?'abyss':'normal'
  const families=goalFamilies(item).filter(f=>f.side===block.side)
  const plain=text=>text.replace(/\([^)]*\)|[#%+\d.點]/g,'')
@@ -273,7 +279,8 @@ function addLookupGoal(mod,block,row,base){
  const fits=item=>{
   const family=lookupFamily(item,mod,block,row)
   if(!family)throw Error(item.base+'沒有這條詞綴，請在「裝備」選擇適用的基底')
-  const goal={key:family.key,title:family.title,side:family.side,tier:0,min:0}
+  const goal=familyGoal(item,family)
+  if(family.finish)return goal
   if(row.tier){
    const tier=family.tiers.find(t=>t.ilvlReq===row.level&&(!row.ranges.length||JSON.stringify(ranges(t))===JSON.stringify(row.ranges)))
    if(!tier)throw Error(item.base+'沒有這個階級')
@@ -291,8 +298,7 @@ function addLookupGoal(mod,block,row,base){
   else if(activeCraftPlan()?.sale)throw Error('這筆實戰已售出，請先開始新的實戰')
  }else if(fresh)loadItem(fresh)
  const goal=fits(current())
- if(goals.some(g=>g.key===goal.key))throw Error('目標已存在，請移除後重新設定')
- goals.push(goal);need=goals.length;render()
+ addGoal(goal)
  msg((combat?'已加入實戰目標：':'已加入目標：')+current().base+' · '+goal.title.replaceAll('\n','，')+(goal.tier?' T'+goal.tier+' 以上':''))
 }
 $('modLookupOpen').onclick=safe(openModLookup)

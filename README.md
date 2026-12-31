@@ -72,6 +72,7 @@ node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js
 node tests/repair-marks.js
+node tests/goal-craft.js
 node tests/swap.js
 node tests/market-query.js
 node tests/mod-index.js
