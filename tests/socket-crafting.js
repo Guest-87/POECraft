@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const name of ['data','bases','socketables','instills','engine','socket-crafting','planner','abyss','advanced','workshop']){
+for(const name of ['data','bases','socketables','instills','engine','socket-crafting','planner','abyss','advanced','corruption','workshop']){
  vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'),{filename:name+'.js'})
 }
 initPools()

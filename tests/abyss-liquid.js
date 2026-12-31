@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const n of ['data','bases','instills','engine','planner','abyss','advanced','mixed','recovery','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
+for(const n of ['data','bases','instills','engine','planner','abyss','advanced','mixed','recovery','corruption','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
 initPools()
 const ruby={...create('紅寶石',82),rarity:2}
 const rules=essenceRulesFor(ruby).filter(r=>r.liquid)
