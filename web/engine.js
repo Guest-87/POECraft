@@ -175,7 +175,17 @@ function normalizeModText(text){
   .replace(/^skillswhichthrowtrapshave\+1cooldownuse$/m,'skillswhichthrowtrapshave+1cooldownuses')
 }
 const regexEscape=text=>text.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')
+// 匯入會以同一批範本反覆比對，範本與最近一次的文字各存一份。
+const templateMatchers=new Map(),lastSource={raw:null,text:''}
 function templateMatcher(template){
+ let matcher=templateMatchers.get(template)
+ if(!matcher){
+  if(templateMatchers.size>50000)templateMatchers.clear()
+  templateMatchers.set(template,matcher=buildTemplateMatcher(template))
+ }
+ return matcher
+}
+function buildTemplateMatcher(template){
  const parts=normalizeModText(template).split(/(\{\d+\})/)
  const positions=[]
  const expression=parts.map(part=>{
@@ -186,7 +196,8 @@ function templateMatcher(template){
  }).join('')
  const regex=new RegExp('^'+expression+'$')
  return source=>{
-  const match=regex.exec(normalizeModText(source))
+  if(lastSource.raw!==source){lastSource.raw=source;lastSource.text=normalizeModText(source)}
+  const match=regex.exec(lastSource.text)
   if(!match)return null
   const values=[]
   positions.forEach((position,index)=>{values[position]=Number(match[index+1])})
