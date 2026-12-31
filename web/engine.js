@@ -60,12 +60,12 @@ function naturalFamilies(i){
  return result
 }
 function weightModelStatus(i){
- if(typeof chronomancyActive==='function'&&chronomancyActive(i))return 'fallback'
+ if(typeof classPoolsFor==='function'&&classPoolsFor(i).length)return 'fallback'
  const model=typeof equipmentCatalog==='undefined'?null:equipmentCatalog[baseMap[i.base]]?.weightModel
  return model?.baseStatus?.[i.base]||(model?.status==='calibrated'&&typeof specialBases!=='undefined'&&specialBases.has(i.base)?'inherited':model?.status)||'fallback'
 }
 function weightModelLabel(i){
- if(typeof chronomancyActive==='function'&&chronomancyActive(i))return '時空術師擴充詞池 · 合法階級等機率（暫估）'
+ if(typeof classPoolsFor==='function'&&classPoolsFor(i).length)return socketPoolLabel(i)+'擴充詞池 · 合法階級等機率（暫估）'
  const slug=baseMap[i.base]
  if(magicOnly(slug))return '前綴權重取自 CoE 主站（2026-12-14 資料）；後綴「最大充能」查無權重，涉及它的抽選以等權暫估'
  if(jewelPool(slug))return '查無公開權重 · 合法階級以等權暫估，機率及成本僅供參考'
@@ -263,7 +263,7 @@ function localizedImportText(slug,f,t,source,values,rule){
 }
 function importCandidates(item,source,meta=''){
  const slug=baseMap[item.base],flags=importFlags(meta)
- const chrono=(typeof chronomancyFamilies!=='undefined'&&(item.importingChronomancy||chronomancyActive(item)))?chronomancyFamilies:[]
+ const chrono=typeof socketFamilies==='undefined'?[]:socketFamilies(item)
  const ordinary=[...naturalFamilies(item),...chrono]
  const abyss=typeof ABYSS==='undefined'?[]:[...(ABYSS[slug]||[]),...(typeof otherworldlyFamilies==='function'?otherworldlyFamilies(item):[])]
  const blood=typeof bloodFamilies==='undefined'?[]:bloodFamilies(item)
@@ -453,9 +453,7 @@ function parse(raw){
  item.sanctified=lines.some(line=>/^(?:已聖化|聖化|Sanctified)$/i.test(line))
  if(item.sanctified)item.block='已聖化 · 一般工藝已停止'
  if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
- if(/^Boots(?:_|$)/.test(baseMap[base]||'')&&lines.some(line=>
-  /^(?:\{(?:rune|符文)\}\s*)?(?:可以骰出時空術師詞綴|Can roll Chronomancy modifiers)(?:\s*\((?:rune|符文)\))?$/i.test(line)
- ))item.importingChronomancy=true
+ if(typeof importedClassPools==='function')item.importingPools=importedClassPools(item,lines)
  let meta='',group=[],ungrouped=[],implicitCount=0
  function flush(){
   if(group.length){addImportedGroup(item,group,meta);group=[]}
@@ -505,8 +503,8 @@ function parse(raw){
  }
  flush()
  if(typeof resolveImportedSockets==='function')resolveImportedSockets(item)
- delete item.importingChronomancy
- if(item.mods.some(mod=>mod.socketCraft)&&typeof chronomancyActive==='function'&&!chronomancyActive(item))item.block||='時空術師詞綴的插槽來源無法確認'
+ delete item.importingPools
+ if(typeof socketFamilies==='function'&&item.mods.some(mod=>mod.socketCraft&&!socketFamilies(item).some(f=>f.key===mod.key)))item.block||='職業詞綴的插槽來源無法確認'
 
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{')&&!fractureStatusLine(line))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
@@ -531,8 +529,8 @@ function pool(i,cap,floor=0){
  if(typeof socketPoolWarning==='function'&&socketPoolWarning(i))return []
  const rows=[]
  let total=0
- const chrono=typeof chronomancyActive==='function'&&chronomancyActive(i)
- const families=chrono?[...naturalFamilies(i),...chronomancyFamilies]:naturalFamilies(i)
+ const added=typeof socketFamilies==='function'?socketFamilies(i):[],chrono=added.length>0
+ const families=chrono?[...naturalFamilies(i),...added]:naturalFamilies(i)
  for(const f of families){
   if(count(i,f.side)>=(cap===rareCap(i)?rareCap(i,f.side):cap)||i.mods.some(m=>modGroupConflict(m,f)))continue
   const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
