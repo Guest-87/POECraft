@@ -218,7 +218,10 @@ dialog::backdrop{background:#000b}
 .planner-notes>summary{padding:10px 4px;font-weight:600}
 .planner-notes[open]{padding-bottom:8px}
 .planner-notes>p{margin:8px 0}
-#repairRun,#repairOutcome{width:100%;margin:8px 0}
+#repairRun,#repairOutcome,#swapRun{width:100%;margin:8px 0}
+#marketDialog textarea{width:100%;background:#1f1f1c;color:inherit;border:0;padding:10px;font:inherit}
+#marketDialog pre{font:inherit;white-space:pre-wrap}
+#marketDialog li button{padding:2px 8px}
 #repairResults{color:#cdb690;font-size:14px}
 #repairResults .card{border-left:2px solid var(--gold)}
 #repairResults .route-choice{padding:9px}

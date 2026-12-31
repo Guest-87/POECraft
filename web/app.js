@@ -50,13 +50,14 @@ function updateBudgetVisibility(){
 }
 const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
-function invalidate(){cancelPlanning();resetRepair();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
+function invalidate(){cancelPlanning();resetRepair();if(typeof resetSwap==='function')resetSwap();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
  socketTarget=null
  clearPick()
  item=inferItemTiers(item)
  $('rebuild').value=''
  $('originalCost').value=''
+ $('swapCurrentSale').value='';$('swapBasePrice').value=''
  $('priorCost').value=''
  // 舊書籤可能存有換界石。
  if(waystoneBase(item.base))item={...item,block:waystoneNotice}
@@ -278,7 +279,7 @@ function tab(mode){
  $('planGrade').textContent=(grades[grade]||'一般')+'通貨 · 可在做裝模擬切換'
  $('plannerTitle').textContent=route?'路線規劃':'步驟模擬'
  $('calc').textContent=route?'產生製作路線':'分析下一步工藝'
- $('repairPanel').hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
+ $('repairPanel').hidden=!route;$('swapPanel').hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
  $('legacy').hidden=route||!$('routes').children.length
  $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan&&!route);$('routePlan').classList.toggle('active',route)
  if(route&&!$('routeSteps').children.length)resetRouteView()

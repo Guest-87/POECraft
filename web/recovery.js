@@ -204,27 +204,31 @@ function solveRepair(graph,fee,penalty=0,horizon=7,salvage={}){
 }
 // Bounded contingent policy for arbitrary goals. Every ordinary roll/removal branch is retained
 // until the state budget is exhausted; a truncated state becomes the explicit replacement exit.
-function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
+// lazy 時只建立狀態，由 repair-search.js 決定展開順序，stateLimit 為狀態保存上限。
+function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],lazy=false){
  if(start.block||!goals.length||achieved(start,goals,need))return null
  const states=[],seen=new Map(),missing=new Set(),queue=searchHeap(true)
  let truncated=false
  const hitCount=i=>goals.filter(g=>matches(i,g)).length
- const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal,m.revealRetry,m.forgemark,m.tier,goals.some(g=>g.key===m.key)?m.value:null,!!m.abyssMark,locked.indexOf(m.original||m)])
+ // 補救搜尋合併非目標詞的階級，只保留它是否會先被削切之兆選中。
+ const goalLevel=lazy?Math.min(...goals.flatMap(g=>(allFamilies(start).find(f=>f.key===g.key)?.tiers||[]).filter(t=>!g.tier||t.displayTier<=g.tier).map(t=>t.ilvlReq))):0
+ const junkTier=m=>!lazy||m.req==null||goals.some(g=>g.key===m.key)?m.tier:m.req<goalLevel?'low':'high'
+ const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal,m.revealRetry,m.forgemark,junkTier(m),goals.some(g=>g.key===m.key)?m.value:null,!!m.abyssMark,locked.indexOf(m.original||m)])
  function intern(item){
   if(achieved(item,goals,need))return -2
   const key=item.rarity+'|'+JSON.stringify(qualityState(item))+'|'+item.mods.map(modKey).sort().join('|')
   if(seen.has(key))return seen.get(key)
   if(states.length>=stateLimit){truncated=true;return -1}
   const n=states.length
-  seen.set(key,n);states.push({item,actions:[],label:rarities[item.rarity]+' · '+(item.mods.map(m=>m.text||m.key).join('、')||'空白')})
-  queue.push({n,remaining:need-hitCount(item),score:item.mods.length})
+  seen.set(key,n);states.push({item,actions:[],get label(){return rarities[item.rarity]+' · '+(item.mods.map(m=>m.text||m.key).join('、')||'空白')}})
+  if(!lazy)queue.push({n,remaining:need-hitCount(item),score:item.mods.length})
   return n
  }
  intern(start)
  function targetMod(f,t,hit,g,extra={}){
   const [lo,hi]=ranges(t)[0]||[0,0]
   const value=hit?Math.max(lo,g.min):lo
-  return {id:f.id,key:f.key,side:f.side,value,tier:t.displayTier,blood:!!f.blood,text:f.title+(g?hit?'（達標）':'（未達標）':''),...extra}
+  return {id:f.id,key:f.key,side:f.side,value,tier:t.displayTier,...(lazy?{req:t.ilvlReq}:{}),blood:!!f.blood,text:f.title+(g?hit?'（達標）':'（未達標）':''),...extra}
  }
  function rolled(item,rows,rarity,emit,extra={}){
   // Process target results first so a useful continuation survives a small state budget.
@@ -239,22 +243,23 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
    }
   }
  }
- while(queue.length){
-  const state=states[queue.pop().n],i=state.item
+ function expand(n){
+  const state=states[n],i=state.item
   function offer(items,build){
    const absent=items.filter(n=>!priceOf(prices,n))
    if(absent.length){absent.forEach(n=>missing.add(n));return}
    const edges=new Map()
-   let violatesLock=false
+   let violatesLock=false,cut=0
    build((next,p)=>{if(p>0){
     if(next&&locked.some(m=>!next.mods.some(n=>n===m||n.original===m))){violatesLock=true;return}
     const to=next?intern(next):-1;edges.set(to,(edges.get(to)||0)+p)
+    if(next&&to===-1)cut+=p
    }})
    if(violatesLock)return
    const total=[...edges.values()].reduce((a,b)=>a+b,0)
    if(!edges.size||Math.abs(total-1)>1e-7) return
    if(edges.size===1&&edges.has(seen.get(i.rarity+'|'+JSON.stringify(qualityState(i))+'|'+i.mods.map(modKey).sort().join('|'))))return
-   state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges]})
+   state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges],...(cut?{cut}:{})})
   }
   const failed=i.mods.find(m=>m.failedReveal)
   if(failed){
@@ -269,7 +274,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
      emit({...base,mods:[...base.mods,{...failed,revealRetry:null}]},1-p)
     })
    }
-   continue
+   return
   }
   const pending=pendingForgeMarks(i)
   if(pending.length){
@@ -289,7 +294,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
     const prepared=forgePreparation(i,[...pending,mark],locked)
     if(prepared&&forgeFeasible(prepared,[...pending,mark]))offer([forgeMaterial(i,mark)],emit=>emit(addForgeMark(i,mark,locked),1))
    }
-   continue
+   return
   }
   for(const kind of ['divine','sanctify']){
    const branches=numericGoalBranches(i,goals,kind,locked)
@@ -379,6 +384,8 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
    }
   }
  }
+ if(lazy)return {states,missing,get truncated(){return truncated},generic:true,stateLimit,expand}
+ while(queue.length)expand(queue.pop().n)
  return {states,missing:[...missing],truncated,generic:true,stateLimit}
 }
 

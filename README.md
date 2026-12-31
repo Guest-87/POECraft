@@ -70,6 +70,7 @@ node tests/community-weights.js
 node tests/advanced.js
 node tests/mixed.js
 node tests/recovery.js
+node tests/swap.js
 node tests/craft-record.js
 .\tests\smoke.ps1
 .\tests\update.ps1
@@ -83,6 +84,10 @@ node tests/craft-record.js
 - [開發進度](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發同步.md)
 - [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/做裝規劃演算法.md)
 - [問題回報](https://github.com/Guest-87/POECraft/issues)
+
+### 補救與換購比較
+
+在「路線規劃」設定目標後，展開「市集掛單與換購設定」。按「管理市集掛單」開啟台服官方市集，依列出的條件搜尋，把裝備文字與掛價貼回。同狀態有 3 位以上賣家時會自動估算目前裝備與失敗品的售價。按「比較補救與換購」後顯示兩邊的期望追加成本、建議與下一步。掛價不是成交價，缺價與未收斂的搜尋會標示。
 
 ### 實戰做裝紀錄
 
