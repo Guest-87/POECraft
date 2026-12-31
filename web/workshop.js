@@ -194,7 +194,7 @@ function essenceChoice(i,r,side){
 function rollHistoric(i,rng=Math.random){
  const existing=i.historic||[]
  if(i.destroyed||i.historicBlocked||existing.length>=4)throw Error('此珠寶無法再褻瀆')
- if(rng()<.5)return {...i,destroyed:true,block:'珠寶已被摧毀，請復原或建立新基底。'}
+ if(rng()<abyssAssumptions.destroy[existing.length])return {...i,destroyed:true,block:'珠寶已被摧毀，請復原或建立新基底。'}
  const pool=historicPool.filter(([template])=>!existing.some(mod=>mod.template===template))
  const [template,lo,hi]=pool[Math.floor(rng()*pool.length)]
  const value=lo+Math.floor(rng()*(hi-lo+1))
@@ -202,7 +202,7 @@ function rollHistoric(i,rng=Math.random){
  return {...i,historic:[...existing,{template,value,text}],extra:[...i.extra,'褻瀆 · '+text]}
 }
 function boneChoices(i){
- if(i.base==='不朽恨意')return [{kind:'bone',name:'保存良好的顱骨',items:['保存良好的顱骨'],group:'不穩定的褻瀆',effect:'最多四次褻瀆，摧毀機率遞增',reason:i.destroyed?'珠寶已被摧毀':i.historicBlocked?'特殊狀態或詞綴數量待核對':(i.historic||[]).length>=4?'已達四次褻瀆上限':'',hint:'摧毀／取得詞綴各 50% 暫估。實際摧毀率會隨次數上升。',run:()=>rollHistoric(i)}]
+ if(i.base==='不朽恨意')return [{kind:'bone',name:'保存良好的顱骨',items:['保存良好的顱骨'],group:'不穩定的褻瀆',effect:'最多四次褻瀆，摧毀機率遞增',reason:i.destroyed?'珠寶已被摧毀':i.historicBlocked?'特殊狀態或詞綴數量待核對':(i.historic||[]).length>=4?'已達四次褻瀆上限':'',historic:true,hint:'官方只說明摧毀機率隨次數上升，沒有公布數值。',run:()=>rollHistoric(i)}]
  const supported=supportsReveal(i)
  const choices=partBones(i).flatMap(name=>[null,...sides].map(side=>{
   const ancient=name.startsWith('古老'),broken=name.startsWith('破碎')
@@ -233,8 +233,8 @@ function boneChoices(i){
   const effect='腐敗之兆 · 擲出 1～'+counts+' 條褻瀆詞綴'
   choices.push({kind:'bone',name,omenOnly:true,putrefaction:true,items:['腐敗之兆',name],label:effect,group:'腐敗之兆',effect,
    reason:!valid||locked.length||i.mods.some(m=>m.fractured)?'裝備不適用或含保留／破裂詞綴':typeof socketPoolWarning==='function'?socketPoolWarning(i):'',
-   hint:'移除原有詞綴並汙染，條數等機率暫估。',
-   run:(rng=Math.random)=>putrefaction(i,1+Math.floor(rng()*counts),rng)})
+   hint:'取代所有詞綴並汙染。官方只說明最多六條，條數分布未知。',
+   open:()=>openPutrefaction(i,abyssAssumptions.putrefactionCount||1+Math.floor(Math.random()*counts),['腐敗之兆',name])})
 
  }
  const m=i.mods.find(m=>m.desecrated)
@@ -324,7 +324,7 @@ function choicesFor(kind,i=current()){
    items:withOmen?['腐化之兆','瓦爾寶珠']:['瓦爾寶珠']}))
  }
  if(kind==='omen'&&selection?.kind==='finishing')return finishingChoices(i).map(c=>({...c,label:c.mode==='divine'?'不使用預兆':c.items[0],group:'神聖石預兆'}))
- if(kind==='omen'&&selection?.kind==='bone'&&(selection.open||selection.putrefaction))return boneChoices(i).filter(c=>c.name===selection.name).map(c=>c.variant||c.putrefaction?c:({...c,label:c.side?omen(c.side,'死靈術'):'不限方向',group:'死靈術之兆'}))
+ if(kind==='omen'&&selection?.kind==='bone'&&(selection.open))return boneChoices(i).filter(c=>c.name===selection.name).map(c=>c.variant||c.putrefaction?c:({...c,label:c.side?omen(c.side,'死靈術'):'不限方向',group:'死靈術之兆'}))
  if(kind==='liquid'){if(baseMap[i.base]==='Amulets'||typeof isRavenTouched==='function'&&isRavenTouched(i))return instillChoices(i);const rules=essenceRulesFor(i).filter(r=>r.liquid);return rules.filter((r,n)=>rules.findIndex(x=>x.name===r.name)===n).map(r=>{
   const choice=essenceChoice(i,r,null);return {...choice,kind:'liquid',effect:rules.filter(x=>x.name===r.name).map(x=>x.text).join(' 或 '),hint:'移除並新增工藝詞綴；可用的移除／新增組合分布為估計。'}
  })}
@@ -381,6 +381,45 @@ function craftGlyph(kind){
   bone:['#bbc38c','M3 3Q19 2 20 11L19 19 17 13Q15 7 4 7ZM5 9Q17 10 15 22L12 16 3 12ZM4 14L10 18 10 21 3 17Z']
  }[kind]||['#c7a56b','M12 1L22 12L12 23L2 12Z']
  return '<svg aria-hidden="true" viewBox="0 0 24 24" stroke="'+color+'" fill="'+color+'" fill-opacity=".22" stroke-linejoin="round"><path fill-rule="evenodd" d="'+path+'"/></svg>'
+}
+const historicTargets=new Set()
+const historicInputs={jewel:''}
+const percentInput=(key,label,value)=>'<label>'+label+' <input type="number" min="0" max="100" step="any" data-abyss-rate="'+key+'" value="'+num(value*100)+'"></label>'
+function drawAbyssAssumptions(c,i){
+ const box=document.createElement('div')
+ box.id='abyssAssumptions'
+ const done=i.historic?.length||0
+ if(c.historic)box.innerHTML='<h3>摧毀率假設（%）</h3>'+[0,1,2,3].slice(done).map(k=>percentInput('destroy'+k,'第 '+(k+1)+' 次',abyssAssumptions.destroy[k])).join('')+
+  '<label>不朽恨意單價（D） <input type="number" min="0" step="any" id="historicJewel" value="'+esc(historicInputs.jewel)+'" placeholder="未知"></label><div id="historicOdds" role="status"></div><h3>想要的詞綴</h3>'+
+  historicPool.filter(([t])=>!i.historic?.some(m=>m.template===t)).map(([t,lo,hi])=>'<label class="corruption-result"><input type="checkbox" value="'+esc(t)+'" '+(historicTargets.has(t)?'checked':'')+'> '+esc(t.replace('{0}',lo+'～'+hi))+'</label>').join('')
+ else if(c.putrefaction)box.innerHTML='<label>褻瀆詞綴條數 <select id="putrefactionCount"><option value="">未知（等機率暫估）</option>'+Array.from({length:Math.min(6,totalRareCap(i))},(_,k)=>'<option '+(abyssAssumptions.putrefactionCount===k+1?'selected':'')+'>'+(k+1)+'</option>').join('')+'</select></label><button id="putrefactionRun">依條數試算目標命中率</button><div id="putrefactionOdds" role="status"></div>'
+ else box.innerHTML=percentInput('otherworldly','異界詞綴出現率假設（%）',abyssAssumptions.otherworldly)
+ $('odds').prepend(box)
+ const refreshHistoric=()=>{
+  if(!$('historicOdds'))return
+  const wanted=historicPool.filter(([t])=>historicTargets.has(t)&&!i.historic?.some(m=>m.template===t)).length
+  if(!wanted){$('historicOdds').textContent='勾選詞綴後計算命中率。';return}
+  const jewel=historicInputs.jewel===''?null:+historicInputs.jewel,cranium=itemListCost(['保存良好的顱骨'])
+  const r=historicPlan(done,wanted,abyssAssumptions.destroy,{jewel,cranium})
+  const decreasing=abyssAssumptions.destroy.some((v,k,a)=>k>done&&v<a[k-1])
+  $('historicOdds').innerHTML='<p>命中任一所選詞綴 '+pct(r.p)+' · 摧毀 '+pct(r.destroyed)+' · 平均 '+formatQuantity(r.used)+' 顆顱骨<br>'+
+   (done?'不含目前珠寶的取得成本':r.expected==null?'期望成本未知，缺'+[jewel==null?'珠寶單價':'',cranium==null?'顱骨行情':''].filter(Boolean).join('、'):'期望成本 '+formatDivineCost(r.expected))+'</p>'+
+   (decreasing?'<p class="warn">摧毀率應隨次數上升，請檢查假設。</p>':'')
+ }
+ box.querySelectorAll('[data-abyss-rate]').forEach(input=>input.addEventListener('change',()=>{
+  if(!input.validity.valid||input.value==='')return
+  const key=input.dataset.abyssRate,value=+input.value/100
+  if(key==='otherworldly'){abyssAssumptions.otherworldly=value;render()}
+  else{abyssAssumptions.destroy[+key.slice(-1)]=value;refreshHistoric()}
+ }))
+ box.querySelectorAll('[type=checkbox]').forEach(input=>input.addEventListener('change',()=>{input.checked?historicTargets.add(input.value):historicTargets.delete(input.value);refreshHistoric()}))
+ $('historicJewel')?.addEventListener('input',e=>{historicInputs.jewel=e.target.validity.valid?e.target.value:'';refreshHistoric()})
+ $('putrefactionCount')?.addEventListener('change',e=>{abyssAssumptions.putrefactionCount=+e.target.value||null})
+ $('putrefactionRun')?.addEventListener('click',safe(()=>{
+  if(!goals.length)throw Error('請先新增目標詞綴')
+  $('putrefactionOdds').innerHTML=putrefactionOdds(i,goals,need).map(r=>'<div class="line"><span>'+r.count+' 條</span>'+pct(r.p)+' ± '+pct(r.error)+'</div>').join('')+'<p>實際條數分布未知，因此不合併成單一機率。</p>'
+ }))
+ refreshHistoric()
 }
 const corruptionTargets=new Set()
 const corruptionInputs={base:'',salvage:'',minimum:''}
@@ -451,6 +490,7 @@ function drawWorkshop(c){
  }else if(c.kind==='essence'||c.kind==='liquid'){
   $('odds').insertAdjacentHTML('afterbegin','<h3>保證新增　'+esc(c.effect)+'</h3>')
  }else if(c.kind==='bone'||c.kind==='alchemy'||c.double)$('sum').textContent='首抽 · 估計機率'
+ if(!c.reason&&(c.historic||c.putrefaction||c.name==='畸變的鎖骨'&&!c.variant))drawAbyssAssumptions(c,i)
  filterMods()
 }
 function showPicks(button){

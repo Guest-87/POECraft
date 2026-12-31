@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const n of ['data','bases','instills','engine','planner','abyss','advanced','mixed','recovery','corruption','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
+for(const n of ['data','bases','instills','engine','planner','abyss','advanced','mixed','recovery','corruption','abyss-odds','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
 initPools()
 const ruby={...create('紅寶石',82),rarity:2}
 const rules=essenceRulesFor(ruby).filter(r=>r.liquid)
@@ -65,3 +65,17 @@ assert.equal(imported.instill,'絕緣步伐')
 assert.equal(imported.mods.length,0)
 assert(choicesFor('liquid',{...amulet,block:'已汙染'}).every(c=>c.reason))
 console.log('PASS liquid 26 types, crafted/fractured capacity, legal rolls, mixed and contingent costs, faction, altered, spine, putrefaction')
+const near=(a,b,e=1e-9)=>assert(Math.abs(a-b)<e,a+' ≠ '+b)
+// 手算：前兩次摧毀率 0，單次命中 1/18，其後 1/17；第三次必毀。
+const historic=historicPlan(0,1,[0,0,1,1],{jewel:10,cranium:2})
+near(historic.p,1/18+17/18/17);near(historic.used,1+17/18+17/18*16/17)
+near(historic.expected,(10+historic.used*2)/historic.p);near(historic.p+historic.destroyed+historic.exhausted,1)
+near(historicPlan(3,2,[.1,.2,.3,.4]).p,.6*2/15)
+assert.equal(historicPlan(0,1).expected,null)
+const altered=rate=>{abyssAssumptions.otherworldly=rate;return desecrationBranches(ring,null,false,'altered').flatMap(b=>b.rows.map(r=>({...r,p:r.p*b.p})))}
+for(const rate of [0,.1,.5,1]){const rows=altered(rate);near(rows.reduce((n,r)=>n+r.p,0),1);near(rows.filter(r=>r.f.otherworldly).reduce((n,r)=>n+r.p,0),rate)}
+abyssAssumptions.otherworldly=.5
+const life=naturalFamilies(ring).find(f=>f.id==='IncreasedLife'),odds=putrefactionOdds(ring,[{key:life.key,min:0,tier:0}],1,150)
+assert.equal(odds.length,6)
+assert(odds.every((r,n)=>r.p>=0&&r.p<=1&&(!n||r.p>=odds[n-1].p))&&odds[5].p>odds[0].p)
+console.log('PASS abyss assumptions: destroy rates, otherworldly rate, putrefaction by count')

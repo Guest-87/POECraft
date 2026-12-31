@@ -34,6 +34,29 @@ function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
  items.push(material)
  return stepButton(reason,items,()=>openWell(i,side,ancient,[...items]))
 }
+// 腐敗之兆的每條未揭露詞綴依序三選一。全部揭露後才套用並計入材料。
+function openPutrefaction(i,count,items){
+ let next={...i,mods:[]}
+ const draw=()=>{
+  const offers=putrefactionOffers(next)
+  if(!offers.length)throw Error('沒有足夠合法褻瀆詞綴')
+  $('well').querySelector('p').textContent='腐敗之兆：第 '+(next.mods.length+1)+'／'+count+' 條。條數及三選一分布為估計。'
+  $('offers').replaceChildren(...offers.map(mod=>{
+   const b=document.createElement('button')
+   b.textContent=mod.text+(goals.some(g=>matches({mods:[mod]},g))?'　✓ 命中目標':'')
+   b.onclick=safe(()=>{
+    next={...next,mods:[...next.mods,mod]}
+    if(next.mods.length<count)return draw()
+    $('well').close();commitStep(finishPutrefaction(next),items)
+   })
+   return b
+  }))
+ }
+ $('again').disabled=true
+ $('again').textContent='腐敗之兆不提供重骰'
+ draw()
+ $('well').showModal()
+}
 function openWell(i,side,ancient,items,variant=null){
   const branches=desecrationBranches(i,side,ancient,variant)
   if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))throw Error('褻瀆無合法結果或可能移除保留詞綴')
