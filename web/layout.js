@@ -27,10 +27,10 @@ function filterBases(){
  $('baseQuality').max=qualityLimit(base);$('baseQuality').disabled=!kind
  if(+$('baseQuality').value>+$('baseQuality').max)$('baseQuality').value=$('baseQuality').max
  $('baseQualityTypeLabel').hidden=!['catalyst','refined'].includes(kind)
- const term=$('lookup').value.trim(),type=$('defence').value,part=$('part').value
- const list=Object.keys(baseMap).filter(n=>(!part||basePart(baseMap[n])===part)&&(!type||baseMap[n]===type)&&n.includes(term))
+ const terms=searchTerms($('lookup')),type=$('defence').value,part=$('part').value
+ const list=Object.keys(baseMap).filter(n=>(!part||basePart(baseMap[n])===part)&&(!type||baseMap[n]===type)&&searchMatches(n,terms))
  $('baseCount').textContent=list.length+' 種'
- $('baseList').innerHTML=list.map(n=>'<button data-base="'+esc(n)+'" class="'+(n===selectedBase?'active':'')+'">'+bootIcon(n)+'<span>'+esc(n)+(specialBases.has(n)?'<small> · 特殊基底</small>':'')+'</span></button>').join('')||'<p>查無符合的基底</p>'
+ $('baseList').innerHTML=list.map(n=>'<button data-base="'+esc(n)+'" class="'+(n===selectedBase?'active':'')+'">'+bootIcon(n)+'<span>'+searchHighlight(n,terms)+(specialBases.has(n)?'<small> · 特殊基底</small>':'')+'</span></button>').join('')||'<p>查無符合的基底</p>'
  $('startBase').disabled=!list.includes(selectedBase)
  $('startBase').textContent=$('startBase').disabled?'請選擇基底':'建立 '+selectedBase
 }
@@ -43,7 +43,7 @@ function syncBase(item){
  if(selectedBase){
   $('part').value=basePart(baseMap[item.base]);refreshDefences()
   if($('defence').value&&$('defence').value!==baseMap[item.base])$('defence').value=''
-  if(!selectedBase.includes($('lookup').value.trim()))$('lookup').value=''
+  if(!searchMatches(selectedBase,searchTerms($('lookup'))))$('lookup').value=''
  }
  filterBases()
  const active=$('baseList').querySelector('.active')
@@ -63,7 +63,7 @@ function refreshDefences(){
  refreshDefences()
  $('part').onchange=()=>{refreshDefences();selectedBase='';filterBases()}
 $('defence').onchange=filterBases
-$('lookup').oninput=filterBases
+liveSearch($('lookup'),filterBases)
 $('baseList').onclick=e=>{
  const b=e.target.closest('[data-base]')
  if(!b)return
@@ -79,12 +79,10 @@ $('startBase').onclick=safe(()=>{
  loadItem(item)
 })
 function filterMods(){
- const term=$('findMod').value.trim()
- const list=[...$('odds').querySelectorAll('details')]
- for(const el of list)el.hidden=!el.querySelector('summary span').textContent.includes(term)
- $('noMatch').hidden=!list.length||list.some(el=>!el.hidden)
+ const list=[...$('odds').querySelectorAll('details,.corruption-result')]
+ $('noMatch').hidden=!list.length||filterItems(list,searchTerms($('findMod')),el=>el.querySelector('summary span')||el)>0
 }
-$('findMod').oninput=filterMods
+liveSearch($('findMod'),filterMods)
 function currencyCard(name,kind='material'){
  const info=globalThis.CURRENCY_INFO?.[name]
  const properties=info?.properties||[]
@@ -102,6 +100,9 @@ function updatePreview(i){
  $('past').textContent=log.length?$('past').textContent:'尚無模擬紀錄'
  filterMods()
 }
+// 選項少且固定的選單（稀有度、階級、數量、計價通貨）維持一般下拉。
+searchSelect($('family'),$('findGoal'))
+for(const id of ['part','defence','baseQualityType','instillGoal','customBaseName','customAffix','socketJewelName','craftPlanList','craftResultCurrency','bookmarkFolder','bookmarkSlot'])searchSelect($(id))
 loadItem(create('鐵鍛脛甲',82))
 msg('台服 · 1.0.0')
 

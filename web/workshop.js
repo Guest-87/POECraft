@@ -523,6 +523,7 @@ function drawWorkshop(c){
   const value=active?(k==='omen'?c.items.slice(0,-1).join(' ＋ '):k==='blood'?c.effect:c.name):hints[k]
   return '<button data-section="'+k+'" '+(pendingForgeMarks(i).length?'disabled ':'')+'class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k,active?c.items[0]:undefined)+title+'<span>'+esc(value)+'</span>⌄</button>'
  }).join('')
+ filterTools()
  if(!c)return
  if(c.kind!=='omen')$('tools').querySelector('[data-action].active')?.classList.remove('active')
  $('batch').disabled=true
@@ -534,6 +535,7 @@ function drawWorkshop(c){
  if(c.kind==='corruption'){
   $('sum').textContent='汙染結果 · 社群估計'
   drawCorruptionOdds(c)
+  filterMods()
   $('apply').textContent=c.reason?'目前無法使用':'模擬使用　瓦爾寶珠'
   return
  }
@@ -552,6 +554,11 @@ function drawWorkshop(c){
  if(!c.reason&&(c.historic||c.putrefaction||c.name==='畸變的鎖骨'&&!c.variant))drawAbyssAssumptions(c,i)
  filterMods()
 }
+// 通貨圖示與下方工藝列一起篩選。
+function filterTools(){
+ const terms=searchTerms($('toolFind'))
+ $('toolNone').hidden=filterItems([...$('tools').children,...$('craftRows').children],terms)>0
+}
 function showPicks(button){
  const kind=button.dataset.section,panel=$('pickPanel'),input=$('pickFind'),list=$('pickList')
  const choices=choicesFor(kind).filter(c=>!button.dataset.material||c.name===button.dataset.material)
@@ -562,10 +569,9 @@ function showPicks(button){
  panel.style.bottom=(innerHeight-box.top+3)+'px'
  panel.style.maxHeight=(box.top-10)+'px'
  input.value=''
- input.hidden=kind==='omen'
  function filter(){
   list.replaceChildren()
-  const term=input.value.trim().toLowerCase()
+  const terms=searchTerms(input)
   let group
   function add(text,fn,icon=kind,material){
    const b=document.createElement('button')
@@ -574,32 +580,32 @@ function showPicks(button){
    list.append(b)
    return b
   }
-  if(!term&&selection)add('取消工藝，回到一般通貨',()=>null)
+  if(!terms.length&&selection)add('取消工藝，回到一般通貨',()=>null)
   for(const c of choices){
    const name=c.label||c.name
-   if(!(name+c.effect+c.group).toLowerCase().includes(term))continue
+   if(!searchMatches([name,c.effect,c.group].join('\n'),terms))continue
    if(group!==c.group){
     group=c.group
     const h=document.createElement('h3')
-    h.textContent=group
+    h.innerHTML=searchHighlight(group,terms)
     list.append(h)
    }
    const selected=c.kind==='corruption'?!!selection?.withOmen===!!c.withOmen:c.kind==='alchemy'?selection?.side===c.side:['finishing','chance'].includes(c.kind)?selection?.mode===c.mode:c.toggle?selection?.double:c.label==='不限方向'?false:selection&&selection.kind===c.kind&&selection.side===c.side&&selection.name===c.name&&(kind==='omen'||selection.effect===c.effect)
-   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+esc(name)+'<small>'+esc(c.effect)+(c.items?.some(n=>retiredOmens.has(n))?' · 已停止掉落':'')+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double&&!c.whittling&&!c.catalysing&&!c.homogenising?null:c,kind,c.toggle||c.kind==='alchemy'&&c.side?c.label:c.kind==='corruption'&&c.withOmen?'腐化之兆':c.kind==='chance'&&c.mode?c.label:c.recipeId?c.items[0]:c.name)
+   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+searchHighlight(name,terms)+'<small>'+searchHighlight(c.effect,terms)+(c.items?.some(n=>retiredOmens.has(n))?' · 已停止掉落':'')+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double&&!c.whittling&&!c.catalysing&&!c.homogenising?null:c,kind,c.toggle||c.kind==='alchemy'&&c.side?c.label:c.kind==='corruption'&&c.withOmen?'腐化之兆':c.kind==='chance'&&c.mode?c.label:c.recipeId?c.items[0]:c.name)
    b.disabled=!!c.reason
    if(c.reason)b.insertAdjacentHTML('beforeend','<em>'+esc(c.reason)+'</em>')
    b.classList.toggle('active',!!selected)
   }
-  if(!group)list.insertAdjacentHTML('beforeend','<p>'+esc(term?'查無符合的名稱或效果':kind==='blood'?'需要物品等級 65 以上、有後綴且有鮮血詞池的稀有裝備。':'目前工藝沒有可搭配的預兆。')+'</p>')
+  if(!group)list.insertAdjacentHTML('beforeend','<p>'+esc(terms.length?'查無符合的名稱或效果':kind==='blood'?'需要物品等級 65 以上、有後綴且有鮮血詞池的稀有裝備。':'目前工藝沒有可搭配的預兆。')+'</p>')
   list.scrollTop=0
  }
- input.oninput=filter
+ liveSearch(input,filter)
  filter()
  panel.showPopover()
- if(input.hidden)list.querySelector('button:enabled')?.focus()
- else input.focus()
+ input.focus()
 }
 document.addEventListener('DOMContentLoaded',()=>{
+ liveSearch($('toolFind'),filterTools)
  $('craftRows').onclick=e=>{
   const button=e.target.closest('[data-section]')
   if(button)showPicks(button)
