@@ -117,6 +117,10 @@ with sync_playwright() as pw:
   const row=pool({...current(),mods:[m]},rareCap(current())).find(o=>o.f.side==='prefix'&&!current().mods.some(x=>modGroupConflict(x,o.f)))
   goals=[familyGoal(current(),goalFamilies(current()).find(f=>f.key===m.key)),familyGoal(current(),goalFamilies(current()).find(f=>f.key===row.f.key))];need=2;render()}""")
  p.click('#routePlan');p.wait_for_selector('#routeItem [data-keep-note]')
+ # 起始裝備沿用模擬的樣式並置中，但只供檢視，也不標示保留。
+ assert p.evaluate("""()=>{const box=$('routeItem'),view=box.querySelector('.gear-view'),mid=r=>(r.left+r.right)/2
+  const lines=[...view.querySelectorAll('.line span')]
+  return lines.length>0&&!box.querySelector('button,.kept')&&[view,...lines].every(el=>Math.abs(mid(el.getBoundingClientRect())-mid(box.getBoundingClientRect()))<2)}""")
  p.click('#calc');p.wait_for_selector('.route-step',timeout=100000)
  assert p.locator('[data-target-risk]').count()>=1 and '此步可能移除已有的目標' in p.locator('[data-target-risk]').first.inner_text()
  shot('route')

@@ -47,7 +47,7 @@ with sync_playwright() as pw:
  shot('pseudo')
  p.evaluate("tab('route')")
  # 起始裝備在頁面最上方，計算前後都在。
- top=lambda:p.locator('#routeItem').inner_text().startswith('起始裝備\n金環') and p.locator('#routeItem').bounding_box()['y']<p.locator('#budgetPanel').bounding_box()['y']<p.locator('#calc').bounding_box()['y']<p.locator('#routeSteps').bounding_box()['y']
+ top=lambda:p.locator('#routeItem .gear-title').inner_text()=='起始裝備' and '金環' in p.inner_text('#routeItem') and p.locator('#routeItem').bounding_box()['y']<p.locator('#budgetPanel').bounding_box()['y']<p.locator('#calc').bounding_box()['y']<p.locator('#routeSteps').bounding_box()['y']
  assert top() and p.locator('#routeSteps .route-item').count()==0;shot('top')
  p.click('#calc');result=wait('#routeSteps');assert top();assert '保證 總元素抗性' in result,result[:500]
  p.evaluate("saveSession()");p.reload()

@@ -46,7 +46,7 @@ function resetRouteView(){
  box.replaceChildren();$('routeItem').replaceChildren()
  if(plannerMode==='route'&&historyItems.length){
   // 起始裝備固定在頁面最上方，結果只留在按鈕下方。
-  $('routeItem').innerHTML=routeItemCard(current(),'起始裝備')+(locked.length?'<p class="route-hint" data-keep-note>'+esc(keepNote)+'</p>':'')
+  $('routeItem').innerHTML=gearView(current(),'起始裝備')+(locked.length?'<p class="route-hint" data-keep-note>'+esc(keepNote)+'</p>':'')
   box.innerHTML='<p class="route-hint">新增目標詞綴後，按「產生製作路線」。關閉通貨預算時，即使缺少行情也可規劃。</p>'
  }
 }
