@@ -50,6 +50,7 @@ for(const rows of Object.values(ABYSS))for(const f of rows){
  f.abyss=true
  f.key='abyss|'+f.name
  f.title=f.localizedTitle||specialNames[f.name]||f.name+'（待核對）'
+ if(f.groups)sharedModGroups.set(f.key,f.groups)
 }
 // 台服 Boots_str 鮮血標記池（1.0.1）。其他防禦類型待資料核對。
 const bloodRows=[['GrantedSkill','賦予技能：分解'],['ImmuneToChill','免疫冰緩'],['CannotBeFrozen','無法被冰凍']].map(([id,title])=>({id,key:'blood|'+id,name:title,title,side:'suffix',blood:true,abyss:true,tiers:[{displayTier:1,ilvlReq:65,valueRange:[1,1],statText:title,weight:1}]}))

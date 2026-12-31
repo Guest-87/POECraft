@@ -95,7 +95,7 @@ def main():
             if effects:result[item['name']]={'properties':['增幅','需求等級 '+str(item['level'])],'effects':effects}
     missing = sorted(set(pages) - result.keys())
     for card in result.values():
-        card['effects']=[text.replace('[Martial|軍用]','軍用').replace('[UnLucky|帶來厄運]','帶來厄運').replace('\nlocal jewel effect base radius [300]','').replace('Empowered Spells inflict Corrupted Blood on\nHit equal to (20—30)% of Damage Dealt','賦能法術擊中時造成等同於傷害(20—30)%的腐化之血（暫譯）').replace('companions gain onslaught when you parry [1]','你招架時，夥伴獲得猛攻（暫譯）').replace(', local maximum mods allowed + [1]','').replace(', display additional socketable mods for idols [1]','') for text in card['effects']]
+        card['effects']=[text.replace('[Martial|軍用]','軍用').replace('[UnLucky|帶來厄運]','帶來厄運').replace('\nlocal jewel effect base radius [300]','').replace('Empowered Spells inflict Corrupted Blood on\nHit equal to (20—30)% of Damage Dealt','賦能法術擊中時造成等同於傷害(20—30)%的腐化之血（暫譯）').replace('companions gain onslaught when you parry [1]','當你的盟友位於你的存在範圍時增加15%格擋機率').replace(', local maximum mods allowed + [1]','').replace(', display additional socketable mods for idols [1]','') for text in card['effects']]
     print('Currency descriptions:', len(result), '/', len(pages), 'missing:', ', '.join(missing))
     path = source.ROOT / 'web' / 'currency-info.js'
     path.write_bytes(('// Taiwan PoE2DB item listing data. Game descriptions and icons © Grinding Gear Games.\n'

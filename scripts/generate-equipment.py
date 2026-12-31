@@ -50,10 +50,15 @@ class StatParser(HTMLParser):
         else:
             self.template += data
 
+def clean(value):
+    """Drop internal markup the source leaves untranslated."""
+    value = re.sub(r"\n?local jewel effect base radius \[\d+\]", "", value, flags=re.I)
+    return re.sub(r"\[\w+\|([^\]]+)\]", r"\1", value)
+
 def stat(row):
     parser = StatParser()
     parser.feed(row["str"])
-    return parser.template.strip(), parser.values
+    return clean(parser.template).strip(), parser.values
 
 def row_identity(row):
     # The detail hover identifies a concrete modifier across locales. Essences
@@ -105,11 +110,14 @@ def bilingual_rows(data, english):
 def groups(rows):
     grouped = defaultdict(list)
     for row in rows:
-        if row.get("ModGenerationTypeID") not in ("1", "2", 1, 2) or not row.get("ModFamilyList") :
+        if row.get("ModGenerationTypeID") not in ("1", "2", 1, 2):
             continue
         template, bounds = stat(row)
+        if not template:
+            continue
         side = "prefix" if int(row["ModGenerationTypeID"]) == 1 else "suffix"
-        family = row["ModFamilyList"][0]
+        # A few modifiers publish no exclusive group. Give each its own instead of dropping it.
+        family = (row.get("ModFamilyList") or ["Ungrouped:" + template])[0]
         grouped[(family, side, template)].append((row, bounds))
     result = []
     for (family, side, template), members in grouped.items():
@@ -117,10 +125,11 @@ def groups(rows):
         tiers = []
         for index, (row, bounds) in enumerate(members, 1):
             tiers.append(dict(displayTier=index, ilvlReq=int(row["Level"]), weight=float(row.get("DropChance", 0)),
-                              valueRange=bounds or [[0, 0]], statText=source.text(row["str"]),
+                              valueRange=bounds or [[0, 0]], statText=clean(source.text(row["str"])),
                               template=template, fixed=not bounds, tags=row.get("fossil_no", []),
                               **({"englishTemplate": row["englishTemplate"]} if row.get("englishTemplate") else {})))
-        result.append(dict(id=family, name=template, localizedTitle=re.sub(r"\{\d+\}", "#", template), side=side, factions=sorted(set(tag for row, _ in members for tag in row.get("fossil_no", []) if tag.startswith("conquerors_"))), tiers=tiers))
+        result.append(dict(id=family, name=template, localizedTitle=re.sub(r"\{\d+\}", "#", template), side=side, factions=sorted(set(tag for row, _ in members for tag in row.get("fossil_no", []) if tag.startswith("conquerors_"))), tiers=tiers,
+                           **({"groups": members[0][0]["ModFamilyList"]} if len(members[0][0].get("ModFamilyList") or []) > 1 else {})))
     return result
 
 def corruptions(rows):
@@ -167,7 +176,7 @@ def liquid_rules(slug, rows):
         capacity = row["ModFamilyList"][0] == "MaxPrefixMaxSuffix"
         result.append(dict(id=f"{slug}::liquid::{len(result)}", slug=slug, name=name, mode="replace",
                            family=row["ModFamilyList"][0], families=row["ModFamilyList"], side=side,
-                           template=template, text=source.text(row["str"]), ranges=bounds,
+                           template=template, text=clean(source.text(row["str"])), ranges=bounds,
                            range=bounds[0] if bounds else [0, 0], crafted=True, liquid=True,
                            capacitySide=("suffix" if side == "prefix" else "prefix") if capacity else None,
                            fractured=capacity, tags=row.get("fossil_no", []),
