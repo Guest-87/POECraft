@@ -58,6 +58,8 @@ function loadItem(item){
  $('rebuild').value=''
  $('originalCost').value=''
  $('priorCost').value=''
+ // 舊書籤可能存有換界石。
+ if(waystoneBase(item.base))item={...item,block:waystoneNotice}
  historyItems=[item];historyLocks=[[]];goals=[];locked=[];log=[];need=1;action=null
  $('findGoal').value=''
  $('family').value=''
