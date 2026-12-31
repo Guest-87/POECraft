@@ -234,6 +234,7 @@ function render(){
  updatePreview(i)
  drawWorkshop(preview)
  if(preview?!preview.reason&&!preview.open&&!['blood','foresight'].includes(preview.kind):options.length)drawForesight(i,preview?preview.items:[names[coinIndex(action)]],preview?()=>preview.run():()=>roll(i,action,options))
+ if(typeof drawModTable==='function')drawModTable()
  if(typeof queueSession==='function')queueSession()
 }
 $('gear').onclick=safe(e=>{

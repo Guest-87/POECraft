@@ -65,6 +65,17 @@ with sync_playwright() as pw:
  p.click('#saveBookmark');p.fill('#bookmarkName','快跑鞋');p.click('#confirmBookmark')
  p.click('#browseBookmarks');p.fill('#bookmarkFind','移動');assert p.locator('.bookmark-entry:visible').count()==1
  p.fill('#bookmarkFind','火焰');assert p.locator('.bookmark-entry:visible').count()==0
+ # 基底類型附上能力值，「智慧」與「智力」都找得到。
+ p.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());layout(false,false)")
+ for part in ('鞋子','手套','頭部','胸甲'):
+  p.evaluate("part=>{const s=document.querySelector('#part');s.value=part;s.dispatchEvent(new Event('change'))}",part)
+  names=p.evaluate("[...document.querySelectorAll('#defence option')].map(o=>o.textContent)")
+  assert names[1:7]==['護甲（力量底）','閃避值（敏捷底）','能量護盾（智慧底）','護甲與閃避值（力敏底）','護甲與能量護盾（力智底）','閃避值與能量護盾（敏智底）'],names
+  assert (part=='胸甲')==('護甲、閃避值與能量護盾（力敏智底）' in names)
+ for word in ('智慧','智力'):
+  p.locator('input[aria-label="搜尋防禦類型"]').click();p.keyboard.type(word)
+  found=p.locator('.search-options [role=option]').all_inner_texts();assert any('能量護盾（智慧底）' in t for t in found) and not any(t.startswith('護甲（') for t in found),found
+  p.keyboard.press('Escape')
  assert not errors,errors
  b.close()
 print('PASS live search')

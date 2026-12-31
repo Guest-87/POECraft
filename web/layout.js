@@ -52,11 +52,16 @@ function syncBase(item){
  if(active)active.scrollIntoView({block:'nearest'})
 }
 const basePart=k=>k==='Historic_Jewels'?'珠寶':equipmentCatalog[k]?.part||(k?.startsWith('Boots')?'鞋子':'其他')
+// 防具依防禦類型分底：能量護盾就是智慧底。遊戲寫「智慧」，也有人搜尋「智力」。
+const defenceTypes={str:['護甲','力量底'],dex:['閃避值','敏捷底'],int:['能量護盾','智慧底'],str_dex:['護甲與閃避值','力敏底'],str_int:['護甲與能量護盾','力智底'],dex_int:['閃避值與能量護盾','敏智底'],str_dex_int:['護甲、閃避值與能量護盾','力敏智底']}
+const attributeOf=slug=>slug.match(/^(?:Boots|Gloves|Helmets|Body_Armours)_((?:str|dex|int)(?:_(?:dex|int))*)$/)?.[1]||''
+const baseTypeName=slug=>{const type=defenceTypes[attributeOf(slug)];return type?type[0]+'（'+type[1]+'）':equipmentCatalog[slug]?.title||(slug==='Historic_Jewels'?'歷史珠寶':slug)}
+const baseTypeSearch=slug=>attributeOf(slug).split('_').map(a=>({str:'力量底',dex:'敏捷底',int:'智慧底 智力底'})[a]||'').join(' ')
 function refreshDefences(){
  const old=$('defence').value,part=$('part').value
  $('defence').replaceChildren(new Option('所有基底類型',''))
  for(const k of Object.keys(BASES).filter(k=>basePart(k)===part)){
-  $('defence').add(new Option(bootTypes[k]||equipmentCatalog[k]?.title||(k==='Historic_Jewels'?'歷史珠寶':k),k))
+  const option=new Option(baseTypeName(k),k);option.dataset.search=baseTypeSearch(k);$('defence').add(option)
  }
  $('defence').value=[...$('defence').options].some(o=>o.value===old)?old:''
 }
