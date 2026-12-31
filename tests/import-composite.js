@@ -66,7 +66,7 @@ assert.equal(englishGranted.mods.length,1)
 assert.equal(englishGranted.extra.length,1)
 let checked=0,failures=[]
 for(const [slug,rows] of Object.entries(POOLS)){
- const base=BASES[slug].find(n=>!specialBases.has(n))
+ const base=BASES[slug].find(n=>!specialBases.has(n)&&!equipmentCatalog[slug]?.basePools?.[n])
  for(const f of rows){
   for(const t of f.tiers.filter(t=>ranges(t).length>1||t.statText.includes('\n'))){
    const template=catalogTemplates(slug,f,t)[0]||legacyTemplate(t)

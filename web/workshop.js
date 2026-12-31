@@ -65,9 +65,10 @@ function socketChoices(i){
   const next=upgrade&&target>=0?available.find(a=>a.name===(slots[target].name.startsWith('低階')?slots[target].name.slice(2):slots[target].name.startsWith('高階')?'完美'+slots[target].name.slice(2):'高階'+slots[target].name)):null
   const jewelConversion=r.id==='Cadigans_Epiphany'
   const structural=r.id!=='Serles_Triumph'&&/允許\+1條(?:前綴|後綴)|詞綴.*(?:轉換|轉化)|Transforms.*modifiers/i.test(r.effect+' '+r.english)
-  const missing=upgrade?!next?'沒有已核對的可升級符文':'':insertion<0?'請先開啟空插槽或點選要替換的插槽':slots[insertion]?.bound||slots[insertion]&&!slots[insertion].id?'此增幅已綁定或來源待確認':r.unique&&slots.some((s,n)=>n!==insertion&&s?.id===r.id)?'已鑲嵌同名特殊增幅':structural?'額外詞綴容量或詞綴轉換效果待核對':''
+  const aldur=aldurElements[r.id]?aldurConversion(i,r.id):null
+  const missing=upgrade?!next?'沒有已核對的可升級符文':'':insertion<0?'請先開啟空插槽或點選要替換的插槽':slots[insertion]?.bound||slots[insertion]&&!slots[insertion].id?'此增幅已綁定或來源待確認':r.unique&&slots.some((s,n)=>n!==insertion&&s?.id===r.id)?'已鑲嵌同名特殊增幅':aldur?aldur.reason:structural?'額外詞綴容量或詞綴轉換效果待核對':''
   return {kind:'socket',name:r.name,effect:r.effect,group:group[r.kind]||'增幅',items:[r.name],
-   reason:reason||missing,hint:(jewelConversion?'摧毀所有增幅插槽及其中的增幅，開啟一個珠寶插槽。':r.bound?'插槽綁定，鑲嵌後不能替換。':'一般增幅可覆蓋。')+(r.bonded?' 命定效果（聖賢智慧條件）：'+r.bonded:''),
+   reason:reason||missing,hint:(aldur?(aldur.changes.length?'轉化：'+aldur.changes.map(c=>c.mod.text+' → '+c.next.text).join('；')+'。轉化後數值以階級內相對位置估計，之後新增的詞綴不受影響。':'目前沒有可轉化的詞綴，之後新增的詞綴不會轉化。'):'')+(jewelConversion?'摧毀所有增幅插槽及其中的增幅，開啟一個珠寶插槽。':r.bound?'插槽綁定，鑲嵌後不能替換。':'一般增幅可覆蓋。')+(r.bonded?' 命定效果（聖賢智慧條件）：'+r.bonded:''),
    run:()=>{
     socketTarget=null
     if(jewelConversion){
@@ -76,7 +77,7 @@ function socketChoices(i){
     }
     const updated=[...slots]
     updated[upgrade?target:insertion]=upgrade?next:r
-    return withSocketSlots(i,updated)
+    return withSocketSlots(aldur?applyAldur(i,r.id):i,updated)
    }}
  })]
 }
@@ -136,14 +137,14 @@ function corruptionLottery(i,withOmen=false){
  const choices=corruptionChoices(i,withOmen)
  const blocked=choices.find(choice=>choice.reason&&(choice.reason.includes('保留')||choice.reason.includes('插槽內容')))
  if(blocked)return {rows:[],reason:blocked.reason}
- const rows=corruptionOdds(choices,withOmen,qualityState(i).amount)
+ const rows=corruptionOdds(choices,withOmen)
  return {rows,reason:rows.length?'':choices[0]?.reason||'沒有完整的汙染候選'}
 }
 function corruptionPreview(i,withOmen){
  const {rows,reason}=corruptionLottery(i,withOmen)
  return {
   kind:'corruption',name:'瓦爾寶珠',withOmen,items:withOmen?['腐化之兆','瓦爾寶珠']:['瓦爾寶珠'],
-  outcomes:rows,reason,hint:'四類結果各約 25% 為社群估計，類內等機率。區間表示來源說法不一。汙染不可逆。',
+  outcomes:rows,reason,hint:'各類結果機率平均，類內也平均，屬估計。汙染不可逆。',
   run:(rng=Math.random)=>{
    if(!rows.length)throw Error(reason)
    let draw=rng()
@@ -450,14 +451,13 @@ function drawAbyssAssumptions(c,i){
  $('putrefactionCount')?.addEventListener('change',e=>{abyssAssumptions.putrefactionCount=+e.target.value||null})
  $('putrefactionRun')?.addEventListener('click',safe(()=>{
   if(!goals.length)throw Error('請先新增目標詞綴')
-  $('putrefactionOdds').innerHTML=putrefactionOdds(i,goals,need).map(r=>'<div class="line"><span>'+r.count+' 條</span>'+pct(r.p)+' ± '+pct(r.error)+'</div>').join('')+'<p>實際條數分布未知，因此不合併成單一機率。</p>'
+  const rows=putrefactionOdds(i,goals,need),chosen=rows.find(r=>r.count===abyssAssumptions.putrefactionCount)
+  $('putrefactionOdds').innerHTML='<p><b>命中 '+pct(chosen?chosen.p:rows.reduce((sum,r)=>sum+r.p,0)/rows.length)+'</b>（'+(chosen?chosen.count+' 條':'各條數平均估計')+'）</p>'+rows.map(r=>'<div class="line"><span>'+r.count+' 條</span>'+pct(r.p)+' ± '+pct(r.error)+'</div>').join('')
  }))
  refreshHistoric()
 }
 const corruptionTargets=new Set()
 const corruptionInputs={base:'',salvage:'',minimum:''}
-const oddsRange=(low,high)=>Math.abs(high-low)<1e-9?pct(low):pct(low)+'～'+pct(high)
-const spanText=([a,b],format)=>a==null||b==null?null:Math.abs(a-b)<1e-9?format(a):format(a)+'～'+format(b)
 function corruptionCostHtml(i){
  const number=key=>corruptionInputs[key]!==''&&Number.isFinite(+corruptionInputs[key])&&+corruptionInputs[key]>=0?+corruptionInputs[key]:null
  const options={base:number('base'),salvage:number('salvage')??0,minimum:number('minimum'),vaal:itemListCost(['瓦爾寶珠']),omen:itemListCost(['腐化之兆'])}
@@ -465,10 +465,10 @@ function corruptionCostHtml(i){
   const {rows}=corruptionLottery(i,withOmen)
   if(!rows.length)return ''
   const plan=corruptionPlan(rows,corruptionTargets,options,withOmen),title=withOmen?'腐化之兆 ＋ 瓦爾寶珠':'瓦爾寶珠'
-  if(!(plan.high>0))return '<p>'+title+'：無法得到所選結果</p>'
+  if(!(plan.p>0))return '<p>'+title+'：無法得到所選結果</p>'
   const missing=[options.base==null?'底材成本':null,options.vaal==null?'瓦爾寶珠行情':null,withOmen&&options.omen==null?'腐化之兆行情':null].filter(Boolean)
-  return '<p><b>'+title+'</b><br>命中 '+oddsRange(plan.low,plan.high)+' · 平均 '+spanText(plan.attempts,formatQuantity)+' 件<br>'+
-   (missing.length?'期望成本未知，缺 '+missing.join('、'):'期望成本 '+spanText(plan.cost,formatDivineCost))+'</p>'
+  return '<p><b>'+title+'</b><br>命中 '+pct(plan.p)+' · 平均 '+formatQuantity(plan.attempts)+' 件<br>'+
+   (missing.length?'期望成本未知，缺 '+missing.join('、'):'期望成本 '+formatDivineCost(plan.cost))+'</p>'
  }).join('')
 }
 function drawCorruptionOdds(c){
@@ -480,7 +480,7 @@ function drawCorruptionOdds(c){
   [['base','每件底材成本（D）'],['salvage','失敗品淨售價（D）'],['minimum','附魔最低數值']].map(([key,label])=>
    '<label>'+label+' <input type="number" min="0" step="any" data-corruption-input="'+key+'" value="'+esc(corruptionInputs[key])+'" placeholder="'+(key==='base'?'未知':'選填')+'"></label>').join('')+
   '<div id="corruptionCost" role="status"></div></div>'+
-  c.outcomes.map(o=>'<label class="corruption-result"><input type="checkbox" value="'+esc(o.effect)+'" '+(corruptionTargets.has(o.effect)?'checked':'')+'> '+esc(o.effect)+' <small>'+oddsRange(o.low,o.high)+'</small></label>').join('')
+  c.outcomes.map(o=>'<label class="corruption-result"><input type="checkbox" value="'+esc(o.effect)+'" '+(corruptionTargets.has(o.effect)?'checked':'')+'> '+esc(o.effect)+' <small>'+pct(o.p)+'</small></label>').join('')
  const refresh=()=>{$('corruptionCost').innerHTML=corruptionTargets.size?corruptionCostHtml(i):''}
  box.querySelectorAll('input').forEach(input=>input.addEventListener('input',()=>{
   if(input.dataset.corruptionInput)corruptionInputs[input.dataset.corruptionInput]=input.validity.valid?input.value:''

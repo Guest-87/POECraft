@@ -238,6 +238,51 @@ if(globalThis.EQUIPMENT){
   Charms:{'使用後恢復{0}生命':800,'使用後恢復{0}魔力':800,'同時賦予{0}層守護':550,'增加{0}%持續時間':1000,'擊殺一名敵人時有{0}%機率獲得一個充能':1000,'增加{0}%獲得的充能':750,'每次使用減少{0}%充能':800,'每秒獲得{0}充能':850}
  }
  for(const [slug,values] of Object.entries(communityWeights))for(const f of catalog[slug]?.normal||[])if(values[f.name])for(const t of f.tiers)t.communityWeight=values[f.name]
+ // 以下基底的詞池與所屬部位不同，各自保存完整的一般詞池（basePools）。
+ const ownPool=(slug,base,status,families)=>{
+  const entry=catalog[slug]
+  entry.basePools={...entry.basePools,[base]:families}
+  delete entry.baseWeights?.[base]
+  entry.weightModel.baseStatus[base]=status
+ }
+ // 特拉特斯巨砲：CoE 1.0.1.1 類別 103 共 158 個階級，與 PoB 標籤逐一相同。未列出者與十字弓同權重，0 表示不可出現。
+ // 三組擲彈詞綴的譯文取自台服編年史特拉特斯巨砲頁（2026-12-31）。
+ const cannonWeights={
+  'Strength|+{0}點力量':Array(8).fill(750),'Dexterity|+{0}點敏捷':Array(8).fill(250),
+  'FireDamage|附加{0}至{1}火焰傷害':[110,275,440,660,1100,1100,1100,1100,1100,1100],
+  'LightningDamage|附加{0}至{1}閃電傷害':[90,225,360,540,900,900,900,900,900,900]
+ }
+ const grenades=[
+  ['GrenadeCooldownUse','擲彈技能有+{0}次冷卻使用次數','Grenade Skills have +{0} Cooldown Uses',[[81,3,3,125],[72,2,2,250],[65,1,1,500]]],
+  ['GrenadeProjectiles','擲彈技能發射額外{0}個投射物','Grenade Skills Fire {0} additional Projectiles',[[81,2,2,125],[72,1,1,250]]],
+  ['GrenadeSkillCooldownSpeed','增加{0}%擲彈技能冷卻時間恢復率','{0}% increased Cooldown Recovery Rate for Grenade Skills',[[81,33,40,1000],[60,27,32,1000],[46,22,26,1000],[33,15,21,1000],[16,9,14,1000],[4,4,8,1000]]]
+ ].map(([id,name,english,tiers])=>({id,name,localizedTitle:name.replace('{0}','#'),side:'suffix',factions:[],tiers:tiers.map(([ilvlReq,lo,hi,weight],n)=>({
+  displayTier:n+1,ilvlReq,weight,valueRange:[[lo,hi]],statText:name.replace('{0}',lo===hi?lo:'('+lo+'—'+hi+')'),template:name,fixed:false,tags:[],englishTemplate:english
+ }))}))
+ const crossbows=catalog.Crossbows
+ if(crossbows?.weightModel?.status==='calibrated')ownPool('Crossbows','特拉特斯巨砲','calibrated',[
+  ...crossbows.normal.filter(f=>!['AdditionalAmmo','GrenadeCooldownUse'].includes(f.id)).map(f=>{
+   const weights=cannonWeights[f.id+'|'+f.name]
+   return {...f,tiers:f.tiers.map((t,n)=>({...t,weight:weights?.[n]??t.weight}))}
+  }),...grenades])
+ // 黃金盾牌、黃金聖炎：CoE 類別 42 共 86 個階級，黃金盾牌另與 PoB 標籤相同。沒有權重，依專案規則採平均機率。
+ // 這兩個基底沒有護甲標籤，只保留物等 75 的六種防禦增幅。
+ const tower=catalog.Tower_Shields
+ if(tower?.weightModel){
+  const defences=['Body_Armours_str','Body_Armours_dex','Body_Armours_int','Body_Armours_str_dex','Body_Armours_str_int','Body_Armours_dex_int']
+   .flatMap(slug=>(catalog[slug]?.normal||[]).filter(f=>f.id==='DefencesPercent').map(f=>({...f,tiers:f.tiers.filter(t=>t.ilvlReq===75)})))
+  const absent=['Strength','BaseLocalDefences','DefencesPercent','DefencesPercentAndStunThreshold','ReducedPhysicalDamageTaken','ArmourAppliesToElementalDamage']
+  const families=[...tower.normal.filter(f=>!absent.includes(f.id)),...defences].map(f=>({...f,tiers:f.tiers.map(t=>({...t,weight:1}))}))
+  for(const base of ['黃金盾牌','黃金聖炎'])ownPool('Tower_Shields',base,'fallback',families)
+ }
+ // 虛空刀刃：CoE 未收錄，PoB 標籤與一般匕首完全相同，因此沿用匕首權重並標示估計。
+ if(catalog.Daggers?.weightModel?.status==='calibrated'){
+  delete catalog.Daggers.baseWeights?.['虛空刀刃']
+  catalog.Daggers.weightModel.baseStatus['虛空刀刃']='inherited'
+ }
+ // 專案規則：查無明確機率時採平均。無法核對的基底若混有占位值 1，整池改為等權，避免把缺漏當成極低機率。
+ for(const entry of Object.values(catalog))for(const [base,weights] of Object.entries(entry.baseWeights||{}))
+  if(entry.weightModel?.baseStatus?.[base]==='fallback'&&weights.includes(1))entry.baseWeights[base]=weights.map(w=>w>0?1:0)
 }
 const equipmentCatalog=globalThis.EQUIPMENT||{}
 const specialBases=new Set()

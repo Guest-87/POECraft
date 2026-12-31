@@ -4,7 +4,7 @@ initPools()
 const header=base=>'稀有度: 稀有\n測試裝備\n'+base+'\n--------\n物品等級: 100\n--------\n'
 let checked=0,failures=[]
 for(const [slug,entry] of Object.entries(equipmentCatalog)){
- const base=BASES[slug].find(n=>!specialBases.has(n))
+ const base=BASES[slug].find(n=>!specialBases.has(n)&&!equipmentCatalog[slug]?.basePools?.[n])
  const item=create(base,100)
  for(const [mode,families] of [['褻瀆',ABYSS[slug]||[]],['鮮血',bloodFamilies(item)]]){
   for(const f of families){

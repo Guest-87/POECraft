@@ -63,6 +63,8 @@ node tests/finishing.js
 node tests/omens.js
 node tests/instill-goal.js
 node tests/special-crafting.js
+node tests/class-sockets.js
+node tests/loadout.js
 node tests/abyss-liquid.js
 node tests/community-weights.js
 node tests/advanced.js

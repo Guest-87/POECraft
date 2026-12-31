@@ -78,7 +78,44 @@ for(const base of ['貪婪鎧甲','符鍛貪婪鎧甲','符煉貪婪鎧甲']){
  assert(families.every(f=>f.tiers.every(t=>t.weight>1)))
 }
 for(const base of ['縱火陷阱','斥侯背心','咒術師長袍','投機者外衣','符鍛斥侯背心','符煉咒術師長袍','符鍛獻祭法衣'])assert.equal(weightModelStatus(create(base,82)),'calibrated',base)
-for(const base of ['特拉特斯巨砲','黃金盾牌','黃金聖炎'])assert.equal(weightModelStatus(create(base,82)),'fallback',base)
+// 特拉特斯巨砲採自己的 158 個階級：不可出現額外弩箭，擲彈詞綴具備 CoE 權重。
+const tierCount=item=>naturalFamilies(item).reduce((sum,f)=>sum+f.tiers.length,0)
+const cannon=create('特拉特斯巨砲',82)
+assert.equal(weightModelStatus(cannon),'calibrated')
+assert.equal(tierCount(cannon),158)
+assert(!naturalFamilies(cannon).some(f=>f.id==='AdditionalAmmo'))
+assert(naturalFamilies(cannon).every(f=>f.title&&f.key&&f.tiers.every(t=>t.weight>1)))
+const cannonRows=outcomes(cannon,0),cannonP=(id,n)=>cannonRows.find(o=>o.f.id===id&&o.t.displayTier===n).p
+close(cannonP('GrenadeSkillCooldownSpeed',1)/cannonP('GrenadeProjectiles',1),8)
+close(cannonP('GrenadeCooldownUse',3)/cannonP('GrenadeCooldownUse',1),4)
+assert(naturalFamilies(create('優雅十字弓',82)).some(f=>f.id==='AdditionalAmmo'))
+assert(!naturalFamilies(create('優雅十字弓',82)).some(f=>f.id==='GrenadeProjectiles'))
+for(const [line,id] of [['增加35%擲彈技能冷卻時間恢復率','GrenadeSkillCooldownSpeed'],['35% increased Cooldown Recovery Rate for Grenade Skills','GrenadeSkillCooldownSpeed'],['擲彈技能發射額外1個投射物','GrenadeProjectiles'],['Grenade Skills Fire 2 additional Projectiles','GrenadeProjectiles'],['Grenade Skills Fire an additional Projectile','GrenadeProjectiles'],['Grenade Skills have +1 Cooldown Use','GrenadeCooldownUse'],['擲彈技能有+3次冷卻使用次數','GrenadeCooldownUse']]){
+ const item=parse('稀有度：魔法\n特拉特斯巨砲\n--------\n物品等級：82\n--------\n'+line)
+ assert.equal(item.block,'',line)
+ assert.deepEqual(item.mods.map(m=>m.id),[id],line)
+}
+// 查無權重的基底：每個合法階級機率相同，且沒有殘留占位值造成的極低機率。
+for(const [base,tiers] of [['黃金盾牌',86],['黃金聖炎',86]]){
+ const item=create(base,82)
+ assert.equal(weightModelStatus(item),'fallback')
+ assert.match(weightModelLabel(item),/平均機率/)
+ assert.equal(tierCount(item),tiers)
+ assert(!naturalFamilies(item).some(f=>f.id==='Strength'))
+}
+for(const base of ['黃金盾牌','黃金聖炎','古老護衛盾','[DNT-UNUSED] Unused Staff','紅寶石','時迭鑽石']){
+ const first=outcomes(create(base,82),0)
+ assert(first.length)
+ for(const o of first)close(o.p,1/first.length)
+}
+assert.equal(weightModelStatus(create('虛空刀刃',82)),'inherited')
+for(const base of Object.keys(baseMap)){
+ const item=create(base,82)
+ if(item.block)continue
+ const weights=naturalFamilies(item).flatMap(f=>f.tiers.map(t=>t.weight))
+ assert(weights.length&&weights.every(w=>w>0),base)
+ assert(!weights.includes(1)||weights.every(w=>w===1),base+' 混用占位值')
+}
 // 藥劑、護符：含「最大充能」的抽選維持等權，只抽前綴時採完整的社群權重。
 for(const [base,suffix,name,weight,total] of [
  ['終極生命藥劑','每秒獲得{0}充能','增加{0}%恢復量',800,8*800+5*500+5*750+850+5*550+6*800+3*700],

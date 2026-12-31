@@ -5,7 +5,7 @@ assert(Object.keys(equipmentCatalog).length>=63)
 let tested=0
 for(const [slug,entry] of Object.entries(equipmentCatalog)){
  for(const name of Object.keys(entry.bases))assert.equal(baseMap[name],slug,name)
- const base=Object.keys(entry.bases)[0]
+ const base=Object.keys(entry.bases).find(name=>!entry.basePools?.[name])
  const normal=create(base,82)
  const odds=outcomes(normal,0)
  assert(odds.length,slug)
@@ -42,7 +42,7 @@ const priceMap=Object.fromEntries([...coins,...grades.slice(1).flatMap(g=>coins.
 function goalFor(f){return {key:f.key,title:f.title,tier:0,min:0}}
 function routeFor(item,goals,map=priceMap){const result=mixedSearch(item,goals,goals.length,[],map,Infinity,0,{stateLimit:4000});assert(result.paths.length,item.base+' '+goals.map(g=>g.title));return result.paths[0]}
 for(const [slug,bone,forge] of [['Helmets_str','保存良好的肋骨','無救皮革'],['Body_Armours_str','保存良好的肋骨','無救皮革'],['Gloves_dex','保存良好的肋骨','無救皮革'],['Rings','保存良好的鎖骨','燦燿金錠'],['Belts','保存良好的鎖骨','無救皮革'],['Amulets','保存良好的鎖骨','燦燿金錠'],['Bows','保存良好的顎骨','緋紅鐵錠'],['Tower_Shields','保存良好的肋骨','無救皮革'],['Quivers','保存良好的顎骨','緋紅鐵錠']]){
- const i=create(Object.keys(equipmentCatalog[slug].bases)[0],82),rare={...i,rarity:2}
+ const i=create(Object.keys(equipmentCatalog[slug].bases).find(name=>!equipmentCatalog[slug].basePools?.[name]),82),rare={...i,rarity:2}
  assert.equal(boneFor(i),bone);assert.equal(forgeMaterial(i,{grade:1}),forge)
  const f=POOLS[slug].find(f=>f.tiers.some(t=>t.ilvlReq<=82&&t.weight>0&&ranges(t)[0][1]>=0))
  assert(achieved(routeFor(i,[goalFor(f)]).path.at(-1).after,[goalFor(f)],1))
