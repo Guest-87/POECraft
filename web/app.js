@@ -48,7 +48,7 @@ function askBasePrice(box,text='請填寫換底費用，未填時不會當成 0 
 }
 function planningContext(){
  const enabled=budgetActive(),actual=Object.fromEntries(names.map((name,k)=>[name,prices[k]]))
- const priced=enabled||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)&&!extraCraftNames.includes(name)&&!(ESSENCE_RULES.some(r=>r.slug&&r.name===name)&&!legacyEssenceRules.some(r=>r.name===name))).every(name=>priceOf(actual,name))
+ const priced=enabled||skipUnpriced||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)&&!extraCraftNames.includes(name)&&!(ESSENCE_RULES.some(r=>r.slug&&r.name===name)&&!legacyEssenceRules.some(r=>r.name===name))).every(name=>priceOf(actual,name))
  const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
  const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
  const input=$('rebuild'),canRestart=restart&&!locked.length
@@ -413,7 +413,23 @@ $('prices').oninput=e=>{
  $('source').textContent='手動報價會保留，更新行情不會覆蓋。清空欄位後再更新，即改用台服行情。'
  refreshPrices()
 }
-function refreshPrices(){render();if(typeof savePrices==='function')savePrices()}
+// 開啟時的背景更新不打斷操作：只更新金額，不清除計算結果或關閉選單。
+let quietPrices=false
+function refreshPrices(quiet=false){
+ if(quiet)renderCurrencyBill();else render()
+ if(typeof savePrices==='function')savePrices()
+}
+function finishFetch(){
+ $('fetch').disabled=false
+ if(quietPrices)msg('台服行情已在背景更新，重新計算後採用新價格')
+ quietPrices=false
+}
+const priceAge=()=>!quotesAt?'':'上次行情更新於 '+new Date(quotesAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})+'（'+(hours=>hours<1?'不到 1 小時':hours<48?Math.floor(hours)+' 小時':Math.floor(hours/24)+' 天')((Date.now()-quotesAt)/36e5)+'前）'
+function failFetch(text){
+ quietPrices=false;$('fetch').disabled=false;currentMarket=null
+ const note=text+(quotesAt?'。沿用上次價格，'+priceAge():'')
+ $('source').textContent=note;msg(note)
+}
 const historyStorage='poecraft.tw.1.0.currency-history.v1'
 let historicalQuotes={}
 try{historicalQuotes=JSON.parse(localStorage.getItem(historyStorage)||'{}')||{}}catch{}
@@ -457,7 +473,13 @@ $('updateInstall').onclick=()=>{
  bridge?.postMessage('updateInstall')
 }
 $('assetCache').onclick=()=>bridge?.postMessage('assetCache')
-$('fetch').onclick=()=>{if(!bridge)return;$('fetch').disabled=true;bridge.postMessage('rates');$('source').textContent='正在讀取流亡2編年史…'}
+function fetchRates(quiet=false){
+ if(!bridge)return
+ quietPrices=quiet;$('fetch').disabled=true
+ $('source').textContent=quiet?$('source').textContent+' 正在背景更新行情…':'正在讀取流亡2編年史…'
+ bridge.postMessage('rates')
+}
+$('fetch').onclick=()=>fetchRates()
 let itemImportHandler=null
 function openItemImport(handler=null){
  itemImportHandler=handler
@@ -522,8 +544,10 @@ bridge?.addEventListener('message',e=>{
   if($('importDialog').open){$('importText').value=s;$('importError').hidden=true}
   else receive(s)
  }
- if(kind==='error'){msg(s);$('fetch').disabled=false;if($('config').open)$('source').textContent=s}
+ if(kind==='error'&&s.startsWith('行情連線失敗'))failFetch(quotesAt?'行情更新失敗':s)
+ else if(kind==='error'){msg(s);$('fetch').disabled=false;if($('config').open)$('source').textContent=s}
  if(kind==='divineRates'){
+  let finished=false
   const day=daily(s,prices[6]>0?{DIV:{v:prices[6]}}:{},'神聖石')
   let updated=0
   names.forEach((name,k)=>{
@@ -542,9 +566,10 @@ bridge?.addEventListener('message',e=>{
    if(historyPending.size&&prices[6]>0){
     $('source').textContent+=' 正在補查 '+historyPending.size+' 項台服歷史成交…'
     bridge.postMessage('historyRates\n'+[...historyPending.keys()].join('\n'))
-   }else $('fetch').disabled=false
+   }else finished=true
   }
-  refreshPrices()
+  refreshPrices(quietPrices)
+  if(finished)finishFetch()
  }
  if(kind==='historyRate'){
   const split=s.indexOf('\n'),slug=s.slice(0,split),name=historyPending.get(slug)
@@ -558,14 +583,15 @@ bridge?.addEventListener('message',e=>{
   }
  }
  if(kind==='historyComplete'){
-  historyPending.clear();$('fetch').disabled=false
+  historyPending.clear()
   $('source').textContent+=' 歷史成交補價 '+historyUpdated+' 項，無有效資料仍標示缺價。'
-  refreshPrices()
+  refreshPrices(quietPrices);finishFetch()
  }
  if(kind==='rates'){
   currentMarket=new Set()
   const data=rates(s),sources=[]
-  if(Object.keys(data).length)quotesAt=Date.now()
+  if(!Object.keys(data).length)return failFetch('行情頁面沒有可用成交')
+  quotesAt=Date.now()
   for(const [k,v] of Object.entries(data)){
    const index=k==='C'?5:6
    setMarketQuote(names[index],index,v.v,v.historical?'近 7 日歷史成交量加權平均':'當前分時成交')
@@ -579,6 +605,6 @@ bridge?.addEventListener('message',e=>{
    }
   })
   $('source').textContent='24 小時成交更新 '+updated+' 項。編年史 · 台灣時間　'+(sources.join('、')||'無有效分時成交')+'。缺價將嘗試歷史平均。'+(manualPrices.size?'手動報價 '+manualPrices.size+' 項維持不變。':'')
-  refreshPrices()
+  refreshPrices(quietPrices)
  }
 })

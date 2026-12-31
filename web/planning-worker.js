@@ -167,14 +167,14 @@ function nextResults(p){
  progress('正在尋找最省的下一步…')
  const graph=genericRepairGraph(item,goals,need,context.actual,REPAIR_STATE_CAP,locked,true)
  if(!graph)return compared
- const exit=1000*divine,search=exploreRepair(graph,goals,{exit,limit:1000})
+ const exit=1e4*divine,search=exploreRepair(graph,goals,{exit,limit:1000,tolerance:0})
  const missing=[...new Set([...compared.missing,...graph.missing])]
  if(search?.upper==null||!(search.chance>1e-12))return {...compared,missing}
- const operations=search.operations/search.chance
+ const {operations}=search
  if(operations>most)return {...compared,missing,repairReason:tooManyOperations(operations,most)}
  // 放棄成本只用來避免過早放棄，不屬於實際花費。
  return {...compared,missing,repair:{cost:search.upper-(1-search.chance)*exit+(instill?.done?0:instill?.cost||0),chance:search.chance,converged:search.converged,
-  action:search.action?.items||[],odds:stepOdds(graph,search.action,goals)}}
+  action:search.action?.items||[],note:search.action?.note,odds:stepOdds(graph,search.action,goals)}}
 }
 onmessage=({data:p})=>{
  try{

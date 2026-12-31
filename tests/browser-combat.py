@@ -44,6 +44,11 @@ with sync_playwright() as pw:
  for affix,low in [('最大生命','140'),('移動速度','35')]:
   p.select_option('#family',label='【普通前綴】'+affix);p.fill('#min',low);p.click('#add')
  p.fill('#craftPlanBasePaid','1');p.click('#craftPlanCreate')
+ # 缺價時先列出通貨與欄位；選擇不使用後直接顯示結果，之後不再詢問。
+ p.wait_for_selector('[data-skip-prices]',timeout=100000)
+ assert p.locator('#combatAdvice [data-missing-price]').count()>0 and p.locator('#combatNext').count()==0
+ if os.environ.get('SHOT'): p.screenshot(path=os.environ['SHOT']+'-missing.png')
+ p.click('[data-skip-prices]')
  first=advice()
  assert '繼續補救平均還要' in first and '賣掉換購平均還要' in first,first
  assert p.evaluate('calls')==[{'atLeast':1,'goals':2,'scope':'type'}],p.evaluate('calls')
@@ -88,6 +93,8 @@ with sync_playwright() as pw:
  # 沒有市集資料時仍給下一步，並說明缺少換購來源。
  p.evaluate("()=>{localStorage.removeItem('poecraft.market-listings.v1');window.marketFail=true}")
  p.select_option('#family',label='【普通前綴】最大生命');p.fill('#min','100');p.click('#add');p.click('#craftPlanCreate')
+ # 重新開啟程式後會再問一次缺價。
+ p.click('[data-skip-prices]',timeout=100000)
  alone=advice()
  assert '下一步：' in alone and '沒有可比較的來源' in alone,alone
  assert p.evaluate('readCraftPlans().length')==2 and '底材實付 未填' in p.inner_text('#craftPlanTotals')

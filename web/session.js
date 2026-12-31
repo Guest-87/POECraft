@@ -3,7 +3,6 @@
 const SESSION_STORAGE='poecraft.session.v1'
 const PRICE_STORAGE='poecraft.prices.v1'
 const SESSION_STEPS=100
-const QUOTE_REFRESH=36e5
 const sessionFields=['rebuild','originalCost','priorCost','salePrice','swapCurrentSale','swapBasePrice','swapDiscount']
 let sessionReady=false,sessionTimer=null,quotesAt=null
 
@@ -94,5 +93,5 @@ sessionReady=true
 document.addEventListener('input',queueSession)
 document.addEventListener('change',queueSession)
 window.addEventListener('pagehide',saveSession)
-// 曾更新過行情且已超過一小時，開啟時自動更新一次。手動報價不受影響。
-if(bridge&&quotesAt&&Date.now()-quotesAt>QUOTE_REFRESH)$('fetch').click()
+// 每次開啟都在背景更新行情。手動報價不受影響，失敗時沿用上次價格並標明時間。
+fetchRates(true)

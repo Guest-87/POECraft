@@ -362,6 +362,11 @@ mark{background:#6b4d17;color:#ffe9b8;border-radius:2px}
 .combat-keep{border-left:2px solid #6f8f5c;padding:6px 10px;margin:10px 0;background:#141710}
 .combat-keep p{margin:4px 0}
 main.combat #planBill{display:none}
+.missing-price-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:6px 12px;margin:8px 0}
+.missing-price-fields label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.missing-price-fields label>span{display:flex;align-items:center;gap:6px;min-width:0}
+.missing-price-fields .art{width:24px;height:24px;flex:none}
+.missing-price-fields input{width:96px;flex:none}
 #craftPlanHistory ul{margin:4px 0 8px}
 /* 詞綴查詢蓋住其他欄位，離開時原本的版面不變。 */
 #modLookup,main.looking>section{display:none}

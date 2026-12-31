@@ -62,10 +62,22 @@ with sync_playwright() as pw:
  assert p.evaluate("()=>{setMarketQuote('神聖石',6,900);setMarketQuote('蛻變石',0,.5);return [prices[6],prices[0]]}")==[800,.5]
  p.evaluate("$('clearManualPrices').click()")
  assert p.evaluate("()=>{setMarketQuote('神聖石',6,900);refreshPrices();return [prices[5],prices[6]]}")==[None,900]
- # 行情超過一小時才在開啟時自動更新；沒更新過則不連線。
- assert 'rates' not in p.evaluate('chrome.webview.sent')
- p.evaluate("()=>{quotesAt=Date.now()-2*36e5;savePrices()}");p.close();p=open_page()
+ # 每次開啟都在背景更新一次，剛更新過也一樣。
  assert p.evaluate('chrome.webview.sent').count('rates')==1
+ p.evaluate("()=>{quotesAt=Date.now()-5*36e5;savePrices()}");p.close();p=open_page()
+ assert p.evaluate('chrome.webview.sent').count('rates')==1 and '正在背景更新' in p.evaluate("$('source').textContent")
+ # 失敗時沿用上次價格並說明時間；手填價格與計算結果都保留。
+ send=lambda kind,text:p.evaluate("([kind,text])=>chrome.webview.listeners.forEach(f=>f({data:kind+'\\n'+text}))",[kind,text])
+ p.evaluate("()=>{setManualPrices([['無效石',77]]);$('guideSteps').textContent='計算結果'}")
+ kept=p.evaluate('JSON.stringify(prices)')
+ send('error','行情連線失敗，請手動輸入匯率')
+ assert p.evaluate('JSON.stringify(prices)')==kept and '沿用上次價格' in p.inner_text('#status') and '5 小時前' in p.inner_text('#status')
+ assert p.evaluate("$('fetch').disabled")==False
+ # 背景更新完成不清除畫面上的計算結果。
+ p.evaluate("fetchRates(true)");send('rates','');assert '沒有可用成交' in p.inner_text('#status')
+ assert p.evaluate("$('guideSteps').textContent")=='計算結果'
+ p.evaluate("()=>{quietPrices=true;prices[0]=.7;refreshPrices(quietPrices)}")
+ assert p.evaluate("$('guideSteps').textContent")=='計算結果' and p.evaluate("prices[names.indexOf('無效石')]")==77
  # 過長紀錄合併最早步驟，通貨總量不變。
  assert p.evaluate("()=>{const r=compactHistory([0,1,2,3,4],[[],[],[],[],[]],[['a'],['b'],['c'],['d']],2);return JSON.stringify([r.items,r.steps,r.locks.length])}")=='[[0,3,4],[["a","b","c"],["d"]],3]'
  # 損壞資料不得阻擋啟動。

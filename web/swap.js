@@ -76,7 +76,7 @@ function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=n
   const operations=search?search.operations+(1-search.chance)*(best.operations||0):0
   if(operations>maxOperations)repairReason=tooManyOperations(operations,maxOperations)
   else if(search?.upper!=null&&search.chance>1e-12)repair={cost:search.upper+(instill?.done?0:finishing),estimate:search.estimate+(instill?.done?0:finishing),chance:search.chance,
-   converged:search.converged,action:search.action?.items||[],odds:stepOdds(graph,search.action,goals),expanded:search.expanded}
+   converged:search.converged,action:search.action?.items||[],note:search.action?.note,odds:stepOdds(graph,search.action,goals),expanded:search.expanded}
   // 換購很便宜時，最佳策略是一步都不做；這和找不到方法不同，要說清楚。
   else if(search&&!search.degenerate)repairReason='比直接換購貴，或沒有能達標的已報價方法'
  }
