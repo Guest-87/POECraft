@@ -33,6 +33,8 @@ function valuationText(value){
 }
 
 let swapResult=null
+// 掛單或換購設定改變時，兩種比較都要重算。
+function resetComparisons(){resetSwap();if(typeof resetDeal==='function')resetDeal()}
 function resetSwap(){swapResult=null;$('swapResults').replaceChildren()}
 function marketError(error){$('marketError').textContent=error?.message||''}
 function renderMarket(){
@@ -45,7 +47,7 @@ function renderMarket(){
   line.textContent=row.item.base+' · 物等 '+row.item.level+' · '+(row.item.mods.map(m=>m.text).join('、')||'無詞綴')+' · 掛價 '+row.amount+' '+row.currency+
    (row.seller?' · '+row.seller:' · 賣家未填')+' · '+marketTime(row.listedAt)+(listingFresh(row,now)?'':' · 已過期')+' '
   remove.textContent='移除'
-  remove.onclick=()=>{writeListings(readListings().filter(r=>r.id!==row.id));renderMarket();resetSwap()}
+  remove.onclick=()=>{writeListings(readListings().filter(r=>r.id!==row.id));renderMarket();resetComparisons()}
   line.append(remove)
   return line
  }))
@@ -62,17 +64,17 @@ $('marketAdd').onclick=()=>{
   const added=parseListings($('marketText').value,manual,Date.now())
   addListings(added)
   $('marketText').value='';amount.value='';$('marketSeller').value=''
-  marketError();renderMarket();resetSwap();msg('已加入 '+added.length+' 筆掛單')
+  marketError();renderMarket();resetComparisons();msg('已加入 '+added.length+' 筆掛單')
  }catch(error){marketError(error)}
 }
 $('marketClear').onclick=()=>{
  try{
   const now=Date.now(),rows=readListings(),fresh=rows.filter(row=>listingFresh(row,now))
-  writeListings(fresh);renderMarket();resetSwap();marketError()
+  writeListings(fresh);renderMarket();resetComparisons();marketError()
   msg('已清除 '+(rows.length-fresh.length)+' 筆過期掛單')
  }catch(error){marketError(error)}
 }
-for(const id of ['swapBasePrice','swapCurrentSale','swapDiscount'])$(id).oninput=()=>{cancelPlanning();resetSwap()}
+for(const id of ['swapBasePrice','swapCurrentSale','swapDiscount'])$(id).oninput=()=>{cancelPlanning();resetComparisons()}
 
 function renderSwap(){
  const {result:r,sale,valuation,skipped,instill}=swapResult,box=$('swapResults')

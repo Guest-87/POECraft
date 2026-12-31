@@ -50,13 +50,14 @@ function updateBudgetVisibility(){
 }
 const rows=()=>allFamilies(current())
 function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
-function invalidate(){cancelPlanning();resetRepair();if(typeof resetSwap==='function')resetSwap();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
+function invalidate(){cancelPlanning();resetRepair();if(typeof resetComparisons==='function')resetComparisons();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
  socketTarget=null
  clearPick()
  item=inferItemTiers(item)
  $('rebuild').value=''
  $('originalCost').value=''
+ $('salePrice').value=''
  $('swapCurrentSale').value='';$('swapBasePrice').value=''
  $('priorCost').value=''
  // 舊書籤可能存有換界石。

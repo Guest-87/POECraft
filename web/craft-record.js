@@ -55,7 +55,35 @@ function newCraftPlan({id,name,item,goals,need,locked,paid,time}){
  }
 }
 
+// 售出是計畫的終點，達標品與失敗品都可記錄。取消售出後才能繼續入帳。
+function sellCraftPlan(plan,price,time){
+ if(plan.sale)throw Error('這筆計畫已記錄售出')
+ const income=craftRecordedCost(price)
+ if(income==null)throw Error('請填寫實際售出淨收入')
+ return {...plan,revision:plan.revision+1,sale:{price:income,time}}
+}
+function unsellCraftPlan(plan){
+ if(!plan.sale)return plan
+ const {sale,...rest}=plan
+ return {...rest,revision:plan.revision+1}
+}
+// 有任何未填的支出時不計算盈虧，只提供已知投入的下限。
+function craftPlanProfit(plan){
+ const {exactTotal:invested,knownTotal}=craftPlanTotals(plan),income=plan.sale?.price??null
+ const profit=income==null||invested==null?null:income-invested
+ return {invested,knownTotal,income,profit,roi:profit==null||!(invested>0)?null:profit/invested,
+  profitAtMost:income==null||invested!=null?null:income-knownTotal}
+}
+function craftProfitSummary(plans){
+ const sold=plans.filter(plan=>plan.sale).map(craftPlanProfit),known=sold.filter(row=>row.profit!=null)
+ const sum=key=>known.reduce((total,row)=>total+row[key],0)
+ const invested=sum('invested'),profit=sum('profit')
+ return {sold:sold.length,counted:known.length,losses:known.filter(row=>row.profit<-1e-9).length,
+  invested,income:sum('income'),profit,roi:invested>0?profit/invested:null}
+}
+
 function addCraftStep(plan,item,materials,paid,time){
+ if(plan.sale)throw Error('這筆計畫已售出，請先取消售出紀錄')
  const before=craftCurrentItem(plan)
  if(item.base!==before.base||item.level!==before.level)throw Error('基底或物品等級不同，請匯入同一件裝備')
  if(item.mods.some(mod=>!mod.side||!mod.key))throw Error('結果有未辨識詞綴，請使用進階複製重新匯入')
@@ -73,6 +101,7 @@ function addCraftStep(plan,item,materials,paid,time){
 
 function undoCraftStep(plan){
  if(!plan.steps.length)return plan
+ if(plan.sale)throw Error('這筆計畫已售出，請先取消售出紀錄')
  return {...plan,revision:plan.revision+1,steps:plan.steps.slice(0,-1)}
 }
 
@@ -148,6 +177,10 @@ if(typeof document!=='undefined'){
   $('craftPlanDetail').hidden=!plan
   $('craftPlanEmpty').hidden=!!plan
   $('craftPlanCreate').disabled=!goals.length||!!current().block
+  const summary=craftProfitSummary(plans)
+  $('craftPlanSummary').textContent=!summary.sold?'':'已售出 '+summary.sold+' 件'+(summary.counted?' · 投入 '+moneyD(summary.invested)+' · 收入 '+moneyD(summary.income)+' · 盈虧 '+moneyD(summary.profit)+
+   (summary.roi==null?'':' · 投報率 '+pct(summary.roi))+' · 實際虧損比例 '+summary.losses+' / '+summary.counted:'')+
+   (summary.counted<summary.sold?' · '+(summary.sold-summary.counted)+' 件投入未填完整，未計入':'')
   if(!plan)return
   const item=craftCurrentItem(plan),totals=craftPlanTotals(plan)
   $('craftPlanItem').textContent=item.base+' · 物等 '+item.level+' · '+rarities[item.rarity]
@@ -167,7 +200,14 @@ if(typeof document!=='undefined'){
    drawCraftDiff(list,step.diff);detail.append(list);row.append(detail)
    return row
   }))
-  $('craftPlanUndo').disabled=!plan.steps.length
+  $('craftPlanUndo').disabled=!plan.steps.length||!!plan.sale
+  $('craftPlanImport').disabled=!!plan.sale
+  $('craftPlanSell').disabled=!!plan.sale;$('craftPlanUnsell').disabled=!plan.sale
+  $('craftPlanSalePrice').disabled=!!plan.sale;$('craftPlanSalePrice').value=plan.sale?.price??''
+  const deal=craftPlanProfit(plan)
+  $('craftPlanProfit').textContent='目前回本價 '+(deal.invested==null?'至少 '+moneyD(deal.knownTotal)+'（有未填支出）':moneyD(deal.invested))+
+   (!plan.sale?'':' · '+new Date(plan.sale.time).toLocaleDateString('zh-TW')+' 售出 '+moneyD(deal.income)+
+    (deal.profit==null?' · 盈虧至多 '+moneyD(deal.profitAtMost):' · 盈虧 '+moneyD(deal.profit)+(deal.roi==null?'':' · 投報率 '+pct(deal.roi))))
  }
  function showCraftJournal(id){
   recordError('craftPlanError')
@@ -240,6 +280,20 @@ if(typeof document!=='undefined'){
    const plan=latestCraftPlan($('craftPlanList').value)
    if(!plan.steps.length)return
    replaceCraftPlan(plan,undoCraftStep(plan))
+   showCraftJournal(plan.id)
+  }catch(error){recordError('craftPlanError',error)}
+ }
+ $('craftPlanSell').onclick=()=>{
+  try{
+   const plan=latestCraftPlan($('craftPlanList').value)
+   replaceCraftPlan(plan,sellCraftPlan(plan,paidInput('craftPlanSalePrice'),Date.now()))
+   showCraftJournal(plan.id)
+  }catch(error){recordError('craftPlanError',error)}
+ }
+ $('craftPlanUnsell').onclick=()=>{
+  try{
+   const plan=latestCraftPlan($('craftPlanList').value)
+   replaceCraftPlan(plan,unsellCraftPlan(plan))
    showCraftJournal(plan.id)
   }catch(error){recordError('craftPlanError',error)}
  }

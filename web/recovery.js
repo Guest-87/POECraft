@@ -194,7 +194,7 @@ function solveRepair(graph,fee,penalty=0,horizon=7,salvage={}){
  }
  const swaps=(1-root.p)/root.p
  const terminals=[...terminal].map(([to,count])=>({
-  key:to===-1?unknownKey:keys[to],label:to===-1?'未辨識失敗結果／超出搜尋範圍':states[to].label,count,estimate:sale(to)
+  to,key:to===-1?unknownKey:keys[to],label:to===-1?'未辨識失敗結果／超出搜尋範圍':states[to].label,count,estimate:sale(to)
  })).sort((a,b)=>b.count-a.count)
  const saleExpected=terminals.reduce((sum,t)=>sum+(t.estimate??0)*t.count,0)
  const valued=terminals.filter(t=>t.estimate!=null).reduce((sum,t)=>sum+t.count,0)
@@ -452,7 +452,8 @@ function repairStageUsage(flow,horizon){
 
 // Aggregate arrivals to each (state, spend) during one round through the chosen
 // policy. A failed round includes the rebuild fee only when this policy restarts.
-function repairRoundCosts(policy){
+// sale(to) 為失敗品的淨售價，未提供時維持毛支出。
+function repairRoundCosts(policy,sale=null){
  const success=new Map(),failure=new Map()
  const add=(map,key,p)=>map.set(key,(map.get(key)||0)+p)
  let arrivals=new Map([[0,new Map([[0,1]])]]),expanded=0
@@ -471,7 +472,7 @@ function repairRoundCosts(policy){
      else if(to>=0&&policy.layers[h-1][to]){
       if(!next.has(to))next.set(to,new Map())
       add(next.get(to),cost,weight)
-     }else add(failure,cost+(policy.keep?0:policy.fee),weight)
+     }else add(failure,cost+(policy.keep?0:policy.fee)-(sale?.(to)??0),weight)
     }
    }
   }
@@ -486,41 +487,46 @@ function repairBudgetMetrics(policy,divine,limit){
  if(!policy?.p||!(divine>0&&Number.isFinite(divine)))return {reason:'缺少補救方案或神聖石匯率'}
  const costs=repairRoundCosts(policy)
  if(!costs)return {reason:'補救結果展開超過計算範圍，無法估計達標預算'}
- const quantileTargets=[.5,.9,.95]
+ const spread=repairCostDistribution(policy,costs,divine)
+ if(spread.reason)return spread
+ return {quantiles:[.5,.9,.95].map(spread.quantile),within:Number.isFinite(limit)?spread.chance(limit):null,
+  ...(spread.samples?{samples:spread.samples}:{})}
+}
+
+// 達標總支出的分布。chance(金額) 為支出不超過該金額且達標的機率，quantile(q) 以 D 表示。
+function repairCostDistribution(policy,costs,divine){
  const toDivine=cost=>Math.ceil(cost/divine*10000-1e-9)/10000
  const keeps=policy.keep||!costs.failure.length
  const failCost=costs.failure[0]?.[0]
- if(keeps||costs.failure.length===1){
-  if(keeps)return {
-   quantiles:quantileTargets.map(q=>{
-    let mass=0
-    const entry=costs.success.find(([,p])=>(mass+=p)+1e-12>=q)
-    return entry?toDivine(entry[0]):null
-   }),
-   within:Number.isFinite(limit)?costs.success.reduce((sum,[cost,p])=>sum+(cost<=limit+1e-9?p:0),0):null
-  }
+ if(keeps)return {
+  quantile:q=>{
+   let mass=0
+   const entry=costs.success.find(([,p])=>(mass+=p)+1e-12>=q)
+   return entry?toDivine(entry[0]):null
+  },
+  chance:limit=>costs.success.reduce((sum,[cost,p])=>sum+(cost<=limit+1e-9?p:0),0)
+ }
+ // 失敗品售價高於該輪支出時，每輪淨支出為負，累計金額不隨次數遞增，改用抽樣。
+ if(costs.failure.length===1&&failCost>=0){
   function chance(budget){
-   return costs.success.reduce((sum,[cost,p])=>{
+   return Math.min(1,costs.success.reduce((sum,[cost,p])=>{
     if(cost>budget+1e-9)return sum
     if(failCost===0)return sum+p/policy.p
     const attempts=1+Math.floor((budget-cost+1e-9)/failCost)
     return sum+(p/policy.p)*-Math.expm1(attempts*Math.log1p(-policy.p))
-   },0)
+   },0))
   }
-  return {
-   quantiles:quantileTargets.map(q=>{
-    let low=-1,high=Math.max(1,Math.ceil(costs.success.at(-1)[0]/divine*10000))
-    while(high<=1e10&&chance(high*divine/10000)+1e-12<q)high*=2
-    if(high>1e10)return null
-    while(high-low>1){
-     const mid=Math.floor((low+high)/2)
-     if(chance(mid*divine/10000)+1e-12>=q)high=mid
-     else low=mid
-    }
-    return high/10000
-   }),
-   within:Number.isFinite(limit)?Math.min(1,chance(limit)):null
-  }
+  return {chance,quantile:q=>{
+   let low=-1,high=Math.max(1,Math.ceil(costs.success.at(-1)[0]/divine*10000))
+   while(high<=1e10&&chance(high*divine/10000)+1e-12<q)high*=2
+   if(high>1e10)return null
+   while(high-low>1){
+    const mid=Math.floor((low+high)/2)
+    if(chance(mid*divine/10000)+1e-12>=q)high=mid
+    else low=mid
+   }
+   return high/10000
+  }}
  }
 
  // Sample complete runs using the exact round outcomes. A geometric draw
@@ -548,19 +554,18 @@ function repairBudgetMetrics(policy,divine,limit){
  }
  const success=sampler(costs.success),fail=sampler(costs.failure)
  const logFailure=Math.log1p(-policy.p),observed=[]
- let draws=0,hits=0
+ let draws=0
  for(let n=0;n<samples;n++){
   const count=Math.floor(Math.log(random())/logFailure)
   draws+=count
   if(draws>60000000)return {reason:'重試抽樣超過計算上限，無法估計達標預算'}
   let amount=success()
   for(let k=0;k<count;k++)amount+=fail()
-  if(amount<=limit+1e-9)hits++
   observed.push(amount)
  }
  observed.sort((a,b)=>a-b)
  return {
-  quantiles:quantileTargets.map(q=>toDivine(observed[Math.ceil(samples*q)-1])),
-  within:Number.isFinite(limit)?hits/samples:null,samples
+  samples,quantile:q=>toDivine(observed[Math.ceil(samples*q)-1]),
+  chance:limit=>observed.filter(amount=>amount<=limit+1e-9).length/samples
  }
 }
