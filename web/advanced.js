@@ -397,7 +397,7 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
  let status=routes.length?'ok':missing.length?'unreachable':'done',message=routes.length?'只比較已建模且合法的裝備路線，不宣稱全域最優':missing.length?'目前狀態沒有可達的已建模路線':'目前已達標，沒有合法或必要的後續工藝'
  if(missingPrices.size){status=routes.some(r=>r.expected!=null)?status:'missing-price';message+='；缺價：'+[...missingPrices].join('、')}
  if(Number.isFinite(budget)&&budget>0&&routes.some(r=>r.cost!=null)&&routes.every(r=>(r.cost??Infinity)>budget)){status='over-budget';message+='；所有已知單步成本均超過預算'}
- return {status,routes,missingPrices:[...missingPrices],message,need,version:ADVANCED_DATA_VERSION,limits:['深淵及重鑄分布未經遊戲樣本驗證，另列估計','混合搜尋只比較已建模的錯詞補救與停損策略','基底成本目前為零，允許更換時仍計重做材料']}
+ return {status,routes,missingPrices:[...missingPrices],message,need,version:ADVANCED_DATA_VERSION,limits:['深淵及重鑄分布未經遊戲樣本驗證，另列估計','混合搜尋只比較已建模的錯詞補救與停損策略','換底費用採使用者填寫的金額，未填時只計單輪']}
 }
 
 // 每輪只支付實際走到的步驟。任一步失敗即停，或換底重建同一起點。
