@@ -6,6 +6,12 @@ using System.Windows.Forms;
 
 static class InstallerTests {
     static void Assert(bool value,string message){if(!value)throw new Exception(message);}
+    static object Get(object item,string name){return item.GetType().InvokeMember(name,BindingFlags.GetProperty,null,item,null);}
+    static object Call(object item,string name,params object[] args){return item.GetType().InvokeMember(name,BindingFlags.InvokeMethod,null,item,args);}
+    static object ReadShortcut(string folder,string file){
+        object shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+        return Get(Call(Call(shell,"NameSpace",folder),"ParseName",file),"GetLink");
+    }
     [STAThread] static void Main(string[] args){
         string setup=Path.GetFullPath(args[0]), root=Path.GetFullPath(args[1]);
         var assembly=Assembly.LoadFile(setup);
@@ -67,18 +73,35 @@ static class InstallerTests {
         maintenance.GetMethod("Shortcut",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{shortcutFolder,installed});
         Assert(Directory.GetFiles(shortcutFolder,"*.lnk").Length==1,"start menu shortcut");
         Assert(File.Exists(Path.Combine(shortcutFolder,"POECraft.lnk")),"stable shortcut name");
+        // Shell.Application reads shortcuts independently of the installer code and,
+        // unlike WScript.Shell, is not limited to the system ANSI code page.
+        string executable=Path.Combine(installed,"POECraft.exe");
+        object saved=ReadShortcut(shortcutFolder,"POECraft.lnk");
+        Assert(String.Equals((string)Get(saved,"Path"),executable,StringComparison.OrdinalIgnoreCase),"shortcut target");
+        Assert(String.Equals((string)Get(saved,"WorkingDirectory"),installed,StringComparison.OrdinalIgnoreCase),"shortcut working directory");
+        Assert((string)Get(saved,"Description")=="POECraft \u53f0\u670d\u505a\u88dd\u5de5\u4f5c\u53f0","shortcut description");
+        var icon=new object[]{null};
+        var byRef=new ParameterModifier(1);byRef[0]=true;
+        saved.GetType().InvokeMember("GetIconLocation",BindingFlags.InvokeMethod,null,saved,icon,new[]{byRef},null,null);
+        Assert(String.Equals((string)icon[0],executable,StringComparison.OrdinalIgnoreCase),"shortcut custom icon");
         string legacy=Path.Combine(root,"POECraft","v0.0.7");Directory.CreateDirectory(legacy);
         File.Copy(Path.Combine(installed,"POECraft.exe"),Path.Combine(legacy,"POECraft.exe"));
         File.WriteAllText(Path.Combine(legacy,".poecraft-installed"),"POECraft");
         string unmanaged=Path.Combine(root,"POECraft","v0.0.1");Directory.CreateDirectory(unmanaged);
         File.WriteAllText(Path.Combine(unmanaged,"keep.txt"),"unmanaged");
+        // An older version's shortcut collapses into the stable one.
+        string shortcutPath=Path.Combine(shortcutFolder,"POECraft.lnk");
+        File.Delete(shortcutPath);
+        maintenance.GetMethod("Shortcut",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{shortcutFolder,legacy});
+        File.Move(shortcutPath,Path.Combine(shortcutFolder,"POECraft v0.0.7.lnk"));
+        maintenance.GetMethod("ConsolidateShortcuts",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{shortcutFolder,installed});
+        Assert(Directory.GetFiles(shortcutFolder,"*.lnk").Length==1&&File.Exists(shortcutPath),"old shortcut replaced");
+        Assert(String.Equals((string)Get(ReadShortcut(shortcutFolder,"POECraft.lnk"),"Path"),executable,StringComparison.OrdinalIgnoreCase),"replaced shortcut target");
         maintenance.GetMethod("Consolidate",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{installed});
         Assert(!Directory.Exists(legacy),"managed old version removed after install");
         Assert(File.Exists(Path.Combine(unmanaged,"keep.txt")),"unmanaged directory preserved");
-        var shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        var shortcut=shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{Directory.GetFiles(shortcutFolder,"*.lnk")[0]});
-        var iconPath=(string)shortcut.GetType().InvokeMember("IconLocation",BindingFlags.GetProperty,null,shortcut,null);
-        Assert(iconPath.StartsWith(Path.Combine(installed,"POECraft.exe"),StringComparison.OrdinalIgnoreCase),"shortcut custom icon");
+        maintenance.GetMethod("RemoveShortcut",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{shortcutFolder,installed});
+        Assert(Directory.GetFiles(shortcutFolder,"*.lnk").Length==0,"uninstall removes shortcut");
         string registryPath=(string)maintenance.GetMethod("RegistryPath",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{installed});
         maintenance.GetMethod("Register",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{installed});
         using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(registryPath)){

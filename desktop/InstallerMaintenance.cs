@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
@@ -57,21 +59,13 @@ static class InstallerMaintenance {
     internal static void Shortcut(string directory,string install) {
         Directory.CreateDirectory(directory);
         string path=Path.Combine(directory,ShortcutName(install));
-        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        dynamic link=shell.CreateShortcut(path);
-        link.TargetPath=Path.Combine(install,"POECraft.exe");
-        link.WorkingDirectory=install;
-        link.Description="POECraft 台服做裝工作台";
-        link.IconLocation=Path.Combine(install,"POECraft.exe")+",0";
-        link.Save();
+        ShellShortcut.Write(path,Path.Combine(install,"POECraft.exe"),install,"POECraft 台服做裝工作台");
     }
     static void RemoveShortcut(string directory,string install) {
         if(!Directory.Exists(directory))return;
         foreach(string path in Directory.GetFiles(directory,"POECraft*.lnk")){
         try{
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            dynamic link=shell.CreateShortcut(path);
-            if(String.Equals((string)link.TargetPath,Path.Combine(install,"POECraft.exe"),StringComparison.OrdinalIgnoreCase))File.Delete(path);
+            if(String.Equals(ShellShortcut.Target(path),Path.Combine(install,"POECraft.exe"),StringComparison.OrdinalIgnoreCase))File.Delete(path);
         }catch{}
         }
     }
@@ -80,27 +74,28 @@ static class InstallerMaintenance {
         string name=Path.GetFileName(path);
         return name.StartsWith("v",StringComparison.Ordinal)&&Version.TryParse(name.Substring(1),out version)&&File.Exists(Path.Combine(path,Marker))&&File.Exists(Path.Combine(path,"POECraft.exe"))&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0;
     }
+    static void ConsolidateShortcuts(string directory,string install){
+        string parent=Path.GetDirectoryName(install);
+        if(!Directory.Exists(directory))return;
+        bool had=false;
+        foreach(string linkPath in Directory.GetFiles(directory,"POECraft*.lnk"))try{
+            string target=ShellShortcut.Target(linkPath);
+            if(String.IsNullOrWhiteSpace(target)||!String.Equals(Path.GetFileName(target),"POECraft.exe",StringComparison.OrdinalIgnoreCase))continue;
+            string targetFolder=Path.GetDirectoryName(target);
+            if(!String.Equals(Path.GetDirectoryName(targetFolder),parent,StringComparison.OrdinalIgnoreCase))continue;
+            if(!String.Equals(targetFolder,install,StringComparison.OrdinalIgnoreCase)&&!ManagedVersion(targetFolder))continue;
+            had=true;
+            if(!String.Equals(Path.GetFileName(linkPath),ShortcutName(install),StringComparison.OrdinalIgnoreCase))File.Delete(linkPath);
+        }catch{}
+        if(had)Shortcut(directory,install);
+    }
     internal static void Consolidate(string install){
         install=Path.GetFullPath(install);
         if(!File.Exists(Path.Combine(install,Marker)))return;
         string parent=Path.GetDirectoryName(install);
         if(!String.Equals(Path.GetFileName(parent),"POECraft",StringComparison.OrdinalIgnoreCase))return;
-        foreach(string directory in new[]{Environment.GetFolderPath(Environment.SpecialFolder.Programs),Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)}){
-            if(!Directory.Exists(directory))continue;
-            bool had=false;
-            foreach(string linkPath in Directory.GetFiles(directory,"POECraft*.lnk"))try{
-                dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                dynamic link=shell.CreateShortcut(linkPath);
-                string target=(string)link.TargetPath;
-                if(String.IsNullOrWhiteSpace(target)||!String.Equals(Path.GetFileName(target),"POECraft.exe",StringComparison.OrdinalIgnoreCase))continue;
-                string targetFolder=Path.GetDirectoryName(target);
-                if(!String.Equals(Path.GetDirectoryName(targetFolder),parent,StringComparison.OrdinalIgnoreCase))continue;
-                if(!String.Equals(targetFolder,install,StringComparison.OrdinalIgnoreCase)&&!ManagedVersion(targetFolder))continue;
-                had=true;
-                if(!String.Equals(Path.GetFileName(linkPath),ShortcutName(install),StringComparison.OrdinalIgnoreCase))File.Delete(linkPath);
-            }catch{}
-            if(had)Shortcut(directory,install);
-        }
+        ConsolidateShortcuts(Environment.GetFolderPath(Environment.SpecialFolder.Programs),install);
+        ConsolidateShortcuts(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),install);
         var current=AssemblyName.GetAssemblyName(Path.Combine(install,"POECraft.exe")).Version;
         foreach(string old in Directory.GetDirectories(parent,"v*")){
             if(String.Equals(old,install,StringComparison.OrdinalIgnoreCase)||!ManagedVersion(old))continue;
@@ -128,5 +123,57 @@ static class InstallerMaintenance {
             if(File.Exists(file))File.Delete(file);
         }
         if(Directory.GetFileSystemEntries(install).Length==0)Directory.Delete(install);
+    }
+}
+
+// WScript.Shell converts paths to the system ANSI code page, so it rejects any
+// folder whose name that code page cannot represent. IShellLinkW is Unicode.
+static class ShellShortcut {
+    [ComImport,Guid("00021401-0000-0000-C000-000000000046")] class ShellLink {}
+    // Method order is the COM vtable order; do not rearrange or remove entries.
+    [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("000214F9-0000-0000-C000-000000000046")]
+    interface IShellLinkW {
+        void GetPath([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder file,int size,IntPtr data,uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder text,int size);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder directory,int size);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string directory);
+        void GetArguments([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments,int size);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int command);
+        void SetShowCmd(int command);
+        void GetIconLocation([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder icon,int size,out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string icon,int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path,uint reserved);
+        void Resolve(IntPtr window,uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+    }
+    internal static void Write(string path,string target,string directory,string description){
+        var link=(IShellLinkW)new ShellLink();
+        try{
+            // Keep a hotkey or window state the user set on an existing shortcut.
+            if(File.Exists(path))try{((IPersistFile)link).Load(path,0);}catch{
+                Marshal.FinalReleaseComObject(link);
+                link=(IShellLinkW)new ShellLink();
+            }
+            link.SetPath(target);
+            link.SetWorkingDirectory(directory);
+            link.SetDescription(description);
+            link.SetIconLocation(target,0);
+            ((IPersistFile)link).Save(path,true);
+        }finally{Marshal.FinalReleaseComObject(link);}
+    }
+    internal static string Target(string path){
+        var link=(IShellLinkW)new ShellLink();
+        try{
+            ((IPersistFile)link).Load(path,0);
+            var target=new StringBuilder(1024);
+            link.GetPath(target,target.Capacity,IntPtr.Zero,0);
+            return target.ToString();
+        }finally{Marshal.FinalReleaseComObject(link);}
     }
 }
