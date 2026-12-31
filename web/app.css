@@ -22,6 +22,8 @@ header button.active{border:0;border-top:2px solid #bc8d3b}
 header i{flex:1}
 #status{color:#c2b6a3;font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
 header button{flex-shrink:0}
+/* 分頁與按鈕佔滿一列時，狀態文字移到下一列，高度固定以免畫面跳動。 */
+@media(max-width:1500px){header{flex-wrap:wrap;row-gap:0}header button{height:43px}header::after{content:'';order:1;flex-basis:100%;height:0}#assetNotice,#status{order:2;height:24px;line-height:22px;padding-left:12px}#status{flex:1 1 0}}
 kbd,small,p,#past{color:var(--muted);font:13px/1.6 var(--game-font)}
 kbd{color:#d9b379}
 main{min-height:0;flex:1;display:grid;gap:5px;grid-template-columns:22fr 44fr 34fr;grid-template-rows:minmax(0,1fr)}
@@ -192,6 +194,9 @@ dialog::backdrop{background:#000b}
 .bookmark-remove{font-size:12px;padding:6px;flex:none}
 #saveBookmarkDialog select,#saveBookmarkDialog label input{width:65%;max-width:65%}
 #past{margin-bottom:14px}
+#releaseNotesDialog[open]{display:flex;flex-direction:column;overflow:hidden}
+#releaseNotesDialog h2,#releaseNotesDialog .close{flex:0 0 auto}
+#releaseNotesContents{overflow:auto;min-height:0;outline:0}
 #config{width:620px;max-width:calc(100vw - 32px);padding:0;overflow:hidden}
 #config[open]{display:flex;flex-direction:column;max-height:90vh}
 #config h2{margin:0;flex:0 0 auto;padding:12px 19px;justify-content:space-between}

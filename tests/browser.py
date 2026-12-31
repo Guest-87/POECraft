@@ -47,6 +47,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  p.click('#undo')
  assert '增加25%冷卻時間恢復率' not in p.inner_text('#gear')
  p.reload()
+ # 視窗寬度不足時，狀態文字移到分頁下方，不會被擠短。
+ size=p.viewport_size;p.set_viewport_size({'width':1212,'height':741})
+ assert p.evaluate("$('status').textContent.includes('已還原')&&$('status').scrollWidth<=$('status').clientWidth&&$('status').getBoundingClientRect().top>=$('sim').getBoundingClientRect().bottom-1&&document.documentElement.scrollWidth<=innerWidth")
+ p.set_viewport_size(size)
  # 重開後還原上次裝備，以下改用全新基底。
  assert '烏特雷的星空' in p.inner_text('#gear')
  p.evaluate("loadItem(create('鐵鍛脛甲',82))")
@@ -54,6 +58,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  p.evaluate("showReleaseNotes('v0.0.4')")
  assert p.locator('#releaseNotesDialog').is_visible()
  assert p.locator('#releaseNotesContents h3').all_inner_texts()==['v0.0.4','v0.0.3','v0.0.2','v0.0.1']
+ # 開啟時停在最上方，關閉按鈕固定可見。
+ assert p.evaluate("$('releaseNotesDialog').scrollTop===0&&$('releaseNotesContents').scrollTop===0&&$('releaseNotesDialog').querySelector('.close').getBoundingClientRect().bottom<=innerHeight")
  p.locator('#releaseNotesDialog .close').click()
  p.wait_for_function("()=>localStorage.getItem('poecraft.releaseNotes.readVersion')==='0.0.4'")
  p.reload()
