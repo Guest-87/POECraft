@@ -146,15 +146,18 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert '+1 最大生命' in p.inner_text('#gear')
   paste('魔法','+1% 火焰抗性')
   p.click('#plan')
-  groups=['普通前綴','普通後綴','符文前綴','符文後綴','褻瀆前綴','血鍛後綴']
+  groups=['普通前綴','普通後綴','符文前綴','符文後綴','褻瀆前綴','血鍛後綴','鑲嵌物']
   assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==groups
   headings=lambda:p.locator('.search-options h3').all_inner_texts()
   p.fill('#findGoal','移動')
-  assert p.locator('.search-options [role=option]').all_inner_texts()==['【普通前綴】移動速度','【符文前綴】時空術師 · 移動速度與減益緩速（需鑲 烏特雷的星空）','【符文前綴】時空術師 · 衝刺移動速度（需鑲 烏特雷的星空）']
+  assert p.locator('.search-options [role=option]').all_inner_texts()[:3]==['【普通前綴】移動速度','【符文前綴 · 複合】時空術師 · 增加#%移動速度＋減少#%你身上的減益效果緩速程度（需鑲 烏特雷的星空）','【符文前綴】時空術師 · 衝刺移動速度（需鑲 烏特雷的星空）']
   p.press('#findGoal','Enter')
   assert p.locator('#family option:checked').inner_text()=='【普通前綴】移動速度'
   p.fill('#findGoal','火焰 抗性')
-  assert headings()==['普通後綴'] and p.locator('.search-options [role=option]').all_inner_texts()==['【普通後綴】火焰抗性']
+  assert headings()==['普通後綴','鑲嵌物'] and p.locator('.search-options [role=option]').all_inner_texts()[0]=='【普通後綴】火焰抗性'
+  # 打法略有不同時也能找到。
+  p.fill('#findGoal','冷卻回覆')
+  assert '【符文後綴】時空術師 · 冷卻時間恢復率（需鑲 烏特雷的星空）' in p.locator('.search-options [role=option]').all_inner_texts()
   p.fill('#findGoal','褻瀆')
   assert headings()==['褻瀆前綴']
   p.fill('#findGoal','血鍛')
@@ -248,7 +251,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert p.inner_text('#gear').count('破裂')>=2
   p.click('#undo')
   paste('稀有','+1 最大生命\n+1% 火焰抗性')
-  p.select_option('#family',label='【血鍛後綴】賦予技能：分解')
+  p.select_option('#family',label='【血鍛後綴】賦予技能：分解（需 艾爾德拉的血瓶）')
   p.fill('#min','1')
   p.click('#add')
   assert p.locator('#goals .goal-side').inner_text()=='後綴'

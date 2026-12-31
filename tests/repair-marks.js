@@ -2,7 +2,7 @@
 // 血鍛與熔爐可由使用者指定換掉一條詞綴。多個稀有目標時，補救搜尋仍須在額度內找到這條路。
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const name of ['data','bases','socketables','engine','socket-crafting','planner','abyss','advanced','mixed','step-advice','recovery','repair-search'])
+for(const name of ['data','bases','socketables','engine','socket-crafting','planner','abyss','advanced','mixed','corruption','goal-craft','step-advice','recovery','repair-search'])
  vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'),{filename:name+'.js'})
 initPools()
 const quotes=JSON.parse(fs.readFileSync('tests/recovery-prices.json','utf8')).prices

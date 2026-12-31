@@ -17,6 +17,64 @@ function discreteChance([lo,hi],minimum){
  const a=Math.round(Math.min(lo,hi)*scale),b=Math.round(Math.max(lo,hi)*scale)
  return Math.max(0,b-Math.max(a,Math.ceil(minimum*scale-1e-9))+1)/(b-a+1)
 }
+function corruptionChoices(i,withOmen=false){
+ const slug=baseMap[i.base],catalog=globalThis.EQUIPMENT?.[slug]?.corruptions||[]
+ const jewel=jewelPool(slug),qualityOnly=magicOnly(slug),caster=/^(Wands|Sceptres|Staves)$/.test(slug)
+ const reason=i.block||(withOmen&&qualityOnly?'此部位的腐化之兆搭配待核對':'')||((!catalog.length&&!qualityOnly)||i.rarity>2?'此部位的瓦爾寶珠結果尚待核對':i.mods.some(m=>m.forgemark)?'請先重鑄標記':'')
+ const finish=next=>({...next,corrupted:true,block:'已汙染 · 一般工藝已停止',extra:[...next.extra,'已汙染']})
+ const scenario=(effect,run,unavailable='',category='unchanged',detail={})=>({category,...detail,kind:'corruption',name:'瓦爾寶珠',effect,group:'汙染結果',items:withOmen?['腐化之兆','瓦爾寶珠']:['瓦爾寶珠'],withOmen,
+  reason:reason||unavailable,hint:'瓦爾寶珠應作最後一步。',run:(rng=Math.random)=>finish(run(rng))})
+ const quality=qualityState(i)
+ const qualityChoices=()=>Array.from({length:Math.min(23,quality.amount+10)-Math.max(0,quality.amount-10)+1},(_,n)=>Math.max(0,quality.amount-10)+n)
+  .map(amount=>scenario('品質變為 '+amount+'%',()=>setQuality(i,amount,quality.tag),'','quality',{amount}))
+ if(qualityOnly)return quality.amount<=23?qualityChoices():[scenario('品質變動',()=>i,'額外品質超過 23%，汙染上限待核對')]
+ // 錯亂精髓：「物品受腐化時，獲得兩個附魔」。依文字解讀為固定得到兩個附魔，取代其他結果。
+ if(!reason&&i.mods.some(m=>m.id==='CorruptionIntertactions')){
+  const rows=enchantRows(i),parts=rows.map(enchant=>({effect:'附魔：'+enchantRange(enchant),enchant}))
+  return parts.flatMap((a,n)=>parts.slice(n+1).filter(b=>enchantGroup(a.enchant.id)!==enchantGroup(b.enchant.id)).map(b=>
+   scenario(a.effect+' ＋ '+b.effect,rng=>({...i,corruptionEnchants:[rollEnchant(a.enchant,rng),rollEnchant(b.enchant,rng)]}),'','enchant',{parts:[a,b]})))
+ }
+ const choices=withOmen?[]:[scenario('原有詞綴不變',()=>i)]
+ if(caster&&quality.amount<=23)choices.push(...qualityChoices().filter(c=>c.effect!=='品質變為 '+quality.amount+'%'))
+ if(jewel&&i.rarity===2){
+  const cap=Math.max(rareCap(i,'prefix'),rareCap(i,'suffix'),count(i,'prefix'),count(i,'suffix'))+1
+  const additions=pool(i,cap),removable=i.mods.map((m,n)=>({m,n})).filter(({m})=>!m.fractured)
+  if(additions.length)choices.push(scenario('新增一條詞綴（可超過一般上限）',rng=>roll(i,3,additions,rng),'','special'))
+  if(removable.length)choices.push(scenario('移除一條詞綴',rng=>{
+   const {n}=removable[Math.floor(rng()*removable.length)]
+   return {...i,mods:i.mods.filter((_,index)=>index!==n)}
+  },typeof locked!=='undefined'&&locked.length?'可能移除保留詞綴，請先解除保留':'','special'))
+ }
+ for(const enchant of enchantRows(i)){
+  choices.push(scenario('附魔：'+enchantRange(enchant),rng=>({...i,corruptionEnchants:[rollEnchant(enchant,rng)]}),'','enchant',{enchant}))
+ }
+ const sockets=socketSlots(i)
+ if(!i.jewelSocket&&baseSocketLimit(i.base)&&!/^(Wands|Sceptres|Staves|Quivers)$/.test(slug)){
+  choices.push(scenario('增加一個插槽（可以超過一般上限）',()=>withSocketSlots(i,[...sockets,null]),sockets===null?'插槽內容待確認':'','special'))
+ }
+ // 混沌石式移除再新增，連續 1～3 次；後一次可能換掉前一次新增的詞綴。
+ if(i.rarity>0&&i.mods.some(m=>!m.fractured))for(let count=1;count<=corruptionMaxRerolls;count++){
+  choices.push(scenario('重新抽選詞綴 '+count+' 次',rng=>{
+   let next=i
+   for(let n=0;n<count;n++){
+    const eligible=next.mods.filter(m=>!m.fractured),removed=eligible[Math.floor(rng()*eligible.length)]
+    next={...next,mods:next.mods.filter(m=>m!==removed)}
+    const options=pool(next,i.rarity===2?rareCap(i):1)
+    if(!options.length)throw Error('此情境沒有完整合法替換詞綴')
+    next=roll(next,i.rarity===2?3:1,options,rng)
+   }
+   return next
+  },typeof locked!=='undefined'&&locked.length?'可能移除保留詞綴，請先解除保留':'','reroll'))
+ }
+ return choices
+}
+function corruptionLottery(i,withOmen=false){
+ const choices=corruptionChoices(i,withOmen)
+ const blocked=choices.find(choice=>choice.reason&&(choice.reason.includes('保留')||choice.reason.includes('插槽內容')))
+ if(blocked)return {rows:[],reason:blocked.reason}
+ const rows=corruptionOdds(choices,withOmen)
+ return {rows,reason:rows.length?'':choices[0]?.reason||'沒有完整的汙染候選'}
+}
 // 每次嘗試都要一件新的底材；汙染後不能回頭。未達標的裝備可用單件淨售價扣回。
 // 錯亂精髓的一筆結果含兩個附魔，任一個達標即算命中。
 const corruptionParts=row=>row.parts||[{effect:row.effect,enchant:row.enchant}]

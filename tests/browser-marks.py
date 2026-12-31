@@ -24,7 +24,7 @@ with sync_playwright() as pw:
  p.click('#combat')
  def blood(raw):
   p.evaluate("$('combatNew').click()");paste(raw);p.evaluate("goals=[];need=1;render()")
-  p.select_option('#family',label='【血鍛後綴】消耗點燃時，觸發元素解放');p.click('#add');p.click('#craftPlanCreate')
+  p.select_option('#family',label='【血鍛後綴】消耗點燃時，觸發元素解放（需 科馬凱的血瓶）');p.click('#add');p.click('#craftPlanCreate')
  blood(staff);p.wait_for_selector('[data-missing-price]',timeout=100000)
  assert p.locator('[data-missing-price]').count()==1 and '科馬凱的血瓶' in p.inner_text('.missing-price')
  assert '指定換掉這一條' not in p.inner_text('.missing-price') and '科馬凱的血瓶' in p.inner_text('.combat-keep')

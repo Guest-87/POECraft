@@ -42,7 +42,7 @@ function restoreSession(){
   log=saved.steps.map(list=>list.map(name=>names.indexOf(name)).filter(k=>k>=0))
   locked=[...historyLocks.at(-1)]
   const known=new Set(goalFamilies(current()).map(f=>f.key))
-  goals=saved.goals.filter(g=>g.instill||(g.stat?statChoices(current()).includes(g.stat):known.has(g.key)))
+  goals=saved.goals.filter(g=>g.finish?finishFamilies(current()).some(f=>f.key===g.key):g.instill||(g.stat?statChoices(current()).includes(g.stat):known.has(g.key)))
   need=Math.max(1,Math.min(saved.need||1,goals.length))
   $('rebuild').dataset.step=log.length
   for(const id of sessionFields)if(typeof saved.fields?.[id]==='string')$(id).value=saved.fields[id]

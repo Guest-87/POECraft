@@ -24,6 +24,15 @@ function searchMatches(text,terms){
  const folded=foldSearch(text)
  return terms.every(term=>folded.includes(term))
 }
+// 找不到時的寬鬆比對：回復、恢復、回覆視為相同，並容許中間夾字，例如「冷卻回復」找到「冷卻時間恢復率」。
+const looseFold=text=>foldSearch(text).replace(/[覆複]/g,'復').replace(/恢/g,'回')
+function looseMatches(text,terms){
+ const folded=looseFold(text)
+ return terms.every(term=>{
+  let at=0
+  return (looseFold(term).match(/[\s\S]{1,2}/g)||[]).every(part=>{const found=folded.indexOf(part,at);at=found+part.length;return found>=0})
+ })
+}
 // 依序回傳 [文字, 是否符合]。
 function searchParts(text,terms){
  text=String(text)
@@ -106,11 +115,12 @@ function searchSelect(select,input=document.createElement('input')){
  }
  function draw(){
   const terms=searchTerms(input),rows=[]
+  const match=[...select.options].some(option=>searchMatches(option.textContent,terms))?searchMatches:looseMatches
   let group=null
   active=-1
   ;[...select.options].forEach((option,index)=>{
    const text=option.textContent
-   if(!searchMatches(text,terms))return
+   if(!match(text,terms))return
    const heading=option.parentElement.label
    if(heading&&heading!==group)rows.push('<h3>'+searchHighlight(heading,[])+'</h3>')
    group=heading

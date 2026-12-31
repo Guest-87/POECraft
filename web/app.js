@@ -64,7 +64,8 @@ function planningContext(){
 function updateBudgetVisibility(){
  $('budgetFields').hidden=!budgetActive();$('preference').hidden=!budgetActive()
 }
-const rows=()=>goalFamilies(current())
+// 目標選單：詞綴之後接著不占詞綴的收尾工藝。
+const rows=()=>[...goalFamilies(current()),...finishFamilies(current())]
 function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
 function invalidate(){cancelPlanning();resetRepair();if(typeof resetComparisons==='function')resetComparisons();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView();if(typeof combatChanged==='function')combatChanged()}
 function loadItem(item){
@@ -84,24 +85,27 @@ function loadItem(item){
  filterFamilies();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
 }
-function goalRuneNote(item,g){
- const rune=!g.instill&&!g.stat&&!matches(item,g)&&runeForGoal(item,g.key)
- return rune&&!hasSocketAugment(item,rune.id)?'（需鑲 '+rune.name+'）':''
-}
 function filterFamilies(){
  const select=$('family'),selected=select.value
- const groups=new Map()
+ const groups=new Map(),slug=baseMap[current().base]
  rows().forEach((f,n)=>{
+  if(f.finish){
+   const category=finishNames[f.finish]
+   if(!groups.has(category))groups.set(category,[])
+   groups.get(category).push(new Option('【'+category+'】'+f.title,String(n)))
+   return
+  }
   const side=sideName[f.side]
   if(!side)return
   const rune=f.socketCraft?runeForGoal(current(),f.key):null
-  const category=(rune?'符文':f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
-  const label='【'+category+'】'+f.title+(rune&&!hasSocketAugment(current(),rune.id)?'（需鑲 '+rune.name+'）':'')
+  const hybrid=hybridFamily(slug,f),source=rune?'符文':f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':''
+  const category=(source||(hybrid?'複合':'普通'))+side
+  const label='【'+category+(source&&hybrid?' · 複合':'')+'】'+familyTitleText(slug,f)+(rune?hasSocketAugment(current(),rune.id)?'':'（需鑲 '+rune.name+'）':craftLabel(goalCraft(current(),{key:f.key,side:f.side,min:0,tier:0})))
   if(!groups.has(category))groups.set(category,[])
   groups.get(category).push(new Option(label,String(n)))
  })
  select.replaceChildren()
- for(const category of ['普通前綴','普通後綴','符文前綴','符文後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴','液態情感前綴','液態情感後綴']){
+ for(const category of ['普通前綴','普通後綴','複合前綴','複合後綴','符文前綴','符文後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴','液態情感前綴','液態情感後綴',...Object.values(finishNames)]){
   if(!groups.has(category))continue
   const group=document.createElement('optgroup')
   group.label=category
@@ -122,10 +126,14 @@ function tierRange(t){
  }).join(' / ')
 }
 function tiers(){
- const f=rows()[$('family').value]
+ const f=rows()[$('family').value],slug=baseMap[current().base],hybrid=f&&hybridFamily(slug,f)
  $('tier').disabled=$('min').disabled=$('add').disabled=!f
  $('tier').classList.toggle('wide',!!f?.tiers.some(t=>ranges(t).length>1))
- $('tier').innerHTML='<option value="0">不限階級</option>'+orderedTiers(f).map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）'+(t.ilvlReq>current().level?' · 需物等 '+t.ilvlReq:'')+'</option>').join('')
+ // 複合詞逐項列出範圍；最低數值只看第一項，另一項用階級限制。
+ $('min').placeholder=hybrid?'最低數值（第一項）':'最低數值'
+ $('min').disabled||=f?.finish==='socket'
+ $('tier').disabled||=!!f?.finish
+ $('tier').innerHTML='<option value="0">'+(f?.finish?(f.tiers[0]?'範圍 '+tierRange(f.tiers[0]):'固定效果'):'不限階級')+'</option>'+(f&&!f.finish?orderedTiers(f).map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+esc(hybrid&&hybridTierText(slug,f,t)||tierRange(t))+'）'+(t.ilvlReq>current().level?' · 需物等 '+t.ilvlReq:'')+'</option>').join(''):'')
 }
 function modTierLabel(mod,item=current()){
  const prefix=mod.side==='prefix'?'P':mod.side==='suffix'?'S':'T'
@@ -225,7 +233,7 @@ function render(){
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
   [...g.tiers].sort((a,b)=>tierOrder(a[1],b[1])).map(([t,{p}])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
- $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+esc(goalRuneNote(i,g))+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
+ $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.finish?finishNames[g.finish]:g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc((g.finish?g.instill:g.title).replace(/\n/g,'＋'))+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+(g.stat?'':esc(craftLabel(goalCraft(i,g))))+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows()[$('family').value]
  drawInstillGoal()
@@ -272,13 +280,23 @@ $('batch').onclick=safe(async()=>{
  const {hits}=result
  $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'
 })
+// 增減目標的唯一入口。互相衝突的目標仍可並存（例如只要達成其中一項），原因由 goalConflict 說明。
+function addGoal(goal){
+ if(goals.some(g=>g.key===goal.key))throw Error('目標已存在，請移除後重新設定')
+ if(goal.instill&&!goal.finish&&goals.some(g=>g.instill&&!g.finish))throw Error('一次只能規劃一個滴注目標，請先移除原目標')
+ goals.push(goal);need=goals.length;render()
+}
+function removeGoal(key){
+ const at=goals.findIndex(g=>g.key===key)
+ if(at<0)return
+ goals.splice(at,1);need=Math.min(need,goals.length);render()
+}
 $('add').onclick=safe(()=>{
  const f=rows()[$('family').value]
  if(!f)throw Error('請先選擇目標詞綴')
- if(goals.some(g=>g.key===f.key))throw Error('目標已存在，請移除後重新設定')
  if(!$('min').validity.valid)throw Error('請輸入有效數值')
- goals.push({key:f.key,title:f.title,side:f.side,tier:+$('tier').value,min:+$('min').value})
- need=goals.length;$('min').value='';render();msg('目標已新增')
+ addGoal(familyGoal(current(),f,{tier:+$('tier').value,min:+$('min').value}))
+ $('min').value='';msg('目標已新增')
 })
 function drawInstillGoal(){
  const available=instillChoices(current()).length>0,list=$('instillGoal')
@@ -300,18 +318,16 @@ $('addStatGoal').onclick=safe(()=>{
  const stat=$('statGoal').value,input=$('statMin')
  if(!statChoices(current()).includes(stat))throw Error('此裝備無法使用這個目標')
  if(!input.validity.valid||!(+input.value>0))throw Error('請輸入大於 0 的目標數值')
- if(goals.some(g=>g.key==='stat|'+stat))throw Error('目標已存在，請移除後重新設定')
- goals.push(statGoal(stat,+input.value))
- need=goals.length;input.value='';render();msg('目標已新增')
+ addGoal(statGoal(stat,+input.value))
+ input.value='';msg('目標已新增')
 })
 $('addInstillGoal').onclick=safe(()=>{
  const name=$('instillGoal').value,recipes=INSTILLS.filter(r=>r.name===name).map(r=>r.items)
  if(!recipes.length)throw Error('請從清單選擇滴注核心天賦')
- if(goals.some(g=>g.instill))throw Error('一次只能規劃一個滴注目標，請先移除原目標')
- goals.push({key:'instill|'+name,instill:name,recipes,title:'滴注 '+name,side:'instill',min:0,tier:0})
- need=goals.length;$('instillGoal').value='';render();msg('滴注目標已新增')
+ addGoal({key:'instill|'+name,instill:name,recipes,title:'滴注 '+name,side:'instill',min:0,tier:0})
+ $('instillGoal').value='';msg('滴注目標已新增')
 })
-$('goals').onclick=e=>{if(e.target.dataset.del!=null){goals.splice(+e.target.dataset.del,1);need=Math.min(need,goals.length);render()}}
+$('goals').onclick=e=>{if(e.target.dataset.del!=null)removeGoal(goals[+e.target.dataset.del]?.key)}
 // 手動報價保留到使用者清除，更新行情不覆蓋。
 const manualPrices=new Set()
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
