@@ -13,10 +13,10 @@ function mixedResults(p){
  return {result,known}
 }
 // 手動估價優先，其餘依掛單估價的分類套用。
-function graphSalvage(graph,goals,manual,valuations){
+function graphSalvage(graph,manual,valuer){
  const result={...manual}
- if(valuations&&Object.keys(valuations).length)graph.states.forEach((state,s)=>{
-  const price=state.item?valuations[valuationClass(state.item,goals)]:null
+ if(valuer)graph.states.forEach((state,s)=>{
+  const price=state.item?valuer(state.item):null
   if(price==null)return
   const key=repairSalvageKey(graph,s)
   if(!Object.hasOwn(manual,key))result[key]=price
@@ -34,7 +34,7 @@ function repairResults(p){
  return {...result,solutions:result.solutions.map(r=>addInstillCost(r,plan))}
 }
 function repairAffixes(p){
- const {item,goals,need,locked,context,divine,explicit,salvage={},valuations={}}=p
+ const {item,goals,need,locked,context,divine,explicit,salvage={}}=p,valuer=marketValuer(p.valuations)
  const keep=!context.canRestart,fee=context.rebuildActual
  progress('正在建立補救狀態…')
  const specialized=!keep&&need===3&&repairGraph(item,goals,context.actual)
@@ -43,8 +43,8 @@ function repairAffixes(p){
  if(!specialized||explicit){
   const graph=genericRepairGraph(item,goals,need,context.actual,REPAIR_STATE_CAP,locked,true)
   if(graph){
-   const hasSale=Object.keys(salvage).length||Object.keys(valuations).length
-   const sale=!hasSale?()=>0:s=>salvage[repairSalvageKey(graph,s)]??(s<0?0:valuations[valuationClass(graph.states[s].item,goals)]??0)
+   const hasSale=Object.keys(salvage).length||valuer
+   const sale=!hasSale?()=>0:s=>salvage[repairSalvageKey(graph,s)]??(s<0||!valuer?0:valuer(graph.states[s].item)??0)
    search=exploreRepair(graph,goals,{fee,sale,...(keep?{exit:1000*divine}:{}),
     progress:(done,limit)=>progress('正在搜尋補救策略… 已展開 '+done+' / 最多 '+limit+' 個狀態')})
    const {upper,estimate,converged,expanded}=search
@@ -63,7 +63,7 @@ function repairAffixes(p){
    .sort((a,b)=>Math.abs(a.p-b.p)>1e-4?b.p-a.p:a.expected-b.expected)[0]
   if(best)solutions.push(best)
  }else{
-  const sales=graphs.map(graph=>graphSalvage(graph,goals,salvage,valuations))
+  const sales=graphs.map(graph=>graphSalvage(graph,salvage,valuer))
   for(const bias of [0,0.01,0.1]){
    const run=(graph,index,horizon)=>{const r=solveRepair(graph,fee,bias*divine,horizon,sales[index]);return r&&{...r,graph}}
    const total=r=>r.expected+r.penalty*r.swaps
@@ -87,7 +87,7 @@ function repairAffixes(p){
   if(practical.length)solutions.splice(0,solutions.length,...practical)
  }
  // 掛單估價高到可反覆轉售獲利時沒有有限解，改以手動估價重算並標示。
- if(!solutions.length&&graphs.length&&Object.keys(valuations).length)return {...repairAffixes({...p,valuations:{}}),valuationIgnored:true}
+ if(!solutions.length&&graphs.length&&valuer)return {...repairAffixes({...p,valuations:null}),valuationIgnored:true}
  // Only return decisions actually reachable in the chosen finite policy.
  const compact=solutions.map(r=>{
   const layers=Array.from({length:r.horizon+1},()=>[])
@@ -100,9 +100,9 @@ function repairAffixes(p){
  return {solutions:compact,hasGraphs:graphs.length>0,missing:[...new Set(graphs.flatMap(g=>g.missing))]}
 }
 function swapResults(p){
- const {item,goals,need,locked,context,sources,currentSale,valuations,instill}=p
+ const {item,goals,need,locked,context,sources,currentSale,instill}=p,valuer=marketValuer(p.valuations)
  return compareSwap({item,goals,need,locked,prices:context.actual,sources,currentSale,instill,progress,maxOperations:context.maxOperations,
-  sale:other=>valuations[valuationClass(other,goals)]??0})
+  sale:valuer&&(other=>valuer(other)??0)})
 }
 onmessage=({data:p})=>{
  try{
@@ -120,7 +120,7 @@ onmessage=({data:p})=>{
   }else if(p.kind==='repairBudget'){
    result=repairBudgetMetrics(p.policy,p.divine,p.limit)
    if(p.profit&&!result.reason)result={...result,profit:repairProfit(p.policy,p.divine,p.profit)}
-  }else if(p.kind==='purchase')result=comparePurchases({...p.query,progress})
+  }else if(p.kind==='purchase')result=comparePurchases({...p.query,sale:marketValuer(p.query.valuations),progress})
   else if(p.kind==='repair')result=repairResults(p)
   else if(p.kind==='swap')result=swapResults(p)
   else if(p.kind==='legacy'){

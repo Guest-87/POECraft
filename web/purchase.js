@@ -19,10 +19,12 @@ function purchaseSources(listings,start,goals,need,rates,now,perKind=2){
  }
  return {sources,skipped}
 }
-// 成品售價：只採用符合全部目標的同類掛單，沿用賣家去重、時效與樣本下限。
+// 成品售價：只採用符合全部目標的同類掛單，沿用賣家去重、時效與樣本下限。成品尚未做出，掛單之間的差異只列出，不推算差價。
 function finishedValuation(listings,start,goals,need,rates,now,discount=1){
- return valueListings(listings.filter(({item})=>baseMap[item.base]===baseMap[start.base]&&!item.block&&!item.corrupted&&!item.sanctified&&
-  !item.mods.some(m=>m.failedReveal||m.forgemark)&&achieved(item,goals,need)),rates,now,discount)
+ const group=usableListings(listings.filter(({item})=>marketBaseKey(item.base)===marketBaseKey(start.base)&&!item.block&&!item.corrupted&&!item.sanctified&&
+  !item.mods.some(m=>m.failedReveal||m.forgemark)&&achieved(item,goals,need)),rates,now)
+ const differences=group.rows.slice(1).flatMap(row=>Object.values(listingDifference(row.item,group.rows[0].item,goals)).flatMap(set=>[...set]))
+ return {...valueRows(group,discount),differences:[...new Set(differences)]}
 }
 
 // 盈虧以達標後售出計算。outlay 為已付出的購入或投入金額，finishing 為達標後才支付的固定費用。
@@ -68,9 +70,9 @@ function priceProfit(report,salePrice){
 
 // 各來源獨立計算：買這一種、失敗就再買同一種，直到達標。
 // 最低總成本的來源與允許換買別種時相同，因為最便宜的來源不會改買較貴的。
-function comparePurchases({goals,need,prices,divine,sources,instill=null,valuations={},limit=800,progress=null,maxOperations=Infinity}){
+function comparePurchases({goals,need,prices,divine,sources,instill=null,sale:valuer=null,limit=800,progress=null,maxOperations=Infinity}){
  const missing=new Set()
- const saleFor=graph=>s=>s<0?0:valuations[valuationClass(graph.states[s].item,goals)]??0
+ const saleFor=graph=>s=>s<0||!valuer?0:valuer(graph.states[s].item)??0
  const evaluate=(source,graph,priced)=>{
   const sale=priced?saleFor(graph):()=>0
   const search=exploreRepair(graph,goals,{fee:source.price,limit,sale})

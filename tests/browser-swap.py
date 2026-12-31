@@ -43,6 +43,10 @@ with sync_playwright() as pw:
  assert '樣本不足' in p.inner_text('#marketSaleValue')
  p.fill('#marketText',text(current));p.fill('#marketAmount','4');p.fill('#marketSeller','丙');p.click('#marketAdd')
  assert '估計 2 D' in p.inner_text('#marketSaleValue')
+ assert '條件相同或更好' in p.inner_text('#marketSaleValue')
+ # 只差非目標詞綴時沿用最低價，並說明差價未調整。
+ other=p.evaluate("raw=>valuationText(currentValuation(parse(raw)))",text(current.replace('冰冷','閃電')))
+ assert '估計 2 D' in other and '非目標詞綴不同，樣本不足以判斷差價，未調整' in other,other
  # 含標價註記的多件掛單可一次貼上。
  finished='+150 最大生命\n增加 35% 移動速度'
  p.fill('#marketText',text(finished,'~price 2.05 divine')+'\n'+text(finished,'~price 9 divine').replace('150','151'));p.click('#marketAdd')

@@ -11,7 +11,7 @@ function compareSwap(input){
 const tooManyOperations=(count,limit)=>'平均需要 '+Math.round(count).toLocaleString('zh-TW')+' 次操作，超過上限 '+limit.toLocaleString('zh-TW')+' 次'
 function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=null,instill=null,sale=()=>0,limit=800,progress=null,maxOperations=Infinity}){
  const inherit=source=>locked.map(m=>source.mods.find(other=>other.key===m.key&&other.value>=m.value)).filter(Boolean)
- const saleFor=graph=>s=>s<0?0:sale(graph.states[s].item)??0
+ const saleFor=graph=>s=>s<0||!sale?0:sale(graph.states[s].item)??0
  const rows=[],missing=new Set()
  let restart=Infinity,degenerate=false
  sources.forEach((source,index)=>{
