@@ -363,3 +363,34 @@ mark{background:#6b4d17;color:#ffe9b8;border-radius:2px}
 .combat-keep p{margin:4px 0}
 main.combat #planBill{display:none}
 #craftPlanHistory ul{margin:4px 0 8px}
+/* 詞綴查詢蓋住其他欄位，離開時原本的版面不變。 */
+#modLookup,main.looking>section{display:none}
+main.looking>#modLookup{display:flex;grid-column:1/-1}
+.lookup-controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 12px 4px}
+.lookup-controls>*{margin:0}
+.lookup-controls .row>*{flex:none;width:auto}
+#lookupFind{flex:1 1 260px}
+.lookup-controls label{flex:0 1 210px}
+.lookup-controls label .search-select,.lookup-controls label select:not(.search-select-native){flex:1;max-width:none}
+#lookupTags{display:flex;flex-wrap:wrap;gap:5px;padding:6px 12px;max-height:30%;overflow:auto;flex:none}
+#lookupTags button{padding:4px 9px;font-size:14px}
+#lookupTags small{font-size:12px;margin-left:4px}
+#lookupNote{margin:0 12px 6px}
+#lookupList{flex:1;min-height:0;overflow:auto;padding:0 12px 12px}
+#lookupList h3{position:sticky;top:0;background:var(--ink);z-index:1;margin:0;border:0;padding:9px 0 5px}
+.lookup-mod{border:1px solid var(--edge);margin:0 0 4px;background:#131109}
+.lookup-mod>summary{display:flex;gap:10px;align-items:baseline;padding:7px 10px;color:var(--mod);list-style:none}
+.lookup-mod>summary>span{flex:1;min-width:0;white-space:pre-line;overflow-wrap:anywhere}
+.lookup-mod>summary>span>small{display:block}
+.lookup-mod>summary>em{font:12px/1.5 var(--game-font);color:#d3b27a;text-align:right;max-width:38%}
+.lookup-block{border-top:1px solid var(--edge);padding:9px 12px}
+.lookup-block>p{margin:3px 0 7px}
+.lookup-badge{display:inline-block;border:1px solid currentColor;border-radius:3px;padding:1px 6px;margin-right:6px;font-size:13px;color:#e3bc7c}
+.lookup-badge.prefix{color:#de8a68}.lookup-badge.suffix{color:#9da9d8}
+.lookup-block table{border-collapse:collapse;width:100%;max-width:720px;font-size:14px}
+.lookup-block th{color:var(--muted);font-weight:400;text-align:left}
+.lookup-block th,.lookup-block td{padding:3px 12px 3px 0;border-bottom:1px solid #2a2115;vertical-align:baseline}
+.lookup-block td button{padding:1px 8px;font-size:13px}
+.lookup-add{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:14px}
+.lookup-add>input{flex:0 1 340px}
+.lookup-lines{margin:4px 0;padding-left:22px}

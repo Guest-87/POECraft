@@ -73,6 +73,7 @@ node tests/mixed.js
 node tests/recovery.js
 node tests/swap.js
 node tests/market-query.js
+node tests/mod-index.js
 node tests/purchase.js
 node tests/item-stats.js
 node tests/craft-record.js
@@ -91,6 +92,10 @@ node tests/smoke-browser.js
 - [開發進度](https://github.com/Guest-87/POECraft/blob/main/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/main/docs/開發同步.md)
 - [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/main/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/main/docs/做裝規劃演算法.md)
 - [問題回報](https://github.com/Guest-87/POECraft/issues)
+
+### 詞綴查詢
+
+開啟「詞綴查詢」分頁，點標籤（可多選，只留同時具有的詞綴）或直接打字搜尋，中英文皆可。點詞綴展開能出現的部位、前綴或後綴、來源，以及各 T 階的數值範圍與物品等級。按「加入目標」可加到路線規劃或實戰紀錄。「傳奇」區列出傳奇裝備上的詞綴，包括「高階冰川親和」這類親和詞綴，並標明來自哪件裝備。換界石詞綴未收錄。傳奇詞綴沒有官方標籤，依文字歸類。
 
 ### 價格設定與查市集
 

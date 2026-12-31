@@ -316,6 +316,7 @@ $('goals').onclick=e=>{if(e.target.dataset.del!=null){goals.splice(+e.target.dat
 const manualPrices=new Set()
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
 function tab(mode){
+ closeModLookup()
  if(mode!==plannerMode)cancelPlanning()
  const combat=mode==='combat'
  if(!combat)leaveCombat()
