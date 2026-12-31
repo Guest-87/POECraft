@@ -65,13 +65,15 @@ function weightModelLabel(i){
  if(typeof chronomancyActive==='function'&&chronomancyActive(i))return '時空術師擴充詞池 · 合法階級等機率（暫估）'
  const slug=baseMap[i.base]
  if(magicOnly(slug))return '前綴權重取自 CoE 主站（2026-12-14 資料）；後綴「最大充能」查無權重，涉及它的抽選以等權暫估'
- if(jewelPool(slug)||slug?.startsWith('Waystones_'))return '查無公開權重 · 合法階級以等權暫估，機率及成本僅供參考'
+ if(jewelPool(slug))return '查無公開權重 · 合法階級以等權暫估，機率及成本僅供參考'
  if(['特拉特斯巨砲','黃金盾牌','黃金聖炎'].includes(i.base))return '此特殊基底的詞池與同部位不同，暫以同部位詞池估計，候選及機率待核'
  return weightModelStatus(i)==='calibrated'?'CoE 1.0.1.1 社群相對權重':weightModelStatus(i)==='inherited'?'CoE 1.0.1.1 同部位權重估計（特殊基底待核）':'原詞池權重估計（CoE 未完整核對）'
 }
+const waystoneBase=base=>/換界石|^Waystone\b/i.test(base||'')
+const waystoneNotice='做裝模擬不包含換界石，僅供檢視'
 function create(base,level){
  if(!Number.isInteger(level)||level<1||level>100)throw Error('物品等級須為 1～100')
- if(base==='換界石（階級 16）')return {base,level,rarity:2,mods:[],extra:['已汙染'],corrupted:true,block:'階級 16 換界石由汙染取得，不能使用一般工藝'}
+ if(waystoneBase(base))return {base,level,rarity:0,mods:[],extra:[],block:waystoneNotice}
  if(base==='不朽恨意')return {base,level,rarity:3,mods:[],extra:[],historic:[],block:'歷史珠寶特殊褻瀆：摧毀及揭露機率待驗證，暫不計入最低期望成本。'}
  return {base,level,rarity:0,mods:[],extra:[],block:typeof specialBases!=='undefined'&&specialBases.has(base)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]===baseMap[base])?(base==='符煉聖賢重鎧'?'務實主義的專屬符煉基底，無已核對稀有詞池':base==='宏偉面紗'?'唯我論傳奇專屬基底，無已核對稀有詞池':'特殊基底目前只供檢視，獨有詞池尚待驗證'):''}
 }
@@ -428,7 +430,7 @@ function parse(raw){
  const r=lines[ri].split(/[:：]/)[1].trim()
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
  const rows=POOLS[baseMap[base]]||[]
- if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]))item.block='此基底或稀有度目前只供檢視'
+ if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]))item.block=waystoneBase(base)?waystoneNotice:'此基底或稀有度目前只供檢視'
  item.corrupted=lines.some(line=>/^(?:已[汙污]染|Corrupted)$/i.test(line))
  item.sanctified=lines.some(line=>/^(?:已聖化|聖化|Sanctified)$/i.test(line))
  if(item.sanctified)item.block='已聖化 · 一般工藝已停止'

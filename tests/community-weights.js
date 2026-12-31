@@ -97,5 +97,11 @@ for(const [base,suffix,name,weight,total] of [
  for(const o of rows.filter(o=>o.f.name===name))close(o.p,weight/total)
 }
 assert(!naturalFamilies(create('終極魔力藥劑',100)).some(f=>f.id==='FlaskHealsOthers'))
-for(const base of ['紅寶石','時迭鑽石','換界石（階級 15）'])assert.match(weightModelLabel(create(base,82)),/查無公開權重/)
+for(const base of ['紅寶石','時迭鑽石'])assert.match(weightModelLabel(create(base,82)),/查無公開權重/)
+assert(!Object.keys(baseMap).some(base=>base.includes('換界石')))
+for(const base of ['換界石（階級 15）','Waystone (Tier 15)']){
+ const map=parse('稀有度：稀有\n測試\n'+base+'\n--------\n物品等級：82')
+ assert.equal(map.block,waystoneNotice)
+ assert(!actions(map).length)
+}
 console.log('PASS CoE community models:',calibrated.length,'pools;',checked,'bases; known denominators, restricted wand, directional weights and expected costs')
