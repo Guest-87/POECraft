@@ -192,6 +192,12 @@ dialog::backdrop{background:#000b}
 .bookmark-load{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
 .bookmark-load b,.bookmark-load small{display:block}
 .bookmark-remove{font-size:12px;padding:6px;flex:none}
+#pobDialog{width:min(640px,94vw)}
+#pobCode{width:100%;resize:vertical}
+#pobList{max-height:38vh;overflow:auto;margin:8px 0;padding:0 10px;list-style:none;background:#100e0a}
+#pobList li{padding:6px 0;border-block-end:1px solid var(--edge);overflow-wrap:anywhere}
+#pobList b,#pobList small{display:block}
+#pobFolder{width:60%}
 #saveBookmarkDialog select,#saveBookmarkDialog label input{width:65%;max-width:65%}
 #past{margin-bottom:14px}
 #releaseNotesDialog[open]{display:flex;flex-direction:column;overflow:hidden}
