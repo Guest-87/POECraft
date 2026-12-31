@@ -240,6 +240,7 @@ function render(){
  renderCurrencyBill()
  updatePreview(i)
  drawWorkshop(preview)
+ if(typeof drawModTable==='function')drawModTable()
  if(typeof queueSession==='function')queueSession()
 }
 $('gear').onclick=safe(e=>{
