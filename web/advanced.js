@@ -146,13 +146,20 @@ function essenceFamily(i,rule){
  const exact=candidates.find(f=>f.name===rule.template||f.tiers.some(t=>catalogTemplates(slug,f,t).includes(rule.template)))
  if(exact)return exact
  // Old boot compatibility where a localized guaranteed defence effect uses the same family.
- if(!rule.alloy&&slug.startsWith('Boots')&&candidates.length===1)return candidates[0]
- return {id:rule.family,key:rule.family+'|'+rule.template,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true,groups:rule.families}
+ if((!rule.alloy&&slug.startsWith('Boots')||eitherAttribute.test(rule.template||''))&&candidates.length===1)return candidates[0]
+ return {id:rule.family,key:rule.family+'|'+rule.template,name:rule.template,title:essenceText(rule,rule.text),side:rule.side,tiers:[],essenceOnly:true,groups:rule.families}
 }
 const fractureEssence=rule=>rule?.name==='裂痕精髓'&&rule.family==='LocalMaximumQuality'
 const abyssEssence=rule=>rule?.name==='深淵精髓'&&rule.family==='EssenceAbyss'
 const supportedEssence=rule=>!rule.special||fractureEssence(rule)||abyssEssence(rule)
 function ambiguousEssence(i,rule){return !rule.liquid&&!abyssEssence(rule)&&!!rule.slug&&new Set(essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>r.family+'|'+r.template)).size>1}
+// 無限精髓只寫「力量、敏捷或智慧」，未公布抽選比例。各合法屬性以等機率暫估。
+const eitherAttribute=/力量、敏捷或智慧/
+const attributeName=rule=>/Strength/.test(rule.family)?'力量':/Dexterity/.test(rule.family)?'敏捷':'智慧'
+const essenceText=(rule,text)=>text?.replace(eitherAttribute,attributeName(rule))
+function essenceVariants(i,rule,omenSide=null,locked=[]){
+ return essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>essenceAnalysis(i,r.id,omenSide,locked,true)).filter(a=>a.legal)
+}
 const essenceTargetCache=new Map()
 function essenceTargets(i){
  const slug=baseMap[i.base]
@@ -160,9 +167,9 @@ function essenceTargets(i){
  if(!essenceTargetCache.has(slug)){
   const families=new Map()
   for(const rule of essenceRulesFor(i)){
-   if(!supportedEssence(rule)||abyssEssence(rule)||ambiguousEssence(i,rule))continue
+   if(!supportedEssence(rule)||abyssEssence(rule))continue
    const f=essenceFamily(i,rule)
-   if(f?.essenceOnly)families.set(f.key,{...f,title:rule.text})
+   if(f?.essenceOnly)families.set(f.key,{...f,title:essenceText(rule,rule.text)})
   }
   essenceTargetCache.set(slug,[...families.values()])
  }
@@ -186,13 +193,17 @@ function abyssEssenceAnalysis(i,rule,omenSide,locked){
  const risk=branches.filter(b=>locked.includes(b.removed)).reduce((sum,b)=>sum+b.p,0)
  return {legal:true,rule,removals:removed,branches,risk,success:1,empirical:true}
 }
-function essenceAnalysis(i,id,omenSide=null,locked=[]){
+function essenceAnalysis(i,id,omenSide=null,locked=[],single=false){
  const rule=essenceRule(i,id)
  if(!rule)return {legal:false,reason:'未知精髓'}
  if(rule.liquid)return liquidAnalysis(i,rule,omenSide,locked)
  if(abyssEssence(rule))return abyssEssenceAnalysis(i,rule,omenSide,locked)
  if(!supportedEssence(rule))return {legal:false,reason:'特殊精髓規則待核對',rule}
- if(ambiguousEssence(i,rule))return {legal:false,reason:'此精髓有多種可能效果，抽選規則待核對',rule}
+ if(!single&&ambiguousEssence(i,rule)){
+  const variants=essenceVariants(i,rule,omenSide,locked),own=variants.find(a=>a.rule.id===rule.id)
+  if(!variants.length)return essenceAnalysis(i,id,omenSide,locked,true)
+  return {...(own||variants[0]),variants,hit:own?1/variants.length:0,empirical:true}
+ }
  const f=essenceFamily(i,rule)
  if(!f||f.abyss)return {legal:false,reason:'基底缺少對應一般詞綴',rule}
  if(i.block||pendingForgeMarks(i).length)return {legal:false,reason:i.block||'請先重鑄標記',rule,f}
@@ -259,9 +270,10 @@ function essenceValue(rule,rng=Math.random){
  const scale=10**Math.max(...[lo,hi].map(v=>(String(v).split('.')[1]||'').length))
  return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
 }
-function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
- const a=essenceAnalysis(i,id,omenSide,locked)
+function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random,single=false){
+ const a=essenceAnalysis(i,id,omenSide,locked,single)
  if(!a.legal)throw Error(a.reason)
+ if(a.variants)return applyEssence(i,a.variants[Math.min(a.variants.length-1,Math.floor(rng()*a.variants.length))].rule.id,omenSide,locked,rng,true)
  if(a.branches){
   let chance=rng();const branch=a.branches.find(b=>(chance-=b.p)<=0)||a.branches.at(-1)
   if(locked.includes(branch.removed))throw Error('結果會移除指定保留詞綴')
@@ -280,7 +292,7 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  const vals=a.rule.ranges?.map(range=>essenceValue({range},rng))
  const value=vals?.[0]??essenceValue(a.rule,rng)
  mods.push({id:a.f.id,key:a.f.key,side:a.f.side,groups:a.rule.families,value,values:vals||[value],tier:null,crafted:true,fractured:fractureEssence(a.rule),fracturable:!!a.f.tiers?.length,essence:a.rule.id,
-  text:a.rule.template?a.rule.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
+  text:a.rule.template?essenceText(a.rule,a.rule.template).replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }
 
@@ -353,9 +365,9 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
   if(!family)continue
   for(const rule of (missing.includes(g)&&!g.tier?essenceRulesFor(i).filter(r=>!r.liquid&&r.family===family.id&&essenceFamily(i,r)?.key===family.key):[])){
    const a=essenceAnalysis(i,rule.id,null,locked),price=priceOf(prices,rule.name)
-   const chance=valueChance(rule.range,g.min||0)
+   const share=a.hit??1,value=valueChance(rule.range,g.min||0),chance=!share?0:value==null?null:value*share
    if(a.legal&&chance!==0&&!price)missingPrices.add(rule.name)
-   if(a.legal&&chance!==0)routes.push({kind:'essence',title:rule.name+'保證「'+g.title+'」',materials:[rule.name],risk:a.risk||0,
+   if(a.legal&&chance!==0)routes.push({kind:'essence',title:rule.name+(share<1?'嘗試「':'保證「')+g.title+'」'+(share<1?'（屬性抽選為等機率估計）':''),materials:[rule.name],risk:a.risk||0,
     legal:true,p:chance,cost:price,expected:!a.risk&&price&&chance===1?price:null,
     stop:chance==null?'保證數值範圍涵蓋門檻，但缺少數值 roll 分布；不估成功率或重試成本':null,rule:rule.id})
    if(rule.mode==='replace')for(const side of ['prefix','suffix']){

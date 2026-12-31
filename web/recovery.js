@@ -326,8 +326,10 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
     if(!analysis.legal||analysis.risk)continue
     const items=[...(side?[crystalOmens[side]]:[]),rule.name]
     offer(items,emit=>{
-     const count=analysis.removals.length||1
-     for(let n=0;n<count;n++)emit(applyEssence(i,rule.id,side,locked,()=>(n+0.5)/count),1/count)
+     for(const variant of analysis.variants||[analysis]){
+      const count=variant.removals.length||1,share=1/(analysis.variants?.length||1)
+      for(let n=0;n<count;n++)emit(applyEssence(i,variant.rule.id,side,locked,()=>(n+0.5)/count,true),share/count)
+     }
     })
    }
   }
@@ -345,7 +347,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
   if(fracture.legal)offer(['破裂石'],emit=>{
    for(const mod of fracture.eligible)emit({...i,mods:i.mods.map(m=>m===mod?{...m,fractured:true,original:m}:m)},1/fracture.eligible.length)
   })
-  for(const mod of i.mods)for(const mark of forgeMarks(i,mod).filter(m=>m.grade!==3)){
+  for(const mod of i.mods)for(const mark of forgeMarks(i,mod)){
    const prepared=forgePreparation(i,[mark],locked),rows=prepared?forgePool(prepared,mark):[]
    if(!rows.some(r=>goals.some(g=>g.key===r.f.key&&!matches(i,g))))continue
    offer([forgeMaterial(i,mark)],emit=>rolled(prepared,rows,i.rarity,emit,{fractured:true}))

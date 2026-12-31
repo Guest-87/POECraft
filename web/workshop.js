@@ -198,8 +198,9 @@ function essenceChoice(i,r,side){
  const items=[...(side?[crystalOmens[side]]:[]),r.name]
  return {kind:'essence',name:r.name,effect,items,side,rule:r,group:replace?'稀有 · 移除一條並保證新增':'魔法 → 稀有 · 保證新增',
   reason:a.reason||(a.risk?'可能移除保留詞綴':''),
-  hint:abyssEssence(r)?'加入深淵領主印記；印記方向與揭露階級提升依經驗估計。':fractureEssence(r)?'移除一條詞綴並加入破裂工藝詞綴（+20% 最大品質）。':replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再加入保證詞綴。':'升級為稀有並加入保證詞綴。',
+  hint:a.variants?(replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再':'升級為稀有並')+'加入力量、敏捷或智慧其中一種。抽選比例未公布，以等機率估計。':abyssEssence(r)?'加入深淵領主印記；印記方向與揭露階級提升依經驗估計。':fractureEssence(r)?'移除一條詞綴並加入破裂工藝詞綴（+20% 最大品質）。':replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再加入保證詞綴。':'升級為稀有並加入保證詞綴。',
   rows:(a.removals||[]).map(m=>({remove:i.mods.indexOf(m),p:1/a.removals.length})),
+  ...(a.variants?{variants:a.variants.map(v=>({text:essenceText(v.rule,v.rule.text),p:1/a.variants.length}))}:{}),
   run:()=>applyEssence(i,r.id,side,locked)}
 }
 function rollHistoric(i,rng=Math.random){
@@ -341,7 +342,7 @@ function choicesFor(kind,i=current()){
  if(kind==='liquid'){if(baseMap[i.base]==='Amulets'||typeof isRavenTouched==='function'&&isRavenTouched(i))return instillChoices(i);const rules=essenceRulesFor(i).filter(r=>r.liquid);return rules.filter((r,n)=>rules.findIndex(x=>x.name===r.name)===n).map(r=>{
   const choice=essenceChoice(i,r,null),odds=liquidOdds(i,r);return {...choice,...odds,kind:'liquid',effect:rules.filter(x=>x.name===r.name).map(x=>x.text).join(' 或 '),hint:'每個合法的移除與新增組合等機率，屬估計。新增側已滿時只會移除同側詞綴。'}
  })}
- if(kind==='essence')return essenceRulesFor(i).filter(r=>!r.liquid).filter((r,n,a)=>!abyssEssence(r)||a.findIndex(abyssEssence)===n).map(r=>{
+ if(kind==='essence')return essenceRulesFor(i).filter(r=>!r.liquid).filter((r,n,a)=>!(abyssEssence(r)||ambiguousEssence(i,r))||a.findIndex(x=>x.name===r.name)===n).map(r=>{
   const choice=essenceChoice(i,r)
   if(r.mode==='replace'&&choice.reason)return sides.map(s=>essenceChoice(i,r,s)).find(c=>!c.reason)||choice
   return choice
