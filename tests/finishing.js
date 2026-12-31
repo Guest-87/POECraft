@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const file of ['data','bases','engine','planner','abyss','advanced','mixed','recovery','workshop'])vm.runInThisContext(fs.readFileSync('web/'+file+'.js','utf8'))
+for(const file of ['data','bases','engine','planner','abyss','advanced','mixed','recovery','corruption','workshop'])vm.runInThisContext(fs.readFileSync('web/'+file+'.js','utf8'))
 initPools()
 const boot=parse('Rarity: Rare\nIron Greaves\n--------\nItem Level: 82\n--------\n{ Prefix Modifier (Tier: 1) }\n+140 to maximum Life\n{ Fractured Suffix Modifier (Tier: 1) }\n+41% to Fire Resistance')
 assert.equal(boot.block,'')

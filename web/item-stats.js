@@ -79,6 +79,7 @@ const sumStats=list=>list.reduce((total,row)=>{if(row)for(let n=0;n<STAT_FIELDS;
 function fixedStats(item){
  const total=new Float64Array(STAT_FIELDS),slots=socketSlots(item)
  for(const line of item.extra||[])if(!/^(?:插槽：|鑲嵌 · )/.test(line))addStatLines(total,statLines(line))
+ for(const enchant of enchantsOf(item))addStatLines(total,statLines(enchant.text))
  for(const slot of slots||[])if(slot?.effect)addStatLines(total,statLines(slot.effect))
  return total
 }

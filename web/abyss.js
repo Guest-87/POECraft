@@ -37,7 +37,8 @@ const bloodVialFaction={'科馬凱的血瓶':'conquerors_karui_mod','艾爾德�
 const boneFor=(i,ancient=false)=>partBones(i).find(n=>n.startsWith(ancient?'古老的':'保存良好的'))
 const revealMaterials=(i,ancient=false)=>partBones(i).filter(n=>ancient?n.startsWith('古老的')&&i.level>=40:n.startsWith('保存良好的')||i.level<=64&&n.startsWith('破碎的'))
 // Rare time-lost jewels accept a cranium but zero-weight exclusive abyss affixes remain unavailable.
-const supportsReveal=i=>!!partMaterials(i).bone&&!!ABYSS[baseMap[i.base]]?.length&&(partMaterials(i).bone!=='顱骨'||/^(Time-Lost_)?(Ruby|Emerald|Sapphire|Diamond)$/.test(baseMap[i.base]))
+// 權杖沒有深淵專屬詞綴，褻瀆只會揭露一般詞綴；族群預兆因此沒有候選。
+const supportsReveal=i=>!!partMaterials(i).bone&&(!!ABYSS[baseMap[i.base]]?.length||baseMap[i.base]==='Sceptres')&&(partMaterials(i).bone!=='顱骨'||/^(Time-Lost_)?(Ruby|Emerald|Sapphire|Diamond)$/.test(baseMap[i.base]))
 const factionOmens={'領主之兆':'ulaman_mod','諸侯之兆':'amanamu_mod','黑血者之兆':'kurgal_mod'}
 const cleanup=['光明之兆','無效石']
 const echo='深淵迴響之兆'

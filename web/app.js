@@ -99,7 +99,7 @@ function filterFamilies(){
   groups.get(category).push(new Option(label,String(n)))
  })
  select.replaceChildren()
- for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴']){
+ for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴','液態情感前綴','液態情感後綴']){
   if(!groups.has(category))continue
   const group=document.createElement('optgroup')
   group.label=category
@@ -174,7 +174,8 @@ function render(){
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
  const q=qualityState(i),material=qualityMaterial(i)
  if(q.amount&&material&&!['catalyst','refined'].includes(material))html+='<p>品質效果：'+esc(material==='護甲片'?'防禦值':material==='磨刀石'?'物理傷害':material==='奧術蝕刻師'?'賦予技能品質':'恢復量')+' +'+q.amount+'%</p>'
- if(i.corruptionEnchant)html+='<p class="warn">汙染附魔：'+esc(i.corruptionEnchant.text)+'</p>'
+ for(const enchant of enchantsOf(i))html+='<p class="warn">汙染附魔：'+esc(enchant.text)+(enchant.upgraded?'（已升級）':'')+'</p>'
+ if(i.foresee!=null)html+='<p>可預覽下一次通貨的結果</p>'
  for(const side of ['prefix','suffix',undefined]){
   const mods=i.mods.filter(m=>m.side===side)
   if(!mods.length&&!cap(side))continue
@@ -196,7 +197,7 @@ function render(){
  }
  if(socketPoolWarning(i))html+='<p class="warn">'+esc(socketPoolWarning(i))+'</p>'
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
- else if(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[i.base])html+='<p>符文基底的一般詞池已依 PoB 部位對照開放；固定效果及獨有詞綴尚待核對。</p>'
+ else if(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[i.base])html+='<p>此基底的自然詞池已與 CoE、PoB 及遊戲資料核對。</p>'
  if(i.mods.some(m=>!m.forgemark&&!m.tier&&!m.crafted&&!m.desecrated))html+='<p>部分詞綴階級尚未能唯一確認，請用 Ctrl+Alt+C 複製進階說明。</p>'
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
@@ -230,6 +231,7 @@ function render(){
  renderCurrencyBill()
  updatePreview(i)
  drawWorkshop(preview)
+ if(preview?!preview.reason&&!preview.open&&!['blood','foresight'].includes(preview.kind):options.length)drawForesight(i,preview?preview.items:[names[coinIndex(action)]],preview?()=>preview.run():()=>roll(i,action,options))
  if(typeof queueSession==='function')queueSession()
 }
 $('gear').onclick=safe(e=>{
@@ -242,12 +244,12 @@ $('gear').onclick=safe(e=>{
  const m=current().mods[e.target.dataset.lock]
  if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];historyLocks[log.length]=[...locked];render()}
 })
-$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else if(special.dataset.section==='alchemy')selectAlchemy();else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
+$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else if(special.dataset.section==='alchemy')selectAlchemy();else if(['vaal','chance','foresight'].includes(special.dataset.section))selectDirect(special.dataset.section,special.dataset.material);else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
  if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')
  if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')
- commitStep(roll(current(),action,options),[names[coinIndex(action)]])
+ commitStep(withForesight(current(),[names[coinIndex(action)]],()=>roll(current(),action,options)),[names[coinIndex(action)]])
 })
 function rewind(n){
  socketTarget=null
@@ -521,7 +523,9 @@ bridge?.addEventListener('message',e=>{
   if(currentMarket){
    const count=updateMarketHistory(currentMarket)
    $('source').textContent+=' 本機歷史平均補價 '+count+' 項。'
-   historyPending=new Map(names.filter(name=>!currentMarket.has(name)&&!manualPrices.has(name)&&!['崇高石','神聖石','混沌石'].includes(name)&&globalThis.MARKET_PAGES?.[name]).map(name=>[MARKET_PAGES[name],name]))
+   // 桌面端一次最多接受 256 頁，超過會整批拒絕；鑲嵌物數量最多，排在最後。
+   const missingQuotes=names.filter(name=>!currentMarket.has(name)&&!manualPrices.has(name)&&!['崇高石','神聖石','混沌石'].includes(name)&&globalThis.MARKET_PAGES?.[name])
+   historyPending=new Map([...missingQuotes.filter(name=>!socketNames.includes(name)),...missingQuotes.filter(name=>socketNames.includes(name))].map(name=>[MARKET_PAGES[name],name]).slice(0,256))
    currentMarket=null;historyUpdated=0
    if(historyPending.size&&prices[6]>0){
     $('source').textContent+=' 正在補查 '+historyPending.size+' 項台服歷史成交…'

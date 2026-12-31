@@ -15,6 +15,8 @@ close(s.speed,speed);close(s.pdps,(low+high)/2*speed);close(s.edps,32.5*speed);c
 // 鐵鍛脛甲護甲 57，附加 100、增加 50%，品質 10%。
 i=parse(text('鞋子','鐵鍛脛甲','+100 護甲值\n增加 50% 護甲值','10'))
 s=itemStats(i);assert.equal(s.armour,Math.round(157*1.5*1.1));assert.equal(s.defence,s.armour)
+// 汙染附魔的本地數值也計入。
+s=itemStats({...i,corruptionEnchants:[{text:'增加20%護甲值'}]});assert.equal(s.armour,Math.round(157*1.7*1.1))
 // 混合詞綴計入，英文文字與法術、攻擊附加等非本地文字不混入。
 assert.deepEqual(statLine('增加 20% 物理傷害'),[[10,'20',1]]);assert.deepEqual(statLine('20% increased Physical Damage'),[[10,'20',1]])
 assert.deepEqual(statLine('攻擊附加 1 至 5 物理傷害'),[]);assert.deepEqual(statLine('增加 20% 護甲值破壞'),[]);assert.deepEqual(statLine('增加20%盟友的攻擊速度'),[])
