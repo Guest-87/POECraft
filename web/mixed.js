@@ -456,3 +456,44 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
  paths.sort(rank)
  return {paths,truncated,expanded,missing:[...missing]}
 }
+
+// 滴注必定成功且不占詞綴，因此與詞綴路線分開計算，再插入為一個固定步驟。
+function instillGoalPlan(item,goals,need,prices){
+ const goal=goals.find(g=>g.instill)
+ if(!goal)return null
+ const affixes=goals.filter(g=>g!==goal),done=matches(item,goal),missing=new Set(),quotes=[]
+ if(!done)for(const items of goal.recipes){
+  const absent=items.filter(name=>!priceOf(prices,name))
+  if(absent.length)absent.forEach(name=>missing.add(name))
+  else quotes.push({items,cost:items.reduce((sum,name)=>sum+priceOf(prices,name),0)})
+ }
+ const recipe=quotes.sort((a,b)=>a.cost-b.cost)[0]||null
+ return {goal,affixes,done,recipe,missing:recipe||done?[]:[...missing],usable:done||!!recipe&&!item.block,withNeed:need-1,withoutNeed:need<=affixes.length?need:null}
+}
+// 失敗換底會連同滴注一起損失，所以放在最後；聖化或汙染後不能滴注，須排在其前。
+function insertInstill(path,start,plan){
+ const at=path.findIndex(step=>step.after.sanctified||step.after.corrupted),index=at<0?path.length:at
+ const before=index?path[index-1].after:start,mark=item=>applyInstill(item,plan.goal.instill)
+ const step={cost:plan.recipe.cost,p:1,empirical:false,recovery:null,recoveryItems:[],reroll:null,forge:null,recoverP:1,items:plan.recipe.items,
+  label:plan.goal.title,title:plan.recipe.items.join('＋')+' '+plan.goal.title,before,after:mark(before),instill:plan.goal.instill}
+ return [...path.slice(0,index),step,...path.slice(index).map(s=>({...s,before:mark(s.before),after:mark(s.after)}))]
+}
+function routeSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
+ const plan=instillGoalPlan(start,goals,need,prices)
+ if(!plan)return mixedSearch(start,goals,need,locked,prices,budget,rebuild,options)
+ const paths=[],missing=new Set(plan.missing),reasons=[],reset=locked.length?null:rebuild
+ let truncated=false,expanded=0
+ const collect=result=>{result.missing.forEach(name=>missing.add(name));truncated||=result.truncated;expanded+=result.expanded;if(result.reason)reasons.push(result.reason);return result.paths}
+ const finish=path=>{const full=insertInstill(path,start,plan),stats=retryStats(full,budget,reset);return {path:full,...stats,score:stats.expected??0,total:full.reduce((sum,step)=>sum+step.cost,0)}}
+ if(plan.done)paths.push(...collect(mixedSearch(start,plan.affixes,plan.withNeed,locked,prices,budget,rebuild,options)))
+ else if(plan.usable&&plan.recipe.cost<=budget){
+  if(achieved(start,plan.affixes,plan.withNeed))paths.push({...finish([]),p:1,reach:1})
+  else for(const route of collect(mixedSearch(start,plan.affixes,plan.withNeed,locked,prices,budget-plan.recipe.cost,rebuild,options))){
+   const full=finish(route.path)
+   paths.push({...route,...full,score:route.score+plan.recipe.cost})
+  }
+ }else reasons.push(start.block||(plan.recipe?'滴注費用超過預算。':'滴注所需的液態情感缺少行情。'))
+ if(!plan.done&&plan.withoutNeed)paths.push(...collect(mixedSearch(start,plan.affixes,plan.withoutNeed,locked,prices,budget,rebuild,options)))
+ paths.sort((a,b)=>Number(a.expected==null)-Number(b.expected==null)||(a.expected??a.score)-(b.expected??b.score))
+ return {paths,truncated,expanded,missing:[...missing],...(paths.length?{}:{reason:reasons[0]})}
+}

@@ -418,6 +418,14 @@ function solveKeepRepair(graph,horizon=9){
  return {fee:0,penalty:0,swaps:0,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:root.cost,keep:true}
 }
 
+// 固定的滴注費用只在達標時支付：換底策略每件一次，保留原裝備則按達標率計。
+function addInstillCost(r,plan){
+ const share=r.keep?r.p:1,extra=plan.recipe.cost*share,usage=new Map(r.usage)
+ for(const name of plan.recipe.items)usage.set(name,(usage.get(name)||0)+share)
+ return {...r,usage:[...usage],expected:r.expected+extra,...(r.keep?{}:{gross:r.gross+extra,craftCost:r.craftCost+extra}),
+  instill:{name:plan.goal.instill,items:plan.recipe.items,cost:plan.recipe.cost}}
+}
+
 // Visits are per successful item for restart policies and per attempt for
 // keep-original policies. Retain that scale when grouping by step in a round.
 function repairStageUsage(flow,horizon){
