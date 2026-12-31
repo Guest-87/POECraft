@@ -65,6 +65,10 @@ if ($Refresh -or !(Test-Path web/instills.js)) {
     if ($Refresh) { python scripts/generate-instills.py --refresh } else { python scripts/generate-instills.py }
     if ($LASTEXITCODE) { throw 'Instilling recipe generation failed' }
 }
+if ($Refresh -or !(Test-Path web/uniques.js)) {
+    if ($Refresh) { python scripts/generate-uniques.py --refresh } else { python scripts/generate-uniques.py }
+    if ($LASTEXITCODE) { throw 'Unique modifier generation failed' }
+}
 if ($Refresh -or !(Test-Path web/currency-info.js)) {
     python scripts/generate-currency-info.py
     if ($LASTEXITCODE) { throw 'Currency description generation failed' }
