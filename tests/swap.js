@@ -64,7 +64,7 @@ close(r.restart,4);assert(r.best.finished);close(r.repair.cost,2+(1-p)*4)
 // 滿詞但只有一項達標，無可用補救時建議換購；沒有來源時不下結論。
 const stuck={...blank,rarity:1,mods:[mod(prefix),mod(wrong)]}
 r=compareSwap({item:stuck,goals,need:2,prices:one,sources:[source(3)]})
-assert.equal(r.verdict,'swap');assert.equal(r.reason,'noRepair');assert(/換購/.test(r.repairReason))
+assert.equal(r.verdict,'swap');assert.equal(r.reason,'noRepair');assert(!r.repairCostlier&&/沒有能達標/.test(r.repairReason))
 assert.equal(compareSwap({item:half,goals,need:2,prices:one,sources:[]}).verdict,'noSource')
 // 失敗品售價會降低補救成本，也會影響換購後續成本。
 const sold=compareSwap({item:half,goals,need:2,prices:one,sources:[source(3)],sale:i=>i.mods.length===2?1:0})
@@ -176,6 +176,9 @@ assert.equal(cheapBase.verdict,'noSource');assert(/超過上限/.test(cheapBase.
 assert(compareSwap({item:half,goals,need:2,prices:one,sources:[source(3)],maxOperations:1.1/p}).repair)
 const tooLong=compareSwap({item:half,goals,need:2,prices:one,sources:[source(4,done,{finished:true})],maxOperations:.5})
 assert.equal(tooLong.reason,'noRepair');assert(/超過上限/.test(tooLong.repairReason))
+// 換購便宜時，兩步以上的補救做得到但比較貴，不能說成找不到方法。
+const costlier=compareSwap({item:blank,goals,need:2,prices,sources:[source(.1,done,{finished:true})]})
+assert.equal(costlier.reason,'noRepair');assert(costlier.repairCostlier&&/做得到/.test(costlier.repairReason),costlier.repairReason)
 close(routeQuantities([{p:.5,items:['蛻變石']},{p:.5,items:['增幅石']}],0).operations,6)
 close(routeQuantities([{p:.5,items:['崇高石'],recovery:1,recoveryItems:['無效石']}],0).operations,3)
 // 換底重做每次都計底材費。

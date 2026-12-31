@@ -125,7 +125,7 @@ function renderSwap(){
  const known=[...skipped.stale?['過期 '+skipped.stale]:[],...skipped.unpriced?['缺匯率 '+skipped.unpriced]:[],...skipped.unsuitable?['部位、狀態或保留條件不符 '+skipped.unsuitable]:[],...skipped.duplicate?['重複或同狀態較貴 '+skipped.duplicate]:[],...skipped.limited?['超過比較數量 '+skipped.limited]:[]]
  box.innerHTML='<div class="card"><b id="swapVerdict">'+esc(headline)+'</b>'+(r.best?
   (r.verdict==='swap'||r.leaning==='swap'?'<p>換購對象　'+esc(sourceName(r.best))+'</p>':'')+
-  '<p>補救期望追加成本 <b>'+(r.repair?divineMoney(r.repair.cost):'無可用方法')+'</b>'+(r.repair?'　·　不換裝備的達標率 '+pct(r.repair.chance):'')+'</p>'+
+  '<p>補救期望追加成本 <b>'+(r.repair?divineMoney(r.repair.cost):r.repairCostlier?'比換購貴':'無可用方法')+'</b>'+(r.repair?'　·　不換裝備的達標率 '+pct(r.repair.chance):'')+'</p>'+
   '<p>換購淨追加成本 <b>'+divineMoney(r.swapCost)+'</b>　＝　購入及續作 '+divineMoney(r.restart)+' − 目前裝備售價 '+(sale==null?'未知（以 0 計）':divineMoney(sale))+'</p>'+
   '<p>'+(r.best.finished?'成品':r.best.label?'白底':'半成品')+'購買價 '+divineMoney(r.best.price)+'　·　'+(r.repair?(r.exceedsPurchase?'補救費已超過購買價':'補救費未超過購買價'):'')+'</p>'+
   (r.repair&&r.verdict!=='swap'?'<p>目前裝備淨售價高於 '+divineMoney(r.breakEvenSale)+' 時，換購較划算。</p>':'')+

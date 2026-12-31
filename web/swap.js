@@ -67,7 +67,7 @@ function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=n
  // 滴注在詞綴達標後做一次。目前裝備已滴注時，只有換購需要再付這筆費用。
  const finishing=instill?.cost||0,exit=restart+(instill?.done?finishing:0)
  progress?.('正在計算補救目前裝備…')
- let repair=null,repairReason=null
+ let repair=null,repairReason=null,repairCostlier=false
  const graph=genericRepairGraph(item,goals,need,prices,REPAIR_STATE_CAP,locked,true)
  if(graph&&best){
   const search=exploreRepair(graph,goals,{exit,limit:1000,sale:saleFor(graph)})
@@ -77,10 +77,13 @@ function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=n
   if(operations>maxOperations)repairReason=tooManyOperations(operations,maxOperations)
   else if(search?.upper!=null&&search.chance>1e-12)repair={cost:search.upper+(instill?.done?0:finishing),estimate:search.estimate+(instill?.done?0:finishing),chance:search.chance,
    converged:search.converged,action:search.action?.items||[],note:search.action?.note,odds:stepOdds(graph,search.action,goals),expanded:search.expanded}
-  // 換購很便宜時，最佳策略是一步都不做；這和找不到方法不同，要說清楚。
-  else if(search&&!search.degenerate)repairReason='比直接換購貴，或沒有能達標的已報價方法'
+  else if(search&&!search.degenerate){
+   // 換購很便宜時，最佳策略是一步都不做；這和找不到方法不同，以極高的放棄成本確認是否有路可走。
+   repairCostlier=repairValues(graph,1e6*Math.max(1,exit)).chance[0]>1e-12
+   repairReason=repairCostlier?'做得到，但比直接換購貴':'在搜尋上限內沒有能達標的已報價方法'
+  }
  }
- return {repair,repairReason,best,sources:sourceRows,degenerate,restart:best?restart+finishing:null,missing:[...missing],...swapDecision(repair,best&&{...best,estimate:best.estimate+finishing},restart+finishing,currentSale)}
+ return {repair,repairReason,repairCostlier,best,sources:sourceRows,degenerate,restart:best?restart+finishing:null,missing:[...missing],...swapDecision(repair,best&&{...best,estimate:best.estimate+finishing},restart+finishing,currentSale)}
 }
 
 // 只有兩邊的成本區間不重疊時才給明確建議。未知售價以零計算換購成本，屬保守值。
