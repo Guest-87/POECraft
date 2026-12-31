@@ -145,7 +145,7 @@
   check(current().mods.every(m=>m.tier===1),'wand tiers')
   $('tools').querySelector('[data-material="瓦爾寶珠"]').click()
   check($('odds').textContent.includes('原有詞綴不變'),'Vaal candidate preview')
-  check($('sum').textContent.includes('等機率暫估'),'Vaal provisional uniform estimate')
+  check($('sum').textContent.includes('估計')&&$('hint').textContent.includes('平均')&&$('hint').textContent.includes('屬估計'),'Vaal averaged odds labelled as estimates')
   $('apply').click()
   check(current().corrupted&&current().block&&$('currencyUsage').querySelector('[aria-label="瓦爾寶珠 × 1"]'),'Vaal result and cost')
   $('undo').click()
