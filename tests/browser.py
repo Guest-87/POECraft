@@ -142,19 +142,22 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.click('#plan')
   groups=['普通前綴','普通後綴','褻瀆前綴','血鍛後綴']
   assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==groups
+  headings=lambda:p.locator('.search-options h3').all_inner_texts()
   p.fill('#findGoal','移動')
-  assert p.locator('#family option').count()==1
+  assert p.locator('.search-options [role=option]').all_inner_texts()==['【普通前綴】移動速度']
+  p.press('#findGoal','Enter')
   assert p.locator('#family option:checked').inner_text()=='【普通前綴】移動速度'
   p.fill('#findGoal','火焰 抗性')
-  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['普通後綴']
-  assert p.locator('#family option:checked').inner_text()=='【普通後綴】火焰抗性'
+  assert headings()==['普通後綴'] and p.locator('.search-options [role=option]').all_inner_texts()==['【普通後綴】火焰抗性']
   p.fill('#findGoal','褻瀆')
-  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['褻瀆前綴']
+  assert headings()==['褻瀆前綴']
   p.fill('#findGoal','血鍛')
-  assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==['血鍛後綴']
+  assert headings()==['血鍛後綴']
   p.fill('#findGoal','nonexistent-affix')
-  assert p.locator('#add').is_disabled() and p.locator('#tier').is_disabled()
+  assert '查無符合' in p.inner_text('.search-options')
   p.fill('#findGoal','')
+  assert headings()==groups
+  p.press('#findGoal','Escape')
   assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==groups and p.locator('#add').is_enabled()
   goal()
   execute=p.locator('#guideSteps button[data-step]').filter(has_text='低階肉體精髓').first
