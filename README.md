@@ -66,6 +66,7 @@ node tests/special-crafting.js
 node tests/class-sockets.js
 node tests/rune-planning.js
 node tests/loadout.js
+node tests/pob.js
 node tests/abyss-liquid.js
 node tests/community-weights.js
 node tests/advanced.js
@@ -87,6 +88,7 @@ node tests/smoke-browser.js
 .\tests\assets.ps1
 .\tests\hotkey.ps1
 .\tests\market.ps1
+.\tests\pob.ps1
 ```
 
 初次建置會下載並校驗 WebView2 SDK、詞池資料、圖示及字型快取。使用 `-Refresh` 可重新取得資料。每次新增 VERSION 時，同步維護 `web/release-notes.js` 的繁中更新摘要。發布安裝程式及 ZIP 位於 `build/release/`，本機離線包位於 `build/POECraft-win-x64.zip`。
@@ -94,6 +96,12 @@ node tests/smoke-browser.js
 - [開發進度](https://github.com/Guest-87/POECraft/blob/main/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/main/docs/開發同步.md)
 - [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/main/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/main/docs/做裝規劃演算法.md)
 - [問題回報](https://github.com/Guest-87/POECraft/issues)
+
+### 從 POB 匯入身上裝備
+
+按「書籤」，再按「從 POB 匯入裝備」，貼上 Path of Building（PoE2）的匯出碼，或 pobb.in、poe.ninja、pastebin、poe2db.tw 的分享連結。預覽後按「建立資料夾並匯入」，身上的裝備、第二組武器、藥劑、護符與天賦樹珠寶會放進新的書籤資料夾，並標為「裝備中」（第二組武器除外）。
+
+英文基底與詞綴會轉成台服名稱。無法辨識的詞綴保留英文並列在預覽，該裝備不能試算。連結由程式直接下載，不登入。網站拒絕下載時，請改貼匯出碼。
 
 ### 詞綴查詢
 
