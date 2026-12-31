@@ -1,5 +1,6 @@
 function matches(i,g){
  if(g.instill)return instillsOf(i).includes(g.instill)
+ if(g.stat)return (itemStat(i,g.stat)??-Infinity)>=g.min-1e-9
  return i.mods.some(m=>!m.forgemark&&m.key===g.key&&m.value>=g.min&&(!g.tier||(m.tier?m.tier<=g.tier:m.tierCandidates?.length&&m.tierCandidates.every(t=>t<=g.tier))))
 }
 function achieved(i,goals,need){return goals.filter(g=>matches(i,g)).length>=need}
@@ -9,11 +10,11 @@ function compareRoutes(start,goals,need,locked,prices,limit,restart,sort,random=
  if(!Number.isFinite(limit)||limit<=0)throw Error('請設定正數預算')
  if(achieved(start,goals,need))throw Error('目前已達標，無須消耗通貨')
  const rows=naturalFamilies(start),cap=side=>magicOnly(baseMap[start.base])?1:rareCap(start,side)
- const possible=goals.filter(g=>matches(start,g)||rows.find(f=>f.key===g.key)?.tiers.some(t=>
+ const possible=goals.filter(g=>g.stat||matches(start,g)||rows.find(f=>f.key===g.key)?.tiers.some(t=>
    t.ilvlReq<=start.level&&(!g.tier||t.displayTier<=g.tier)&&ranges(t)[0][1]>=g.min))
  if(possible.length<need)throw Error('物品等級或數值限制使目標無法達成')
  if(need===goals.length){
-  const wanted=goals.map(g=>rows.find(f=>f.key===g.key))
+  const wanted=goals.filter(g=>!g.stat).map(g=>rows.find(f=>f.key===g.key))
   if(new Set(wanted.map(f=>f.id)).size<wanted.length||['prefix','suffix'].some(s=>wanted.filter(f=>f.side===s).length>cap(s)))
    throw Error('目標互斥或超過可用位置')
  }

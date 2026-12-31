@@ -223,10 +223,11 @@ function render(){
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
   [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
- $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
+ $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows()[$('family').value]
  drawInstillGoal()
+ drawStatGoal()
  renderCurrencyBill()
  updatePreview(i)
  drawWorkshop(preview)
@@ -282,6 +283,25 @@ function drawInstillGoal(){
  $('instillGoalBox').hidden=!available
  if(available&&!list.children.length)list.append(...[...new Set(INSTILLS.map(r=>r.name))].map(name=>new Option('',name)))
 }
+// 武器與防具可用計算後的總值作為目標。
+function drawStatGoal(){
+ const item=current(),choices=statChoices(item),select=$('statGoal')
+ const relevant=/Swords|Axes|Maces|Bows|Daggers|Claws|Spears|Flails|Quarterstaves|Talismans|Boots|Gloves|Helmets|Body_Armours|Shields|Targes|Bucklers|Foci/.test(baseMap[item.base]||'')
+ $('statGoalBox').hidden=!relevant
+ if(!relevant)return
+ const key=choices.join()
+ if(select.dataset.choices!==key){select.dataset.choices=key;select.replaceChildren(...choices.map(name=>new Option(STAT_LABELS[name],name)))}
+ select.disabled=$('statMin').disabled=$('addStatGoal').disabled=!choices.length
+ $('statNow').textContent=choices.length?'目前 '+statSummary(item)+(choices===WEAPON_STATS?'。不含暴擊與角色加成。':'。'):'此基底缺少基礎數值，無法計算 DPS 或防禦。'
+}
+$('addStatGoal').onclick=safe(()=>{
+ const stat=$('statGoal').value,input=$('statMin')
+ if(!statChoices(current()).includes(stat))throw Error('此裝備無法使用這個目標')
+ if(!input.validity.valid||!(+input.value>0))throw Error('請輸入大於 0 的目標數值')
+ if(goals.some(g=>g.key==='stat|'+stat))throw Error('目標已存在，請移除後重新設定')
+ goals.push(statGoal(stat,+input.value))
+ need=goals.length;input.value='';render();msg('目標已新增')
+})
 $('addInstillGoal').onclick=safe(()=>{
  const name=$('instillGoal').value.trim(),recipes=INSTILLS.filter(r=>r.name===name).map(r=>r.items)
  if(!recipes.length)throw Error('請從清單選擇滴注核心天賦')

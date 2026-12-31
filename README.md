@@ -72,6 +72,7 @@ node tests/mixed.js
 node tests/recovery.js
 node tests/swap.js
 node tests/purchase.js
+node tests/item-stats.js
 node tests/craft-record.js
 node tests/debug-rules.js
 node tests/smoke-browser.js
