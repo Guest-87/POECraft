@@ -17,10 +17,10 @@ assert.equal(socketRows({...sidereal,level:44}).length,0)
 assert.equal(socketRows({...sidereal,level:45}).length,6)
 assert.equal(socketRows({...sidereal,base:'金環'}).length,0)
 const all=outcomes(sidereal,3)
-assert(all.length>17&&all.every(row=>row.p===1/all.length))
+assert(all.length>17&&socketRows(sidereal).every(row=>Math.abs(row.p-1/all.length)<1e-12))
 const key='chronomancy|ChronomancyCooldown'
 const candidate=all.findIndex(row=>row.f.key===key&&row.t.displayTier===1)
-const random=[(candidate+.5)/all.length,.2]
+const random=[all.slice(0,candidate).reduce((n,r)=>n+r.p,0)+all[candidate].p/2,.2]
 const crafted=roll(sidereal,3,all,()=>random.shift())
 assert.equal(crafted.mods[0].value,25)
 assert.equal(crafted.mods[0].side,'suffix')

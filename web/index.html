@@ -2,9 +2,9 @@
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"><title>POECraft</title><link rel="stylesheet" href="app.css"></head>
 <body>
 <header>
- <button id="sim" class="active">⚒　做裝模擬</button><button id="plan">◇　步驟模擬</button><button id="routePlan">↗　路線規劃</button>
+ <button id="sim" class="active">⚒　做裝模擬</button><button id="plan">◇　步驟模擬</button><button id="routePlan">↗　路線規劃</button><button id="combat">⚔　實戰紀錄</button>
  <i></i><span id="assetNotice" role="status" hidden></span><span id="status" role="status"></span><button id="paste" title="貼上裝備文字並確認匯入">匯入裝備</button>
- <button id="craftJournalOpen">實戰紀錄</button><button id="history">↶　歷史</button><button id="settings">⚙　設定與行情</button>
+ <button id="history">↶　歷史</button><button id="settings">⚙　設定與行情</button>
 </header>
 <main>
 <section id="library">
@@ -16,7 +16,7 @@
  <div id="baseList"></div>
  <footer><label>物品等級 <input type="number" id="baseLevel" min="1" max="100" value="82"></label>
  <label id="baseSocketLabel">插槽數量 <select id="baseSockets" aria-label="插槽數量"><option value="0">0</option></select></label>
- <label>品質 <input id="baseQuality" type="number" min="0" max="20" value="0"></label><label id="baseQualityTypeLabel" hidden>品質類型 <select id="baseQualityType"></select></label>
+ <label id="baseQualityLabel">品質 <input id="baseQuality" type="number" min="0" max="20" value="0"></label><label id="baseQualityTypeLabel" hidden>品質類型 <select id="baseQualityType"></select></label>
  <button id="startBase" class="gold">建立基底</button><small>遊戲內匯入　<kbd id="importHotkeyBadge">Ctrl+N</kbd></small></footer>
 </section>
 <section id="work"><h2><span class="work-title">裝備 <button id="saveBookmark" title="將目前裝備加入書籤" aria-label="將目前裝備加入書籤"><span class="bookmark-icon" aria-hidden="true"></span></button></span><small id="stepCount"></small></h2>
@@ -41,6 +41,34 @@
 <div class="route-only"><h3>賣出</h3><div class="price-field"><label for="swapCurrentSale">目前裝備售價（D）</label><input id="swapCurrentSale" type="number" min="0" step="any" placeholder="採掛單估價"><button type="button" data-price-query="swapCurrentSale">查市集</button><small id="swapCurrentSaleNote"></small></div><div class="price-field"><label for="salePrice">成品售價（D）</label><input id="salePrice" type="number" min="0" step="any" placeholder="採掛單估價"><button type="button" data-price-query="salePrice">查市集</button><small id="salePriceNote"></small></div><div class="price-field"><label for="swapDiscount">掛價折算為售價（%）</label><input id="swapDiscount" type="number" min="1" max="100" step="any" value="100" required></div></div></div>
 <div class="price-more"><div class="price-field"><label for="maxOperations">平均操作次數上限（次／件）</label><input id="maxOperations" type="number" min="1" step="1" value="2000"></div><button type="button" id="marketOpen" class="route-only">管理市集掛單</button></div></details>
 <div id="planActions"><button class="gold" id="calc">規劃製作步驟</button><button id="repairRun" class="route-only">繼續修 vs 換白底重做</button><button id="swapRun" class="route-only">繼續修 vs 買半成品</button><button id="dealRun" class="route-only">比較購買方式與做裝盈虧</button></div><div id="planningProgress" class="card" hidden role="status"><span id="planningStatus"></span> <button type="button" id="cancelPlanning">取消</button></div><div id="guideSteps"></div><div id="repairPanel" hidden><div id="repairResults"></div></div><div id="swapPanel" hidden><div id="swapResults" aria-live="polite"></div><div id="dealResults" aria-live="polite"></div></div><div id="routeSteps" hidden></div><details id="legacy"><summary>一般通貨批次比較</summary><div id="routes"></div></details></section>
+<section id="combatPanel" hidden><h2>實戰紀錄 <small id="combatStage"></small></h2><div class="inside">
+<div class="combat-plans"><label>做裝紀錄 <select id="craftPlanList"></select></label><button id="combatNew">＋ 新的實戰</button></div>
+<div id="combatItem"></div>
+<div id="combatDraft" hidden>
+ <p class="route-hint">匯入遊戲中的裝備，在右側設定目標，再按「開始實戰」。之後每做一步就重新匯入，這裡會記錄變化與花費，並建議下一步。</p>
+ <button id="combatImport">匯入裝備</button>
+ <div class="combat-fields"><label>紀錄名稱 <input id="craftPlanName" maxlength="100" placeholder="預設為基底名稱"></label><label>底材實付（D） <input id="craftPlanBasePaid" type="number" min="0" step="any" placeholder="未填"></label></div>
+ <button id="craftPlanCreate" class="gold">開始實戰</button>
+</div>
+<div id="craftPlanDetail" hidden>
+ <div id="combatProgress"></div>
+ <div id="combatAdvice" aria-live="polite"></div>
+ <button id="craftPlanImport" class="gold">做完這一步，重新匯入裝備</button>
+ <div class="combat-fields"><label>目前裝備淨售價（D） <input id="combatSale" type="number" min="0" step="any" placeholder="採用市集估價"></label><label>同基底白底價（D） <input id="combatBase" type="number" min="0" step="any" placeholder="未知，不列入比較"></label></div>
+ <p id="combatMarketNote" role="status"></p>
+ <div class="row"><button id="combatRun">重新計算下一步</button><button id="combatMarket">查詢市集</button></div>
+ <h3>花費與紀錄</h3>
+ <p id="craftPlanTotals"></p><p id="craftPlanMaterials"></p>
+ <ol id="craftPlanHistory"></ol>
+ <div class="row"><button id="craftPlanUndo">復原最近入帳</button><button id="craftPlanLoad">帶到路線規劃</button></div>
+ <h3>售出結算</h3>
+ <div class="combat-fields"><label>實際售出淨收入（D） <input id="craftPlanSalePrice" type="number" min="0" step="any" placeholder="售出後填寫"></label></div>
+ <div class="row"><button id="craftPlanSell">記錄售出</button><button id="craftPlanUnsell">取消售出紀錄</button></div>
+ <p id="craftPlanProfit"></p>
+</div>
+<p id="craftPlanError" class="warn" role="alert"></p>
+<p id="craftPlanSummary"></p>
+</div></section>
 <section id="targets" hidden><h2>目標詞綴 <button id="backOdds">返回預覽</button></h2><div class="inside"><div id="goals"></div><input id="findGoal" type="search" placeholder="搜尋目標詞綴…" aria-label="搜尋目標詞綴"><select id="family" aria-label="目標詞綴"></select><div class="row target-values"><select id="tier" aria-label="最低階級與該階數值範圍"></select><input type="number" step="any" id="min" min="0" placeholder="最低數值"></div><div id="statGoalBox" hidden><div class="row target-values"><select id="statGoal" aria-label="DPS 或防禦目標"></select><input id="statMin" type="number" min="0" step="any" placeholder="最低總值" aria-label="DPS 或防禦最低總值"></div><p id="statNow"></p><button id="addStatGoal">＋ 新增 DPS／防禦目標</button></div><div id="instillGoalBox" class="row" hidden><select id="instillGoal" aria-label="目標滴注核心天賦"></select><button id="addInstillGoal">新增滴注目標</button></div>
 <button id="add">＋ 新增目標</button><label>至少達成 <select id="need"></select> 項</label>
 <div id="planBill"></div><div class="row" id="targetActions"><button id="batch">試算 10,000 次</button><button id="goPlan">比較製作路線</button></div><p id="batchResult"></p>
@@ -68,35 +96,13 @@
  <p id="socketJewelError" class="warn" role="alert"></p>
  <div class="row"><button class="close">取消</button><button id="applySocketJewel" class="gold">套用情境</button></div>
 </dialog>
-<dialog id="craftJournal" aria-labelledby="craftJournalTitle">
- <h2 id="craftJournalTitle">實戰做裝紀錄</h2>
- <label>已存計畫 <select id="craftPlanList"></select></label>
- <p id="craftPlanEmpty">可先在路線規劃新增目標，再建立實戰計畫。</p>
- <p id="craftPlanSummary"></p>
- <div id="craftPlanDetail" hidden>
-  <h3 id="craftPlanItem"></h3><p id="craftPlanNeeded"></p><ul id="craftPlanGoals"></ul>
-  <p id="craftPlanTotals"></p><p id="craftPlanMaterials"></p>
-  <ol id="craftPlanHistory"></ol>
-  <div class="row"><button id="craftPlanImport" class="gold">匯入本次工藝結果</button><button id="craftPlanLoad">載入並重新規劃</button><button id="craftPlanUndo">復原最近入帳</button></div>
-  <label>實際售出淨收入（D） <input id="craftPlanSalePrice" type="number" min="0" step="any" placeholder="售出後填寫"></label>
-  <div class="row"><button id="craftPlanSell">記錄售出</button><button id="craftPlanUnsell">取消售出紀錄</button></div>
-  <p id="craftPlanProfit"></p>
- </div>
- <details><summary>以目前裝備與目標建立計畫</summary>
-  <label>計畫名稱 <input id="craftPlanName" maxlength="100" placeholder="預設為基底名稱"></label>
-  <label>底材實付（D） <input id="craftPlanBasePaid" type="number" min="0" step="any" placeholder="未估價"></label>
-  <button id="craftPlanCreate">建立計畫</button>
- </details>
- <p id="craftPlanError" class="warn" role="alert"></p>
- <div class="row"><button class="close">關閉</button></div>
-</dialog>
 <dialog id="craftResult" aria-labelledby="craftResultHeading">
  <h2 id="craftResultHeading">確認實際工藝結果</h2>
  <p id="craftResultTitle"></p><p id="craftResultNotice" class="warn"></p><ul id="craftResultDiff"></ul>
  <label>實際通貨 <select id="craftResultCurrency"></select></label>
  <div class="row"><label>數量 <input id="craftResultCount" type="number" min="1" step="1" value="1"></label><button id="craftResultAdd">加入通貨</button></div>
  <ul id="craftResultMaterials"></ul>
- <label>本次實付（D） <input id="craftResultPaid" type="number" min="0" step="any" placeholder="未估價"></label>
+ <label>本次實付（D） <input id="craftResultPaid" type="number" min="0" step="any" placeholder="未估價"></label><p id="craftResultEstimate"></p>
  <label><input id="craftResultSame" type="checkbox"> 我確認這是同一件裝備的實際結果</label>
  <p id="craftResultError" class="warn" role="alert"></p>
  <div class="row"><button class="close">取消</button><button id="craftResultSave" class="gold">確認並入帳</button></div>
@@ -119,4 +125,4 @@
 <dialog id="saveBookmarkDialog"><h2>加入我的最愛</h2><p id="bookmarkSummary"></p><label>裝備名稱 <input id="bookmarkName" maxlength="120" placeholder="輸入書籤名稱"></label><label>資料夾 <select id="bookmarkFolder"></select></label><label>部位 <select id="bookmarkSlot"></select></label><div class="row"><input id="saveFolderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addSaveFolder">＋ 新增資料夾</button></div><p id="saveBookmarkError" class="warn" role="alert" hidden></p><div class="row"><button class="close">取消</button><button class="gold" id="confirmBookmark">儲存書籤</button></div></dialog>
 <dialog id="releaseNotesDialog" aria-labelledby="releaseNotesTitle"><h2 id="releaseNotesTitle">更新內容 <small id="releaseNotesVersion"></small></h2><div id="releaseNotesContents"></div><button class="close gold">關閉</button></dialog>
 <dialog id="config" aria-labelledby="configTitle"><h2 id="configTitle">設定與行情<button id="configClose" type="button" class="close" aria-label="關閉設定與行情" title="關閉">×</button></h2><div id="configBody"><section id="hotkeyBox"><h3>遊戲內匯入快捷鍵 <kbd id="importHotkeyValue">Ctrl+N</kbd></h3><div class="row"><button id="hotkeyRecord" class="gold">錄入快捷鍵</button><button id="hotkeyCheck">檢查占用</button><button id="hotkeyReset">恢復預設</button></div><p id="hotkeyStatus" role="status">遊戲在前景時啟用。按下快捷鍵後只會擷取裝備文字。</p><p>檢查 Windows 全域快捷鍵占用，不包含遊戲內部按鍵綁定。</p></section><section id="updateBox"><h3>程式更新 <small id="appVersion">載入版本…</small></h3><div class="row"><button id="updateCheck">檢查更新</button><button id="updateInstall" class="gold" disabled>下載並安裝</button></div><p id="updateStatus" role="status">正在初始化…</p><div class="row"><button id="assetCache">下載本機圖示與字型</button></div><p id="assetStatus" role="status">首次使用時會自動下載，下載完成的圖片會即時顯示。</p></section><label><input id="guide" type="checkbox" checked> 顯示工藝說明</label><h3>每顆通貨折合崇高石 EX</h3><input id="priceFind" type="search" placeholder="搜尋通貨…" aria-label="搜尋通貨報價"><div id="prices"></div><p id="priceNone" hidden>查無符合的通貨</p><p class="art-credit">裝備及通貨圖示 © Grinding Gear Games，取自流亡2編年史。圖示下載至本機後可離線顯示。</p><p id="source">手動輸入，空白表示未知。台服當季普通聯盟的 DIV、C 採分時成交，其餘採 24 小時成交。</p></div><div id="configFooter" class="row"><button id="fetch">更新台服行情</button><button id="clearManualPrices">清除手動報價</button><button id="configDone" class="close gold">完成</button></div></dialog>
-<script src="live-search.js"></script><script src="data.js"></script><script src="bases.js"></script><script src="socketables.js"></script><script src="instills.js"></script><script src="engine.js"></script><script src="socket-crafting.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="recovery.js"></script><script src="repair-search.js"></script><script src="base-stats.js"></script><script src="item-stats.js"></script><script src="market.js"></script><script src="market-query.js"></script><script src="swap.js"></script><script src="purchase.js"></script><script src="artwork.js"></script><script src="currency-info.js"></script><script src="artwork-cache/index.js"></script><script src="icons.js"></script><script src="corruption.js"></script><script src="abyss-odds.js"></script><script src="workshop.js"></script><script src="release-notes.js"></script><script src="planning-client.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="route.js"></script><script src="layout.js"></script><script src="loadout.js"></script><script src="bookmarks.js"></script><script src="craft-record.js"></script><script src="market-ui.js"></script><script src="purchase-ui.js"></script><script src="price-ui.js"></script><script src="session.js"></script></body></html>
+<script src="live-search.js"></script><script src="data.js"></script><script src="bases.js"></script><script src="socketables.js"></script><script src="instills.js"></script><script src="engine.js"></script><script src="socket-crafting.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="step-advice.js"></script><script src="recovery.js"></script><script src="repair-search.js"></script><script src="base-stats.js"></script><script src="item-stats.js"></script><script src="market.js"></script><script src="market-query.js"></script><script src="swap.js"></script><script src="purchase.js"></script><script src="artwork.js"></script><script src="currency-info.js"></script><script src="artwork-cache/index.js"></script><script src="icons.js"></script><script src="corruption.js"></script><script src="abyss-odds.js"></script><script src="workshop.js"></script><script src="release-notes.js"></script><script src="planning-client.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="route.js"></script><script src="layout.js"></script><script src="loadout.js"></script><script src="bookmarks.js"></script><script src="craft-record.js"></script><script src="market-ui.js"></script><script src="purchase-ui.js"></script><script src="price-ui.js"></script><script src="combat.js"></script><script src="session.js"></script></body></html>

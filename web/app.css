@@ -350,3 +350,16 @@ mark{background:#6b4d17;color:#ffe9b8;border-radius:2px}
 .search-options button{display:block;width:100%;text-align:left;padding:6px 12px;font-size:14px;background:#100f0d;border:1px solid transparent;color:#e6d8bc;overflow-wrap:anywhere}
 .search-options button.active,.search-options button:hover:enabled{background:#33291a;border-color:#987745}
 .search-options h3,.search-options p{padding:6px 12px;background:#1d1912;font-size:13px;margin:0;border:0}
+#combatPanel{display:flex;flex-direction:column;min-width:0}
+#combatPanel>.inside{overflow:auto}
+.combat-plans{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:10px}
+.combat-plans label{flex:1 1 240px}
+.combat-plans button{flex:none}
+.combat-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+#craftPlanImport,#craftPlanCreate,#combatImport{width:100%;margin:8px 0}
+.combat-next{border-color:#a67a30;background:#1d170d}
+.combat-next h3{border:0;margin:0 0 6px;padding:0;font-size:18px;color:#f2d5a4}
+.combat-keep{border-left:2px solid #6f8f5c;padding:6px 10px;margin:10px 0;background:#141710}
+.combat-keep p{margin:4px 0}
+main.combat #planBill{display:none}
+#craftPlanHistory ul{margin:4px 0 8px}

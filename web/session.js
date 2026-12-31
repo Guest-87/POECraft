@@ -14,8 +14,10 @@ function compactHistory(items,locks,steps,limit=SESSION_STEPS){
  return {items:[items[0],...items.slice(extra+1)],locks:[locks[0],...locks.slice(extra+1)],steps:[steps.slice(0,extra+1).flat(),...steps.slice(extra+1)]}
 }
 function sessionSnapshot(){
+ // 實戰分頁開啟時，全域狀態是實戰的裝備；要保存的是模擬中的工作。
+ const {historyItems,historyLocks,log,goals,need,fields,quoted,repairEstimateScope,repairEstimates}=combatStash||captureWorkspace()
  const kept=compactHistory(historyItems,historyItems.map((item,n)=>(historyLocks[n]||[]).map(m=>item.mods.indexOf(m)).filter(k=>k>=0)),log.map(entry=>[entry].flat().map(k=>names[k])))
- return {version:1,...kept,goals,need,fields:Object.fromEntries(sessionFields.map(id=>[id,$(id).value])),quoted:Object.fromEntries(marketQuotes),salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
+ return {version:1,...kept,goals,need,fields,quoted,salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
 }
 function saveSession(){
  clearTimeout(sessionTimer);sessionTimer=null
@@ -40,7 +42,7 @@ function restoreSession(){
   historyLocks=saved.locks.map((list,n)=>list.map(k=>historyItems[n].mods[k]).filter(Boolean))
   log=saved.steps.map(list=>list.map(name=>names.indexOf(name)).filter(k=>k>=0))
   locked=[...historyLocks.at(-1)]
-  const known=new Set(allFamilies(current()).map(f=>f.key))
+  const known=new Set(goalFamilies(current()).map(f=>f.key))
   goals=saved.goals.filter(g=>g.instill||(g.stat?statChoices(current()).includes(g.stat):known.has(g.key)))
   need=Math.max(1,Math.min(saved.need||1,goals.length))
   $('rebuild').dataset.step=log.length

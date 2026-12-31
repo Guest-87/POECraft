@@ -65,7 +65,7 @@ with sync_playwright() as pw:
  assert profit!=before and '100.00%' in profit,profit
  if os.environ.get('SHOT'): p.locator('#repairPanel').screenshot(path=os.environ['SHOT']+'-repair.png')
  # 實際售出後鎖定紀錄，取消後可繼續入帳。
- p.click('#craftJournalOpen');p.locator('#craftJournal details summary').last.click()
+ p.click('#combat')
  p.fill('#craftPlanBasePaid','2');p.click('#craftPlanCreate')
  assert '目前回本價 2 D' in p.inner_text('#craftPlanProfit')
  p.click('#craftPlanSell');assert '淨收入' in p.inner_text('#craftPlanError')
@@ -73,7 +73,7 @@ with sync_playwright() as pw:
  assert '盈虧 -0.5 D' in p.inner_text('#craftPlanProfit') and '-25.00%' in p.inner_text('#craftPlanProfit'),p.inner_text('#craftPlanProfit')
  assert '實際虧損比例 1 / 1' in p.inner_text('#craftPlanSummary')
  assert p.locator('#craftPlanImport').is_disabled()
- if os.environ.get('SHOT'): p.locator('#craftJournal').screenshot(path=os.environ['SHOT']+'-journal.png')
+ if os.environ.get('SHOT'): p.locator('#combatPanel').screenshot(path=os.environ['SHOT']+'-journal.png')
  p.click('#craftPlanUnsell')
  assert p.locator('#craftPlanImport').is_enabled() and p.inner_text('#craftPlanSummary')==''
  assert not errors,errors

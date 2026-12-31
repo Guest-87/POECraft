@@ -38,6 +38,25 @@ function resolveStats(p){
  const chosen=best?.v||variants[0]
  return {...p,goals:chosen.goals,need:chosen.need,statLabel:chosen.label}
 }
+// 轉化才有的目標（混沌附加傷害等）在補救與換購時改用成本最低的來源元素，達標後再鑲符文。
+function resolveAldur(p){
+ if(!p.goals.some(g=>g.key.startsWith('aldur|')&&!matches(p.item,g)))return p
+ progress('正在挑選轉化前的元素…')
+ const {priceMap,rebuild}=p.context,variants=aldurVariants(p.item,p.goals)
+ let best=null
+ for(const v of variants){
+  const cost=itemsCost(v.option.items,priceMap),path=cost!=null&&(achieved(p.item,v.goals,p.need)?{expected:0}:mixedSearch(p.item,v.goals,p.need,p.locked,priceMap,Infinity,rebuild,{stateLimit:4000}).paths[0])
+  if(path&&(!best||compareExpected(path,best.path)<0))best={path,v,cost}
+ }
+ if(!best)return {...p,statReason:variants.length?'阿德爾符文缺少行情，或轉化前的詞綴無法達標。':'此目標需要鑲嵌阿德爾符文轉化，目前沒有可用插槽，或會連帶轉走其他元素目標。'}
+ return {...p,goals:best.v.goals,finishing:{name:best.v.option.name,items:best.v.option.items,cost:best.cost}}
+}
+const itemsCost=(items,prices)=>items.every(name=>priceOf(prices,name))?items.reduce((sum,name)=>sum+priceOf(prices,name),0):null
+// 轉化費用在達標後支付一次，與滴注相同。
+function withFinishing(result,finishing){
+ if(!finishing||!result.solutions)return result
+ return {...result,solutions:result.solutions.map(r=>({...addInstillCost(r,{goal:{},recipe:finishing}),instill:r.instill,socket:finishing}))}
+}
 function affixResults(p){
  const {item,goals,need,locked,context,divine}=p
  const result=routeSearch(item,goals,need,locked,context.priceMap,context.limit,context.rebuild)
@@ -140,10 +159,35 @@ function swapResults(p){
  return compareSwap({item,goals,need,locked,prices:context.actual,sources,currentSale,instill,progress,maxOperations:context.maxOperations,
   sale:valuer&&(other=>valuer(other)??0)})
 }
+// 實戰的下一步。有換購來源時與換購比較，否則只求不換裝備的最佳補救。
+function nextResults(p){
+ const compared=p.sources.length?swapResults(p):{repair:null,best:null,verdict:'noSource',sources:[],missing:[]}
+ if(compared.best)return compared
+ const {item,goals,need,locked,context,instill,divine}=p,most=context.maxOperations??Infinity
+ progress('正在尋找最省的下一步…')
+ const graph=genericRepairGraph(item,goals,need,context.actual,REPAIR_STATE_CAP,locked,true)
+ if(!graph)return compared
+ const exit=1000*divine,search=exploreRepair(graph,goals,{exit,limit:1000})
+ const missing=[...new Set([...compared.missing,...graph.missing])]
+ if(search?.upper==null||!(search.chance>1e-12))return {...compared,missing}
+ const operations=search.operations/search.chance
+ if(operations>most)return {...compared,missing,repairReason:tooManyOperations(operations,most)}
+ // 放棄成本只用來避免過早放棄，不屬於實際花費。
+ return {...compared,missing,repair:{cost:search.upper-(1-search.chance)*exit+(instill?.done?0:instill?.cost||0),chance:search.chance,converged:search.converged,
+  action:search.action?.items||[],odds:stepOdds(graph,search.action,goals)}}
+}
 onmessage=({data:p})=>{
  try{
   let result
-  if(p.kind==='route')result=mixedResults(p)
+  if(p.kind==='route'){
+   result=mixedResults(p)
+   if(!p.goals.some(g=>g.stat||g.instill)){
+    progress('正在比較鑲嵌符文的時機…')
+    // 有完整報價時以金額比較，否則以通貨數量比較。
+    const main=result.known?.paths.length?result.known:result.result,priced=main===result.known
+    result.sockets=socketComparison(p.item,p.goals,p.need,p.locked,priced?p.context.actual:p.context.priceMap,priced?p.context.rebuildActual:p.context.rebuild,main?.paths[0]).map(row=>({...row,money:priced||p.context.priced}))
+   }
+  }
   else if(p.kind==='guide'){
    const picked=p.goals.some(g=>g.stat)
    if(picked){
@@ -164,10 +208,12 @@ onmessage=({data:p})=>{
   }else if(p.kind==='repairBudget'){
    result=repairBudgetMetrics(p.policy,p.divine,p.limit)
    if(p.profit&&!result.reason)result={...result,profit:repairProfit(p.policy,p.divine,p.profit)}
-  }else if(['purchase','repair','swap'].includes(p.kind)){
-   const q=resolveStats(p.query||p)
-   if(q.statReason)result={statReason:q.statReason}
-   else result={...(p.kind==='purchase'?comparePurchases({...q,sale:marketValuer(q.valuations),progress}):p.kind==='repair'?repairResults(q):swapResults(q)),statLabel:q.statLabel}
+  }else if(['purchase','repair','swap','next'].includes(p.kind)){
+   const q=resolveAldur(resolveStats(p.query||p))
+   if(q.finishing&&p.kind!=='repair')q.instill={...(q.instill||{done:false}),cost:(q.instill?.cost||0)+q.finishing.cost}
+   if(q.finishing&&p.kind!=='purchase'&&achieved(q.item,q.goals,q.need))result={statReason:'詞綴已備妥，只需鑲嵌 '+q.finishing.items.join('＋')+' 轉化。'}
+   else if(q.statReason)result={statReason:q.statReason}
+   else result={...(p.kind==='purchase'?comparePurchases({...q,sale:marketValuer(q.valuations),progress}):p.kind==='repair'?withFinishing(repairResults(q),q.finishing):p.kind==='next'?nextResults(q):swapResults(q)),statLabel:q.statLabel,...(q.finishing?{finishing:q.finishing}:{})}
   }else if(p.kind==='legacy'){
    result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade,p.context.rebuildActual)
   }else if(p.kind==='batch'){

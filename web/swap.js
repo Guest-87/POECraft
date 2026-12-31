@@ -8,6 +8,16 @@ function compareSwap(input){
  const plain=compareSwapWith({...input,sale:()=>0})
  return {...plain,saleIgnored:true}
 }
+// 這一步的結果分布：直接達標、多一個目標、失去一個目標。
+function stepOdds(graph,action,goals){
+ if(!action)return null
+ const hits=item=>goals.filter(g=>matches(item,g)).length,now=hits(graph.states[0].item),odds={done:0,gain:0,lose:0}
+ for(const [to,p] of action.edges){
+  if(to===-2)odds.done+=p
+  else if(to>=0){const next=hits(graph.states[to].item);if(next>now)odds.gain+=p;else if(next<now)odds.lose+=p}
+ }
+ return odds
+}
 const tooManyOperations=(count,limit)=>'平均需要 '+Math.round(count).toLocaleString('zh-TW')+' 次操作，超過上限 '+limit.toLocaleString('zh-TW')+' 次'
 function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=null,instill=null,sale=()=>0,limit=800,progress=null,maxOperations=Infinity}){
  const inherit=source=>locked.map(m=>source.mods.find(other=>other.key===m.key&&other.value>=m.value)).filter(Boolean)
@@ -66,7 +76,7 @@ function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=n
   const operations=search?search.operations+(1-search.chance)*(best.operations||0):0
   if(operations>maxOperations)repairReason=tooManyOperations(operations,maxOperations)
   else if(search?.upper!=null&&search.chance>1e-12)repair={cost:search.upper+(instill?.done?0:finishing),estimate:search.estimate+(instill?.done?0:finishing),chance:search.chance,
-   converged:search.converged,action:search.action?.items||[],expanded:search.expanded}
+   converged:search.converged,action:search.action?.items||[],odds:stepOdds(graph,search.action,goals),expanded:search.expanded}
  }
  return {repair,repairReason,best,sources:sourceRows,degenerate,restart:best?restart+finishing:null,missing:[...missing],...swapDecision(repair,best&&{...best,estimate:best.estimate+finishing},restart+finishing,currentSale)}
 }

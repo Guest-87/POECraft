@@ -5,12 +5,14 @@ initPools()
 const near=(a,b)=>assert(Math.abs(a-b)<1e-9,a+' ≠ '+b)
 const baseOf=slug=>Object.keys(baseMap).find(b=>baseMap[b]===slug&&!create(b,82).block)
 const socketed=(slug,...ids)=>{const i={...create(baseOf(slug),82),rarity:2};return withSocketSlots(i,ids.map(id=>({id,...SOCKETABLES.items[id],...SOCKETABLES.pools[slug][id]})))}
-// 每種職業符文只在指定部位擴充詞池，沒有權重時合法階級等機率。
+// 每種職業符文只在指定部位擴充詞池，符文詞綴採平均機率，基底原有詞綴維持相對權重。
 for(const [slug,id,label,size] of [['Gloves_str','Kolrs_Hunt','射手',28],['Gloves_str','Katlas_Gloom','衰敗',23],['One_Hand_Maces','Thruds_Might','毀滅',9],['Helmets_str','Voranas_Carnage','狂戰',30],['Body_Armours_str','Medveds_Tending','靈魂',11],['Boots_str','Uhtreds_Sidereus','時空術師',17]]){
  const item=socketed(slug,id),families=socketFamilies(item)
  assert.equal(families.reduce((n,f)=>n+f.tiers.length,0),size,label)
  assert.equal(socketPoolWarning(item),'');assert.match(weightModelLabel(item),new RegExp(label))
- const rows=pool(item,3);assert(rows.some(r=>r.f.key===families[0].key));near(rows.reduce((n,r)=>n+r.p,0),1);assert(rows.every(r=>Math.abs(r.p-1/rows.length)<1e-12))
+ const rows=pool(item,3);assert(rows.some(r=>r.f.key===families[0].key));near(rows.reduce((n,r)=>n+r.p,0),1);assert(rows.filter(r=>r.f.socketCraft).every(r=>Math.abs(r.p-1/rows.length)<1e-12))
+ const plain=pool({...create(item.base,82),rarity:2},3),own=rows.filter(r=>!r.f.socketCraft);assert.equal(own.length,plain.length)
+ for(const [n,row] of own.entries())near(row.p,plain[n].p*plain.length/rows.length)
  assert(!pool({...create(item.base,82),rarity:2},3).some(r=>r.f.socketCraft))
  const low={...item,level:40};assert(!pool(low,3).some(r=>r.f.socketCraft))
  for(const f of families)for(const t of f.tiers){assert.equal(ranges(t).length,(t.template.match(/\{\d\}/g)||[]).length,f.id);assert(ranges(t).every(([a,b])=>a<=b))}

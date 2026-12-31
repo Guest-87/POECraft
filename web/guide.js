@@ -183,6 +183,8 @@ async function buildGuide(goals,need){
     const first=best.path[0],currency=first.items.at(-1)
     const a=coins.findIndex(coin=>currency===coin||grades.some(g=>currency===g+coin))
     const tier=grades.findIndex(g=>currency===g+coins[a]),side=sides.find(s=>first.items.includes(omen(s,a===3?'提升':'加冕')))
+    const rune=socketSlots(i)&&Object.keys(SOCKETABLES.items).find(id=>SOCKETABLES.items[id].name===currency),option=rune&&!aldurElements[rune]&&socketOption(i,rune)
+    if(option){box.insertAdjacentHTML('beforeend',stepNotesHtml(first.items));add(stepButton('執行第一步 · '+first.label,first.items,()=>commitStep(option.apply(i),first.items)))}
     if(a>=0&&a<=3&&tier>=0&&first.items.length===(side?2:1)){
      const options=a===3?directed(i,tier,side):outcomes(i,a,tier).filter(o=>!side||o.f.side===side)
      if(options.length)add(stepButton('執行第一步 · '+first.label,first.items,()=>commitStep(roll(i,a,normalize(options)),first.items)))
@@ -192,6 +194,8 @@ async function buildGuide(goals,need){
   if(!result.paths.length)note(result.reason||'目前搜尋沒有達成全部指定目標的候選。')
   if(context.enabled&&result.missing.length)note('混合搜尋缺價 · '+result.missing.join('、'))
  }
+ const advice=keepAdvice(i,goals,need)
+ if(advice.keep.length)add('<h3>先留著卡位</h3>'+advice.keep.slice(0,3).map(k=>'<p>「'+esc(k.text)+'」先不要洗：'+esc(k.reason)+'。下一顆崇高石命中「'+esc(k.goal)+'」'+pct(k.gone)+' → '+pct(k.kept)+'。</p>').join(''))
  note('以下為單項操作。移除與破裂按等機率估算，未經實測。')
  noteBody.insertAdjacentHTML('beforeend','<div class="card"><b>混合工藝有限搜尋</b><br>'+esc(advanced.message)+'<br><small>'+esc(advanced.version)+'。深淵揭露機率未驗證，不列入最低成本結論。</small></div>')
  for(const route of advanced.routes){

@@ -1,15 +1,17 @@
 'use strict'
 let selectedBase=''
-function layout(plan,targets,route=false){
+function layout(plan,targets,route=false,combat=false){
  document.querySelector('main').classList.toggle('planning',plan)
- document.querySelector('main').classList.toggle('route-planning',route)
+ document.querySelector('main').classList.toggle('route-planning',route||combat)
+ document.querySelector('main').classList.toggle('combat',combat)
  $('library').hidden=plan
- $('work').hidden=route
+ $('work').hidden=route||combat
  $('craft').hidden=plan
  $('targets').hidden=!plan&&!targets
  $('backOdds').hidden=plan
  $('bench').hidden=plan||targets
- $('planner').hidden=!plan
+ $('planner').hidden=!plan||combat
+ $('combatPanel').hidden=!combat
  $('targetActions').hidden=plan
 }
 $('backOdds').onclick=()=>layout(false,false)
@@ -24,7 +26,7 @@ $('baseQualityType').replaceChildren(...catalystTypes.map(c=>new Option(c.label,
 function filterBases(){
  refreshBaseSockets()
  const base={base:selectedBase,mods:[],extra:[]},kind=qualityMaterial(base)
- $('baseQuality').max=qualityLimit(base);$('baseQuality').disabled=!kind
+ $('baseQuality').max=qualityLimit(base);$('baseQualityLabel').hidden=!kind
  if(+$('baseQuality').value>+$('baseQuality').max)$('baseQuality').value=$('baseQuality').max
  $('baseQualityTypeLabel').hidden=!['catalyst','refined'].includes(kind)
  const terms=searchTerms($('lookup')),type=$('defence').value,part=$('part').value

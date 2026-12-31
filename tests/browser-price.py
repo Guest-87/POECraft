@@ -115,6 +115,13 @@ with sync_playwright() as pw:
  assert '秒後再查' in p.inner_text('#baseCost [data-market-status]') and p.locator(button('salePrice')).is_disabled()
  count=len(searches());p.wait_for_function("()=>!document.querySelector('#baseCost [data-price-query]').disabled",timeout=8000)
  assert len(searches())==count and p.inner_text('#baseCost [data-market-status]')==''
+ # 切到實戰再回來，價格來源與按鈕版面都要還原；實戰期間保存的也是模擬的價格。
+ p.click('#combat')
+ assert p.input_value('#salePrice')=='' and p.evaluate("marketQuotes.size")==0
+ assert p.evaluate("sessionSnapshot().quoted.salePrice.value")=='3'
+ p.click('#routePlan')
+ assert p.input_value('#salePrice')=='3' and p.evaluate("priceOrigin('salePrice')")=='市集查價' and p.inner_text('#salePriceNote')
+ assert p.evaluate("$('planActions').children.length===4&&$('planActions').nextElementSibling.id")=='planningProgress'
  # 步驟模擬只顯示共用的成本欄位。
  p.click('#plan')
  assert p.locator('#swapBasePrice').is_visible() and not p.locator('#salePrice').is_visible() and not p.locator('#repairRun').is_visible()

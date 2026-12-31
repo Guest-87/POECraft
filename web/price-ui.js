@@ -93,7 +93,8 @@ async function queryPrice(id){
  const found=await runMarketQuery(query.options)
  if(!found)return
  if(query.keep&&found.listings.length){addListings(found.listings);resetComparisons()}
- if(current()!==item)return marketStatus('裝備已變更，查到的掛單只加入清單，沒有帶入價格。')
+ // 實戰分頁有自己的裝備與價格，切過去之後不帶入。
+ if(current()!==item||combatStash)return marketStatus('裝備或分頁已變更，查到的掛單只加入清單，沒有帶入價格。')
  const {raw,note:text}=query.value(found)
  if($('marketDialog').open)renderMarket()
  const summary=text+'。'+foundText(found)

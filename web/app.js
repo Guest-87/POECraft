@@ -64,9 +64,9 @@ function planningContext(){
 function updateBudgetVisibility(){
  $('budgetFields').hidden=!budgetActive();$('preference').hidden=!budgetActive()
 }
-const rows=()=>allFamilies(current())
+const rows=()=>goalFamilies(current())
 function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
-function invalidate(){cancelPlanning();resetRepair();if(typeof resetComparisons==='function')resetComparisons();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
+function invalidate(){cancelPlanning();resetRepair();if(typeof resetComparisons==='function')resetComparisons();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView();if(typeof combatChanged==='function')combatChanged()}
 function loadItem(item){
  socketTarget=null
  clearPick()
@@ -84,19 +84,24 @@ function loadItem(item){
  filterFamilies();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
 }
+function goalRuneNote(item,g){
+ const rune=!g.instill&&!g.stat&&!matches(item,g)&&runeForGoal(item,g.key)
+ return rune&&!hasSocketAugment(item,rune.id)?'（需鑲 '+rune.name+'）':''
+}
 function filterFamilies(){
  const select=$('family'),selected=select.value
  const groups=new Map()
  rows().forEach((f,n)=>{
   const side=sideName[f.side]
   if(!side)return
-  const category=(f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
-  const label='【'+category+'】'+f.title
+  const rune=f.socketCraft?runeForGoal(current(),f.key):null
+  const category=(rune?'符文':f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
+  const label='【'+category+'】'+f.title+(rune&&!hasSocketAugment(current(),rune.id)?'（需鑲 '+rune.name+'）':'')
   if(!groups.has(category))groups.set(category,[])
   groups.get(category).push(new Option(label,String(n)))
  })
  select.replaceChildren()
- for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴','液態情感前綴','液態情感後綴']){
+ for(const category of ['普通前綴','普通後綴','符文前綴','符文後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴','液態情感前綴','液態情感後綴']){
   if(!groups.has(category))continue
   const group=document.createElement('optgroup')
   group.label=category
@@ -220,7 +225,7 @@ function render(){
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
   [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
- $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
+ $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+esc(goalRuneNote(i,g))+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows()[$('family').value]
  drawInstillGoal()
@@ -312,20 +317,24 @@ const manualPrices=new Set()
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
 function tab(mode){
  if(mode!==plannerMode)cancelPlanning()
+ const combat=mode==='combat'
+ if(!combat)leaveCombat()
  plannerMode=mode
  const plan=mode!=='sim',route=mode==='route'
- layout(plan,false,route)
+ layout(plan,false,route,combat)
  $('planGrade').textContent=(grades[grade]||'一般')+'通貨 · 可在做裝模擬切換'
  $('plannerTitle').textContent=route?'路線規劃':'步驟模擬'
  $('calc').textContent=route?'產生製作路線':'分析下一步工藝'
  $('repairPanel').hidden=!route;$('swapPanel').hidden=!route;for(const node of document.querySelectorAll('.route-only'))node.hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
  $('legacy').hidden=route||!$('routes').children.length
- $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan&&!route);$('routePlan').classList.toggle('active',route)
+ $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',mode==='steps');$('combat').classList.toggle('active',combat);$('routePlan').classList.toggle('active',route)
  if(route&&!$('routeSteps').children.length)resetRouteView()
+ if(combat)enterCombat()
 }
 $('sim').onclick=()=>tab('sim')
 $('plan').onclick=()=>tab('steps')
 $('routePlan').onclick=()=>tab('route')
+$('combat').onclick=safe(()=>tab('combat'))
 $('goPlan').onclick=()=>{tab('route');$('calc').click()}
 const preferenceStorage='poecraft.preferences.v1'
 function savePreferences(){
@@ -468,7 +477,7 @@ $('importConfirm').onclick=()=>{
    $('importDialog').close()
    after()
   }else{
-   loadItem(item)
+   acceptItem(item)
    $('importDialog').close()
   }
  }catch(error){
@@ -476,7 +485,9 @@ $('importConfirm').onclick=()=>{
   $('importError').hidden=false
  }
 }
-const receive=safe(text=>loadItem(parse(text)))
+// 在實戰分頁匯入，代表做完一步的結果，不會蓋掉模擬中的裝備。
+function acceptItem(item){if(plannerMode==='combat')combatImport(item);else loadItem(item)}
+const receive=safe(text=>acceptItem(parse(text)))
 document.addEventListener('paste',e=>{if(!e.target.closest?.('input,textarea,[contenteditable]')&&!document.querySelector('dialog[open]')){e.preventDefault();receive(e.clipboardData.getData('text/plain'))}})
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key.toLowerCase()==='z'&&e.target.tagName!=='INPUT'&&!document.querySelector('dialog[open]'))$('undo').click()
