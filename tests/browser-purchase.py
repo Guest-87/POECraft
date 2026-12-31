@@ -32,7 +32,7 @@ with sync_playwright() as pw:
  finished='+150 最大生命\n增加 35% 移動速度'
  fractured='{ 已破裂 前綴詞綴 }\n+150 最大生命\n{ 後綴詞綴 }\n+20% 火焰抗性\n{ 後綴詞綴 }\n+20% 冰冷抗性'
  listings=[text(finished,'20')+'\n賣家: 甲',text(finished,'22')+'\n賣家: 乙',text(fractured,'1.5'),text('','0.05','普通')]
- p.locator('#swapPanel summary').first.click();p.click('#marketOpen')
+ p.click('#baseCost summary');p.click('#marketOpen')
  p.fill('#marketText','\n'.join(listings));p.click('#marketAdd')
  assert p.inner_text('#marketError')=='',p.inner_text('#marketError')
  assert p.locator('#marketList li').count()==4
@@ -45,7 +45,7 @@ with sync_playwright() as pw:
  assert '沒有可用掛單，價格未知' in result
  assert '實際支出超過直接購買成品的機率' in result
  # 填入售價後立即更新，不必重跑搜尋。
- p.locator('#baseCost summary').click();p.fill('#salePrice','30')
+ p.fill('#salePrice','30')
  result=p.inner_text('#dealResults')
  assert '手動輸入 30 D' in result and '售出後期望獲利' in result and '售價未知' not in result,result
  assert p.evaluate('plannerJob')is None

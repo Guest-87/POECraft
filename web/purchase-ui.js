@@ -6,8 +6,8 @@ const moneyOr=(value,fallback)=>value==null?fallback:divineMoney(value)
 // 手動售價優先，否則採用符合全部目標的成品掛單。查無時維持未知，不以其他金額代替。
 function salePriceQuote(){
  const input=$('salePrice'),manual=optionalDivineInput('salePrice')
- if(!input.validity.valid)return {price:null,text:'請核對成品預估售價'}
- if(manual!=null)return {price:manual*prices[6],text:'手動輸入 '+formatDivineCost(manual)}
+ if(!input.validity.valid)return {price:null,text:'請核對成品售價'}
+ if(manual!=null)return {price:manual*prices[6],text:priceOrigin('salePrice')+' '+formatDivineCost(manual)}
  const discount=discountInput()
  if(!goals.length||discount==null)return {price:null,text:discount==null?'請核對掛價折算比例':'請先設定目標'}
  const value=finishedValuation(readListings(),current(),goals,need,marketRates(),Date.now(),discount)
@@ -28,7 +28,7 @@ function profitView(report,sale){
 function repairProfitView(report,policy){
  if(report.reason)return '<p>'+esc(report.reason)+'</p>'
  const sale=salePriceQuote(),prior=priorOutlay()
- return '<h4>做裝盈虧</h4>'+profitView(report,sale)+'<p>成品預估售價　'+esc(sale.text)+'</p>'+
+ return '<h4>做裝盈虧</h4>'+profitView(report,sale)+'<p>成品售價　'+esc(sale.text)+'</p>'+
   (policy.keep?'<p>單輪達標率 '+pct(report.win)+'。未達標時沒有售價收入，失敗品以 0 計。回本價為多次製作平均不虧所需的售價。</p>':
    '<p>持續製作到達標後售出。'+(report.recovered>1e-9?'失敗品預計回收 '+divineMoney(report.recovered)+'，已扣除。':'失敗品以 0 計。')+'</p>')+
   (prior.complete?'<p>已計入原底與既有投入 '+divineMoney(prior.amount)+'。</p>':'<p class="warn">原底購入價或已投入工藝費未填，未填部分以 0 計，實際盈虧可能較低。</p>')+
@@ -61,11 +61,11 @@ function renderDeal(){
  const outcome=best&&sale.price!=null?priceProfit(best.report,sale.price):null
  const known=Object.entries({stale:'過期',unpriced:'缺匯率',unsuitable:'部位或狀態不符',duplicate:'重複或同狀態較貴',limited:'超過比較數量'}).filter(([key])=>skipped[key]).map(([key,label])=>label+' '+skipped[key])
  $('dealResults').innerHTML='<div class="card"><b id="dealVerdict">'+esc(headline)+'</b>'+
-  (best?'<p>期望總成本 '+divineMoney(best.total)+(outcome?'　·　售出後期望'+(outcome.profit<0?'虧損 ':'獲利 ')+divineMoney(Math.abs(outcome.profit)):'')+'</p>':'<p>請貼上同部位掛單，或填寫白底價格。</p>')+
-  comboText(result.statLabel)+'<p>成品預估售價　'+esc(sale.text)+'</p><p>'+esc(weightModelLabel(current()))+'</p></div>'+
+  (best?'<p>期望總成本 '+divineMoney(best.total)+(outcome?'　·　售出後期望'+(outcome.profit<0?'虧損 ':'獲利 ')+divineMoney(Math.abs(outcome.profit)):'')+'</p>':'<p>請在價格設定查市集，或填寫白底價。</p>')+
+  comboText(result.statLabel)+'<p>成品售價　'+esc(sale.text)+'</p><p>'+esc(weightModelLabel(current()))+'</p></div>'+
   PURCHASE_KINDS.map(([kind,label])=>{
    const rows=result.rows.filter(row=>row.kind===kind)
-   return '<h3>'+label+'</h3>'+(rows.map(row=>dealRow(row,sale,result)).join('')||'<p>'+(kind==='white'?'沒有白底掛單，也未填同基底白底價，價格未知。':'沒有可用掛單，價格未知。')+'</p>')
+   return '<h3>'+label+'</h3>'+(rows.map(row=>dealRow(row,sale,result)).join('')||'<p>'+(kind==='white'?'沒有白底掛單，也未填白底價，價格未知。':'沒有可用掛單，價格未知。')+'</p>')
   }).join('')+
   '<details class="planner-notes"><summary>計算方式與限制</summary><p>每種方式都假設失敗後能以相同價格再買到同等裝備，持續製作到達標。投報率為期望獲利除以期望投入。虧損機率為總支出高於成品售價的機率。回本價為期望獲利等於 0 的售價。掛價不是成交價，未計入金幣費用與等待售出的時間。</p><p>只比較目標詞綴。需要保留的詞綴請加入目標。詞池、平均機率估計與缺價限制和路線規劃相同。</p>'+
   (result.rows.some(row=>row.report?.samples)?'<p>部分虧損機率與 P90 採固定種子抽樣估計。</p>':'')+
@@ -78,7 +78,7 @@ $('dealRun').onclick=safe(async()=>{
  if(!goals.length)return note('請先新增目標詞綴。')
  if(!POOLS[baseMap[item.base]]?.length)return note('此基底目前只供檢視。')
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
- for(const id of ['swapBasePrice','swapDiscount'])if(!$(id).validity.valid)return note('請核對換購設定的數值。')
+ for(const id of ['swapBasePrice','swapDiscount'])if(!$(id).validity.valid)return note('請核對價格設定的數值。')
  // 以未滴注的白底求滴注費用，各來源是否已滴注由比較時判斷。
  const blank=create(item.base,item.level),plan=instillGoalPlan({...blank,rarity:2},goals,need,context.actual)
  if(plan&&!plan.recipe)return note('滴注缺少行情：'+plan.missing.join('、'))

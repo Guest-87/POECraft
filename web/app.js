@@ -43,7 +43,7 @@ function askBasePrice(box,text='請填寫換底費用，未填時不會當成 0 
  const note=document.createElement('p'),button=document.createElement('button')
  note.className='warn';note.textContent=text
  button.type='button';button.textContent='填寫底材價格';button.dataset.askBase=''
- button.onclick=()=>{$('baseCost').open=true;$('rebuild').focus()}
+ button.onclick=()=>{$('baseCost').open=true;$(current().rarity===0?'swapBasePrice':'rebuild').focus()}
  box.replaceChildren(note,button)
 }
 function planningContext(){
@@ -52,7 +52,7 @@ function planningContext(){
  const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
  const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
  const input=$('rebuild'),canRestart=restart&&!locked.length
- // 未填底材價時不當成 0 元，避免推薦大量更換底材的路線。白底可沿用「同基底白底價」。
+ // 未填底材價時不當成 0 元，避免推薦大量更換底材的路線。白底可沿用「白底價」。
  const base=current().rarity===0?optionalDivineInput('swapBasePrice'):null
  const rebuildD=canRestart?(input.value!==''?(input.validity.valid?+input.value:null):base):null
  const rebuildActual=rebuildD===0?0:rebuildD!=null&&prices[6]>0?rebuildD*prices[6]:null
@@ -76,6 +76,7 @@ function loadItem(item){
  $('salePrice').value=''
  $('swapCurrentSale').value='';$('swapBasePrice').value=''
  $('priorCost').value=''
+ if(typeof clearQuotes==='function')clearQuotes()
  // 舊書籤可能存有換界石。
  if(waystoneBase(item.base))item={...item,block:waystoneNotice}
  historyItems=[item];historyLocks=[[]];goals=[];locked=[];log=[];need=1;action=null
@@ -164,6 +165,7 @@ function renderCurrencyBill(){
 function render(){
  if($('rebuild').dataset.step!==String(log.length))$('rebuild').value=''
  $('rebuild').dataset.step=log.length
+ $('rebuild').placeholder=current().rarity===0?'同白底價':'未填'
  invalidate()
  const i=current(),valid=actions(i).filter(a=>a!==4||!grade)
  if(!valid.includes(action))action=valid[0]
@@ -323,7 +325,7 @@ function tab(mode){
  $('planGrade').textContent=(grades[grade]||'一般')+'通貨 · 可在做裝模擬切換'
  $('plannerTitle').textContent=route?'路線規劃':'步驟模擬'
  $('calc').textContent=route?'產生製作路線':'分析下一步工藝'
- $('repairPanel').hidden=!route;$('swapPanel').hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
+ $('repairPanel').hidden=!route;$('swapPanel').hidden=!route;for(const node of document.querySelectorAll('.route-only'))node.hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
  $('legacy').hidden=route||!$('routes').children.length
  $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',mode==='steps');$('combat').classList.toggle('active',combat);$('routePlan').classList.toggle('active',route)
  if(route&&!$('routeSteps').children.length)resetRouteView()

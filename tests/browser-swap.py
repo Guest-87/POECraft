@@ -32,7 +32,7 @@ with sync_playwright() as pw:
   return p.inner_text('#swapResults')
  load()
  assert '缺少可換購的來源' in swap()
- p.locator('#swapPanel summary').first.click()
+ p.click('#baseCost summary')
  p.click('#marketOpen')
  assert p.locator('#marketSite').is_disabled()
  assert '最大生命' in p.inner_text('#marketSaleSearch') and '移動速度' in p.inner_text('#marketBuySearch')
@@ -70,7 +70,7 @@ with sync_playwright() as pw:
  # 掛單跨重新整理保留，換基底後目標改變不沿用結果。
  p.reload();load()
  assert p.evaluate('readListings().length')==5
- p.locator('#swapPanel summary').first.click();p.click('#marketOpen')
+ p.click('#baseCost summary');p.click('#marketOpen')
  p.evaluate("writeListings(readListings().map(r=>({...r,listedAt:Date.now()-73*36e5})))")
  p.click('#marketClear')
  assert p.locator('#marketList li').count()==0

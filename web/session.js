@@ -15,9 +15,9 @@ function compactHistory(items,locks,steps,limit=SESSION_STEPS){
 }
 function sessionSnapshot(){
  // 實戰分頁開啟時，全域狀態是實戰的裝備；要保存的是模擬中的工作。
- const {historyItems,historyLocks,log,goals,need,fields,repairEstimateScope,repairEstimates}=combatStash||captureWorkspace()
+ const {historyItems,historyLocks,log,goals,need,fields,quoted,repairEstimateScope,repairEstimates}=combatStash||captureWorkspace()
  const kept=compactHistory(historyItems,historyItems.map((item,n)=>(historyLocks[n]||[]).map(m=>item.mods.indexOf(m)).filter(k=>k>=0)),log.map(entry=>[entry].flat().map(k=>names[k])))
- return {version:1,...kept,goals,need,fields,salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
+ return {version:1,...kept,goals,need,fields,quoted,salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
 }
 function saveSession(){
  clearTimeout(sessionTimer);sessionTimer=null
@@ -47,6 +47,7 @@ function restoreSession(){
   need=Math.max(1,Math.min(saved.need||1,goals.length))
   $('rebuild').dataset.step=log.length
   for(const id of sessionFields)if(typeof saved.fields?.[id]==='string')$(id).value=saved.fields[id]
+  restoreQuotes(saved.quoted)
   if(Array.isArray(saved.salvage?.rows)){repairEstimateScope=saved.salvage.scope;repairEstimates=new Map(saved.salvage.rows)}
   render()
  }catch(error){loadItem(before);throw error}

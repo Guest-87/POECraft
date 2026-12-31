@@ -218,7 +218,23 @@ dialog::backdrop{background:#000b}
 .planner-notes>summary{padding:10px 4px;font-weight:600}
 .planner-notes[open]{padding-bottom:8px}
 .planner-notes>p{margin:8px 0}
-#repairRun,#repairOutcome,#swapRun,#dealRun{width:100%;margin:8px 0}
+#repairOutcome{width:100%;margin:8px 0}
+#planActions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:9px 0}
+main:not(.route-planning) #calc{grid-column:1/-1}
+.price-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:4px 32px}
+.price-groups h3{margin:8px 0 2px;color:var(--gold)}
+.price-field{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:7px 0}
+.price-field label{flex:1 1 130px;margin:0}
+.price-field input{width:130px}
+.price-field button{padding:6px 10px}
+.price-field small{flex-basis:100%;color:#b5a17c}
+.price-field small:empty,[data-market-status]:empty{display:none}
+.price-more{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 26px;border-top:1px solid var(--edge);margin-top:8px}
+.price-more .price-field label{flex:none}
+.price-scope{max-width:420px}
+[data-market-status]{color:var(--gold)}
+.price-note{font-size:13px;color:#b5a17c}
+#marketDialog [data-price-query],#marketBuyQuery{margin:6px 0}
 #marketDialog textarea{width:100%;background:#1f1f1c;color:inherit;border:0;padding:10px;font:inherit}
 #marketDialog pre{font:inherit;white-space:pre-wrap}
 #marketDialog li button{padding:2px 8px}

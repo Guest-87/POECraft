@@ -55,7 +55,7 @@ with sync_playwright() as pw:
   tab('route')
  }""")
  p.click('#dealRun');result=wait('#dealResults')
- assert '成品預估售價　估計 3 D' in result and '以詞綴組合規劃' in result,result[:600]
+ assert '成品售價　估計 3 D' in result and '以詞綴組合規劃' in result,result[:600]
  p.click('#swapRun');result=wait('#swapResults')
  assert '以詞綴組合規劃' in result and '成品' in result,result[:600]
  shot('swap')

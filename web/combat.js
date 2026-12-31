@@ -7,7 +7,7 @@ let combatStash=null,combatDraft=null,combatLoading=false,combatId=null,combatAd
 const combatFields=['rebuild','originalCost','priorCost','salePrice','swapCurrentSale','swapBasePrice','swapDiscount']
 function captureWorkspace(){
  return {historyItems,historyLocks,log,goals,locked,need,repairEstimateScope,repairEstimates,
-  fields:Object.fromEntries(combatFields.map(id=>[id,$(id).value])),step:$('rebuild').dataset.step}
+  fields:Object.fromEntries(combatFields.map(id=>[id,$(id).value])),quoted:Object.fromEntries(marketQuotes),step:$('rebuild').dataset.step}
 }
 function applyWorkspace(w){
  combatLoading=true
@@ -18,6 +18,7 @@ function applyWorkspace(w){
   $('rebuild').dataset.step=w.step??log.length
   $('family').value='';filterFamilies()
   for(const id of combatFields)if(id!=='swapDiscount')$(id).value=w.fields?.[id]??''
+  restoreQuotes(w.quoted)
   render();syncBase(current())
  }finally{combatLoading=false}
 }
@@ -77,7 +78,7 @@ function leaveCombat(){
  if(!combatId)combatDraft=captureWorkspace()
  const work=combatStash
  combatStash=null
- $('calc').after($('planningProgress'))
+ $('planActions').after($('planningProgress'))
  $('targets').inert=false
  applyWorkspace(work)
 }
