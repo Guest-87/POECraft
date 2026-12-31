@@ -50,3 +50,6 @@ const up=forgeMarks(weak,weak.mods[0]).find(m=>m.grade===3),wanted={...life,tier
 const upgrade=genericRepairGraph(weak,[wanted],1,{[forgeMaterial(weak,up)]:3},50)
 near(solveRepair(upgrade,1).expected,3)
 console.log('PASS crimson tier upgrade in recovery')
+
+assert.deepEqual(['扭曲項鍊','歪曲護身符','赤紅項鍊'].map(b=>[rareCap(create(b,82),'prefix'),rareCap(create(b,82),'suffix')]),[[2,3],[3,2],[3,3]])
+console.log('PASS twisted amulet affix capacity')

@@ -29,6 +29,9 @@ function baseCapacityAdjustment(base,side){
  if(!side)return 0
  if(base==='半影項鍊'||base==='半影戒指')return side==='prefix'?2:-2
  if(base==='黑暗項鍊'||base==='黑暗戒指')return side==='suffix'?2:-2
+ // 台服編年史固定詞綴：允許 -1 條前綴／後綴。
+ if(base==='扭曲項鍊')return side==='prefix'?-1:0
+ if(base==='歪曲護身符')return side==='suffix'?-1:0
  return 0
 }
 const rareCap=(i,side=null)=>(jewelPool(baseMap[i.base])?2:3)+baseCapacityAdjustment(i.base,side)
