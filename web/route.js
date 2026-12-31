@@ -174,6 +174,7 @@ $('routeSteps').onclick=safe(e=>{
  else if(e.target.closest('#openRouteSimulator')){tab('steps');$('calc').click()}
 })
 
+let showRepairProfit=null
 let repairEstimateScope='',repairEstimates=new Map()
 function optionalDivineInput(id){
  const input=$(id)
@@ -235,7 +236,7 @@ async function showRepair(event){
   saleRows=r.keep?[]:[...(r.terminals||[]),...[...repairEstimates].filter(([key])=>!(r.terminals||[]).some(t=>t.key===key)).map(([key,v])=>({key,label:v.label,count:0}))]
   const salePanel=r.keep?'':saleRows.length?'<div class="card"><b>各失敗結果預估出售價格</b><input id="salvageSearch" type="search" placeholder="搜尋失敗結果或詞綴…" aria-label="搜尋失敗結果"><label for="salvageOutcome">出售分支</label><select id="salvageOutcome"><option value="">選擇失敗結果…</option></select><div class="row"><button id="salvagePrev" type="button">上一頁</button><span id="salvagePage"></span><button id="salvageNext" type="button">下一頁</button></div><label>預計淨售價（D） <input id="salvagePrice" type="number" min="0" step="any" placeholder="未估價"></label><div class="row"><button id="saveSalvage" type="button" disabled>套用並重算</button><button id="clearSalvage" type="button">清除全部估價</button></div><small>留空可取消該筆估價；零代表確認無殘值。</small></div>':''
   box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><p>'+esc(weightModelLabel(base))+'</p><div class="route-choices">'+variants+'</div>'+
-   '<div class="card"><button id="calculateRepairBudget">計算補救方案的達標預算</button><p id="repairBudgetResult" aria-live="polite"></p></div>'+
+   '<div class="card"><button id="calculateRepairBudget">計算補救方案的達標預算與盈虧</button><p id="repairBudgetResult" aria-live="polite"></p><div id="repairProfitResult"></div></div>'+
    (context.enabled?'<p>方案按不限預算的策略求解，再估算這個策略在所設預算內的達標率。</p>':'')+
    '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+(valuationIgnored?'<p class="warn">掛單估價高於重做成本，會形成不合理的轉售獲利，本次未採用。</p>':'')+salvageSummary(r)+(r.instill?'<p>詞綴達標後再滴注 '+esc(r.instill.name)+'（'+esc(r.instill.items.join('、'))+'，'+divineMoney(r.instill.cost)+'），已計入期望支出。</p>':'')+salePanel+
    '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
@@ -255,7 +256,12 @@ async function showRepair(event){
  }
  function showRepairBudgetResult(result){
   const display=$('repairBudgetResult')
+  showRepairProfit=null
   if(!result||!display)return
+  showRepairProfit=()=>{
+   if($('repairProfitResult')&&result.profit)$('repairProfitResult').innerHTML=repairProfitView(result.profit,solutions[selected])
+  }
+  showRepairProfit()
   if(result.reason){display.textContent=result.reason;return}
   const policy=solutions[selected]
   const values=result.quantiles.map((value,index)=>{
@@ -274,8 +280,9 @@ async function showRepair(event){
   const index=selected,policy=solutions[index],button=$('calculateRepairBudget')
   if(budgetResults.has(index)){showRepairBudgetResult(budgetResults.get(index));return}
   button.disabled=true
-  const {layers,horizon,p,keep,fee}=policy
-  const result=await runPlanning('repairBudget',{policy:{layers,horizon,p,keep,fee},divine:prices[6],limit:context.limit==null?null:context.limit-(policy.instill?.cost||0)},
+  const {layers,horizon,p,keep,fee,terminals}=policy
+  const result=await runPlanning('repairBudget',{policy:{layers,horizon,p,keep,fee,terminals},divine:prices[6],limit:context.limit==null?null:context.limit-(policy.instill?.cost||0),
+   profit:{outlay:priorOutlay().amount,finishing:policy.instill?.cost||0}},
    '正在估算補救方案的達標預算…')
   if(!button.isConnected)return
   button.disabled=false

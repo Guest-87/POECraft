@@ -1,5 +1,5 @@
 'use strict'
-importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js','repair-search.js','market.js','swap.js')
+importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js','repair-search.js','market.js','swap.js','purchase.js')
 initPools()
 const progress=message=>postMessage({progress:message})
 function mixedResults(p){
@@ -108,7 +108,10 @@ onmessage=({data:p})=>{
    result={advanced,...(!done?mixedResults(p):{})}
   }else if(p.kind==='budget'){
    result=routeBudgetMetrics(p.path,p.prices,p.divine,p.rebuild,p.canRestart,p.limit)
-  }else if(p.kind==='repairBudget')result=repairBudgetMetrics(p.policy,p.divine,p.limit)
+  }else if(p.kind==='repairBudget'){
+   result=repairBudgetMetrics(p.policy,p.divine,p.limit)
+   if(p.profit&&!result.reason)result={...result,profit:repairProfit(p.policy,p.divine,p.profit)}
+  }else if(p.kind==='purchase')result=comparePurchases({...p.query,progress})
   else if(p.kind==='repair')result=repairResults(p)
   else if(p.kind==='swap')result=swapResults(p)
   else if(p.kind==='legacy'){
