@@ -79,7 +79,8 @@ function searchSelect(select,input=document.createElement('input')){
  if(!select||select.dataset.searchSelect!=null)return
  select.dataset.searchSelect=''
  const name=select.getAttribute('aria-label')||select.labels?.[0]?.firstChild?.textContent.trim()||'選項'
- input.type='search';input.autocomplete='off';input.spellcheck=false
+ // 不用 search 類型：Escape 會清空它並重新開啟清單。
+ input.type='text';input.autocomplete='off';input.spellcheck=false
  input.classList.add('search-select')
  for(const [key,value] of [['role','combobox'],['aria-label','搜尋'+name],['aria-autocomplete','list'],['aria-expanded','false']])input.setAttribute(key,value)
  if(!input.isConnected)select.before(input)

@@ -41,12 +41,6 @@ function selectFinishing(){selection={kind:'finishing',mode:'divine',name:'神�
 function selectAlchemy(){selection=alchemyChoices(current())[0];render()}
 function selectCorruption(){selection={kind:'corruption',name:'瓦爾寶珠'};render()}
 function selectDirect(kind,name){selection={kind,name,mode:null};render()}
-function baseSocketLimit(base){
- const type=baseMap[base]||''
- if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave|Talisman/i.test(type))return 2
- if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Sceptre|Trap|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
- return 0
-}
 function emptySocketCount(i){
  const slots=socketSlots(i)
  return slots===null?null:slots.filter(s=>!s).length
@@ -56,19 +50,19 @@ function socketState(i){
  return slots===null?'unknown':slots.some(s=>!s)?'empty':slots.length?'filled':'none'
 }
 function socketChoices(i){
- const slots=socketSlots(i),limit=baseSocketLimit(i.base),data=globalThis.SOCKETABLES?.pools?.[baseMap[i.base]]
- const available=data?Object.entries(data).map(([id,r])=>({...r,...SOCKETABLES.items[id],id})):runeList.map(r=>({...r,id:r.name,kind:'Rune'}))
+ const slots=socketSlots(i),limit=baseSocketLimit(i.base)
+ const available=globalThis.SOCKETABLES?baseAugments(i.base):runeList.map(r=>({...r,id:r.name,kind:'Rune'}))
  const group={Rune:'符文',SoulCore:'靈魂核心',UniqueRune:'特殊符文',Idol:'魔偶'}
  const reason=i.block||(i.jewelSocket?'手套插槽已轉為珠寶插槽':!limit?'此基底沒有已核對的增幅插槽':slots===null?'匯入插槽狀態待確認':'')
  const insertion=Number.isInteger(socketTarget)&&socketTarget>=0&&socketTarget<(slots?.length||0)?socketTarget:slots?.indexOf(null)??-1
  const open={kind:'socket',name:'巧匠石',effect:'增加一個增幅插槽',group:'開啟插槽',items:['巧匠石'],
   reason:reason||(slots?.length>=limit?'已達插槽上限':''),run:()=>withSocketSlots(i,[...slots,null])}
  return [open,...available.map(r=>{
-  const upgrade=r.id==='Artificers_Rune'||r.effect==='升級插槽中的符文'
+  const upgrade=isUpgradeAugment(r)
   const target=upgrade?slots?.findIndex(s=>s?.id&&SOCKETABLES.items[s.id]?.kind==='Rune'&&/^(低階|高階)/.test(s.name)||s?.id&&SOCKETABLES.items[s.id]?.kind==='Rune'&&!/^(完美|高階|低階)/.test(s.name)):null
   const next=upgrade&&target>=0?available.find(a=>a.name===(slots[target].name.startsWith('低階')?slots[target].name.slice(2):slots[target].name.startsWith('高階')?'完美'+slots[target].name.slice(2):'高階'+slots[target].name)):null
-  const jewelConversion=r.id==='Cadigans_Epiphany'
-  const structural=r.id!=='Serles_Triumph'&&/允許\+1條(?:前綴|後綴)|詞綴.*(?:轉換|轉化)|Transforms.*modifiers/i.test(r.effect+' '+r.english)
+  const jewelConversion=r.id===jewelSocketAugment
+  const structural=isStructuralAugment(r)
   const aldur=aldurElements[r.id]?aldurConversion(i,r.id):null
   const missing=upgrade?!next?'沒有已核對的可升級符文':'':insertion<0?'請先開啟空插槽或點選要替換的插槽':slots[insertion]?.bound||slots[insertion]&&!slots[insertion].id?'此增幅已綁定或來源待確認':r.unique&&slots.some((s,n)=>n!==insertion&&s?.id===r.id)?'已鑲嵌同名特殊增幅':aldur?aldur.reason:structural?'額外詞綴容量或詞綴轉換效果待核對':''
   return {kind:'socket',name:r.name,effect:r.effect,group:group[r.kind]||'增幅',items:[r.name],

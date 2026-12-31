@@ -120,6 +120,7 @@ function withSocketSlots(i,slots){
  for(const slot of slots.filter(Boolean))extra.push('鑲嵌 · '+slot.name+'：'+slot.effect.replace(/\n/g,' ／ ')+(slot.bonded?'（命定／聖賢智慧：'+slot.bonded.replace(/\n/g,' ／ ')+'）':''))
  return {...i,extra,sockets:slots}
 }
+const multiplyNumbers=(text,n)=>text.replace(/\d+(?:\.\d+)?/g,value=>String(Number((value*n).toFixed(4))))
 function resolveImportedSockets(i){
  const rules=globalThis.SOCKETABLES?.pools?.[baseMap[i.base]]||{}
  const lines=i.extra.filter(t=>/^\{(?:rune|符文)\}/i.test(t)||/\((?:rune|符文)\)\s*$/i.test(t)).map(t=>t.replace(/^\{(?:rune|符文)\}\s*|\s*\((?:rune|符文)\)\s*$/gi,''))
@@ -130,6 +131,14 @@ function resolveImportedSockets(i){
  const found=[]
  for(let offset=0;offset<lines.length;){
   const candidates=matches.filter(m=>[m.effect,m.english].some(text=>text&&normalizeModText(text)===normalizeModText(lines.slice(offset,offset+text.split('\n').length).join('\n'))))
+  if(!candidates.length){
+   // 同名增幅的數值會合併成一行，只有一種拆法時才採用。
+   const repeated=matches.filter(m=>!m.unique).flatMap(m=>[2,3,4,5].filter(n=>n<=slots.length-found.length).flatMap(n=>{
+    const size=(m.effect||'').split('\n').length,line=normalizeModText(lines.slice(offset,offset+size).join('\n'))
+    return [m.effect,m.english].some(text=>text&&/\d/.test(text)&&normalizeModText(multiplyNumbers(text,n))===line)?[{m,n,size}]:[]
+   }))
+   if(repeated.length===1){const {m,n,size}=repeated[0];found.push(...Array(n).fill(m));offset+=size;continue}
+  }
   if(candidates.length!==1){found.push({name:'鑲嵌物待確認',effect:lines.slice(offset).join('\n')});break}
   const m=candidates[0];found.push(m);offset+=m.effect.split('\n').length
  }

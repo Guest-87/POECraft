@@ -15,10 +15,10 @@ function layout(plan,targets,route=false){
 $('backOdds').onclick=()=>layout(false,false)
 $('history').onclick=()=>$('record').showModal()
 function refreshBaseSockets(value=+$('baseSockets').value){
- const select=$('baseSockets'),limit=baseSocketLimit(selectedBase)
+ const select=$('baseSockets'),limit=baseSocketLimit(selectedBase)?MAX_SOCKETS:0
  select.replaceChildren(...Array.from({length:limit+1},(_,n)=>new Option(String(n),String(n))))
  select.value=String(Math.min(value,limit))
- select.disabled=!limit
+ $('baseSocketLabel').hidden=!limit
 }
 $('baseQualityType').replaceChildren(...catalystTypes.map(c=>new Option(c.label,c.tag)))
 function filterBases(){
@@ -39,7 +39,7 @@ function syncBase(item){
  $('baseLevel').value=item.level
  $('baseQuality').value=qualityState(item).amount
  $('baseQualityType').value=qualityState(item).tag||'life'
- refreshBaseSockets(emptySocketCount(item)||0)
+ refreshBaseSockets(socketSlots(item)?.length||0)
  if(selectedBase){
   $('part').value=basePart(baseMap[item.base]);refreshDefences()
   if($('defence').value&&$('defence').value!==baseMap[item.base])$('defence').value=''
@@ -71,7 +71,7 @@ $('baseList').onclick=e=>{
  filterBases()
 }
 $('startBase').onclick=safe(()=>{
- let item=create(selectedBase,+$('baseLevel').value);const sockets=+$('baseSockets').value,quality=+$('baseQuality').value
+ let item=create(selectedBase,+$('baseLevel').value);const sockets=baseSocketLimit(selectedBase)?+$('baseSockets').value:0,quality=+$('baseQuality').value
  const material=qualityMaterial(item)
  if(material&&(!Number.isInteger(quality)||quality<0||quality>qualityLimit(item)))throw Error('品質超出基底可設定範圍')
  if(material&&quality)item=setQuality(item,quality,['catalyst','refined'].includes(material)?$('baseQualityType').value:null)
@@ -136,9 +136,9 @@ $('openCustomBase').onclick=()=>{
  menu.value=selectedBase||current().base
  $('customLevel').value=$('baseLevel').value
  $('customRarity').value='2'
- let affixes=[]
+ let affixes=[],sockets=menu.value===selectedBase&&baseSocketLimit(selectedBase)?Array(+$('baseSockets').value).fill(null):[]
  let read
- function item(){return customBase(menu.value,+$('customLevel').value,+$('customRarity').value,affixes)}
+ function item(){return customBase(menu.value,+$('customLevel').value,+$('customRarity').value,affixes,sockets)}
  function refresh(){
   try{
    const preview=item(),choices=customBaseChoices(preview)
@@ -163,11 +163,37 @@ $('openCustomBase').onclick=()=>{
    $('addCustomAffix').disabled=$('applyCustomBase').disabled=true
   }
  }
- for(const field of [menu,$('customLevel'),$('customRarity')])field.onchange=()=>{affixes=[];refresh()}
+ // 更換符文後，保留仍然合法的詞綴。
+ function keepAffixes(){
+  const kept=[]
+  for(const affix of affixes)try{customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...kept,affix],sockets);kept.push(affix)}catch{}
+  affixes=kept
+ }
+ function drawSockets(){
+  const available=customAugments(menu.value)
+  $('customSocketLabel').hidden=!baseSocketLimit(menu.value)
+  $('customSockets').replaceChildren(...Array.from({length:MAX_SOCKETS+1},(_,n)=>new Option(String(n),String(n))))
+  $('customSockets').value=String(sockets.length)
+  $('customAugments').replaceChildren(...sockets.map((id,index)=>{
+   const label=document.createElement('label'),select=document.createElement('select')
+   label.textContent='插槽 '+(index+1)+' '
+   select.append(new Option('空插槽',''),...available.map(r=>new Option(r.name+' · '+r.effect.replace(/\n/g,' ／ '),r.id)))
+   select.value=id||''
+   select.onchange=()=>{sockets[index]=select.value||null;keepAffixes();refresh()}
+   label.append(select);searchSelect(select)
+   return label
+  }))
+ }
+ $('customSockets').onchange=()=>{
+  const size=+$('customSockets').value
+  sockets=Array.from({length:size},(_,n)=>sockets[n]||null);keepAffixes();drawSockets();refresh()
+ }
+ menu.onchange=()=>{affixes=[];sockets=[];drawSockets();refresh()}
+ for(const field of [$('customLevel'),$('customRarity')])field.onchange=()=>{affixes=[];refresh()}
  $('addCustomAffix').onclick=()=>{
   try{
    const affix=read()
-   customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...affixes,affix])
+   customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...affixes,affix],sockets)
    affixes.push(affix)
    refresh()
   }catch(error){$('customError').textContent=error.message}
@@ -178,6 +204,7 @@ $('openCustomBase').onclick=()=>{
    $('customBaseDialog').close()
   }catch(error){$('customError').textContent=error.message}
  }
+ drawSockets()
  refresh()
  $('customBaseDialog').showModal()
 }

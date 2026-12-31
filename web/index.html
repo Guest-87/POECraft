@@ -15,7 +15,7 @@
  <input type="search" id="lookup" placeholder="搜尋基底…" aria-label="搜尋基底"></div>
  <div id="baseList"></div>
  <footer><label>物品等級 <input type="number" id="baseLevel" min="1" max="100" value="82"></label>
- <label>插槽數量 <select id="baseSockets" aria-label="插槽數量"><option value="0">0</option></select></label>
+ <label id="baseSocketLabel">插槽數量 <select id="baseSockets" aria-label="插槽數量"><option value="0">0</option></select></label>
  <label>品質 <input id="baseQuality" type="number" min="0" max="20" value="0"></label><label id="baseQualityTypeLabel" hidden>品質類型 <select id="baseQualityType"></select></label>
  <button id="startBase" class="gold">建立基底</button><small>遊戲內匯入　<kbd id="importHotkeyBadge">Ctrl+N</kbd></small></footer>
 </section>
@@ -49,6 +49,7 @@
  <label>基底 <select id="customBaseName"></select></label>
  <label>物品等級 <input id="customLevel" type="number" min="1" max="100" value="82"></label>
  <label>稀有度 <select id="customRarity"><option value="0">普通</option><option value="1">魔法</option><option value="2">稀有</option></select></label>
+ <label id="customSocketLabel">插槽數量 <select id="customSockets"></select></label><div id="customAugments"></div>
  <ul id="customMods"></ul>
  <label>詞綴 <select id="customAffix"></select></label><div id="customValues"></div>
  <button id="addCustomAffix">新增詞綴</button><p id="customError" class="warn" role="alert"></p>
