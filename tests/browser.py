@@ -235,9 +235,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   execute=p.locator('#guideSteps button[data-step]').filter(has_text='破裂石').first
   execute.evaluate('(el)=>{const panel=el.closest(".guide-branch-body");if(panel&&panel.hidden)panel.previousElementSibling.click()}')
   execute.click()
-  assert '破裂' in p.inner_text('#gear') and '已鎖' in p.inner_text('#gear')
+  assert '破裂' in p.inner_text('#gear') and '已保留' in p.inner_text('#gear')
   p.click('#undo')
-  assert '已鎖' in p.inner_text('#gear')
+  assert '已保留' in p.inner_text('#gear')
   paste('稀有','+1 最大生命\n+1% 火焰抗性',40)
   p.select_option('#family',label='【普通前綴】移動速度')
   p.fill('#min','1')

@@ -251,8 +251,8 @@ async function combatAdvise(){
  if(required.length&&!skipUnpriced&&!repairBlockReason(item,goals,need))return ask(required,{text:requiredPriceText})
  const instill=recipe?{cost:recipe.cost,p:recipe.p,name:filling.name,done:filling.done}:null,sale=combatSale(item),quotes={},own=valuationClass(item,affixGoals())
  if(sale.manual&&own&&sale.price!=null)quotes[own]=sale.price
- const sources=purchaseCandidates(readListings(),item,wanted,count,marketRates(),Date.now(),4,locked).rows
- if($('combatBase').value!==''&&!locked.length)sources.push({id:'base',label:'白底重做 · '+item.base,item:create(item.base,item.level),price:+$('combatBase').value*prices[6],finished:false})
+ const sources=purchaseCandidates(readListings(),item,wanted,count,marketRates(),Date.now(),4).rows
+ if($('combatBase').value!=='')sources.push({id:'base',label:'白底重做 · '+item.base,item:create(item.base,item.level),price:+$('combatBase').value*prices[6],finished:false})
  const result=await runPlanning('next',{...planningPayload(context),goals:wanted,need:count,item,sources,instill,currentSale:sale.price,valuations:valuationQuery(quotes)},'正在計算下一步…')
  // 計算期間換了裝備、目標或分頁時，丟棄舊結果。
  if(!result||!combatStash||combatId!==plan.id||current()!==item)return
@@ -371,11 +371,11 @@ $('craftPlanLoad').onclick=combatSafe(()=>{
  loadItem(snapshotItem(craftCurrentItem(plan)))
  goals=plan.goals.map(goal=>({...goal}))
  need=plan.need
- locked=craftActiveLocks(plan,current())
+ locked=craftActiveLocks(plan,current()).filter(m=>!m.abyssMark)
  historyLocks[0]=[...locked]
  $('originalCost').value=plan.basePaid??''
  $('priorCost').value=totals.unknown?'':totals.crafting
  render()
  $('calc').click()
- if(locked.length<plan.locked.length)msg('部分原保留詞綴已變動，請核對目前的保留條件。')
+ if(locked.length<plan.locked.length)msg('部分原保留詞綴已變動，請重新點選保留。')
 })

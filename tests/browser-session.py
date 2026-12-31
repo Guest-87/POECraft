@@ -46,7 +46,7 @@ with sync_playwright() as pw:
  p.fill('#rebuild','');p.evaluate("$('swapBasePrice').value='0.07'")
  assert p.evaluate('planningContext().rebuildD')==0.07
 
- # 模擬兩步並鎖定、輸入手動價格後重開。
+ # 模擬兩步並保留、輸入手動價格後重開。
  p.click('#sim');p.click('#apply');p.click('#apply');p.locator('[data-lock="0"]').click()
  p.evaluate("()=>{$('config').showModal()}")
  p.fill('#price6','800');p.fill('#price5','33')

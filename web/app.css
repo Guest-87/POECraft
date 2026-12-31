@@ -320,6 +320,10 @@ main:not(.route-planning) #calc{grid-column:1/-1}
 #gear .mark-selected{border-color:#d1ae66;background:#382815}
 #gear .marked{background:#301c1c;border:1px solid #78423a;color:#e99a83}
 #gear .marked span{color:#e99a83}
+/* 保留只在模擬有效，用亮青色與紅色的熔爐標記、一般的破裂詞綴區分。 */
+#gear .kept{background:#0d2b2d;border:2px solid #35dcd0;border-radius:3px;box-shadow:0 0 6px #35dcd066}
+#gear .kept span{color:#a9f5ee}
+#gear .kept button{color:#0d2b2d;background:#35dcd0;border-color:#35dcd0}
 #reforgeBench{width:100%;margin-top:12px}
 
 header button,h2,h3,.currency-title,#baseList button,#tools button,.band{font-family:var(--game-heading)}

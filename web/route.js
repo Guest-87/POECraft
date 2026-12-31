@@ -46,7 +46,7 @@ function resetRouteView(){
  box.replaceChildren();$('routeItem').replaceChildren()
  if(plannerMode==='route'&&historyItems.length){
   // 起始裝備固定在頁面最上方，結果只留在按鈕下方。
-  $('routeItem').innerHTML=routeItemCard(current(),'起始裝備')
+  $('routeItem').innerHTML=routeItemCard(current(),'起始裝備')+(locked.length?'<p class="route-hint" data-keep-note>'+esc(keepNote)+'</p>':'')
   box.innerHTML='<p class="route-hint">新增目標詞綴後，按「產生製作路線」。關閉通貨預算時，即使缺少行情也可規劃。</p>'
  }
 }
@@ -104,6 +104,7 @@ function routeUsageList(usage){
 }
 
 function routeStepCard(step,index,quantities,complete){
+ const risk=targetRiskText(step.before,step.items||[],goals)
  const localLoop=step.recovery!=null?(1-step.p)*(step.recoverP??1):0
  const average=1/(1-localLoop)
  const materials=step.items||[]
@@ -119,6 +120,7 @@ function routeStepCard(step,index,quantities,complete){
   '<div class="route-step-metrics">'+(initialCost?'<span>單次材料費 <b>'+esc(initialCost)+'</b></span>':'')+'<span>命中率 <b>'+pct(step.p)+'</b></span><span>到達本步後平均 <b>'+formatQuantity(average)+' 次</b></span><span>'+(complete?'達標流程':'每輪')+'平均 <b>'+formatQuantity(quantities.attempts)+' 次</b></span><span>原地補救重試 <b>'+formatQuantity(quantities.retries)+' 次</b></span></div>'+
   stepNotesHtml(materials,step.label||'')+'<h4>預估通貨用量</h4>'+routeUsageList(quantities.usage)+
   routeComparison(step.before,step.after,'操作前','命中後代表狀態')+
+  (risk?'<p class="warn" data-target-risk>'+esc(risk)+'</p>':'')+
   '<div class="route-failure"><b>失敗處理</b><p>'+esc(failure)+'</p>'+details.map(text=>'<p>'+esc(text)+'</p>').join('')+
   (step.reroll?'<p>首次揭露命中 '+pct(step.reroll.firstP)+'，失敗才消耗重骰'+(echoCost?'（'+esc(echoCost)+'）':'')+'。</p>':'')+
   (recoveryCost&&step.recoveryItems?.length?'<p>每次補救材料費 '+esc(recoveryCost)+'。</p>':'')+'</div></article>'

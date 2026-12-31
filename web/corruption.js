@@ -38,12 +38,12 @@ function corruptionChoices(i,withOmen=false){
  if(caster&&quality.amount<=23)choices.push(...qualityChoices().filter(c=>c.effect!=='品質變為 '+quality.amount+'%'))
  if(jewel&&i.rarity===2){
   const cap=Math.max(rareCap(i,'prefix'),rareCap(i,'suffix'),count(i,'prefix'),count(i,'suffix'))+1
-  const additions=pool(i,cap),removable=i.mods.map((m,n)=>({m,n})).filter(({m})=>!m.fractured)
+  const additions=pool(i,cap),removable=i.mods.map((m,n)=>({m,n})).filter(({m})=>!isFixed(m))
   if(additions.length)choices.push(scenario('新增一條詞綴（可超過一般上限）',rng=>roll(i,3,additions,rng),'','special'))
   if(removable.length)choices.push(scenario('移除一條詞綴',rng=>{
    const {n}=removable[Math.floor(rng()*removable.length)]
    return {...i,mods:i.mods.filter((_,index)=>index!==n)}
-  },typeof locked!=='undefined'&&locked.length?'可能移除保留詞綴，請先解除保留':'','special'))
+  },'','special'))
  }
  for(const enchant of enchantRows(i)){
   choices.push(scenario('附魔：'+enchantRange(enchant),rng=>({...i,corruptionEnchants:[rollEnchant(enchant,rng)]}),'','enchant',{enchant}))
@@ -53,24 +53,24 @@ function corruptionChoices(i,withOmen=false){
   choices.push(scenario('增加一個插槽（可以超過一般上限）',()=>withSocketSlots(i,[...sockets,null]),sockets===null?'插槽內容待確認':'','special'))
  }
  // 混沌石式移除再新增，連續 1～3 次；後一次可能換掉前一次新增的詞綴。
- if(i.rarity>0&&i.mods.some(m=>!m.fractured))for(let count=1;count<=corruptionMaxRerolls;count++){
+ if(i.rarity>0&&i.mods.some(m=>!isFixed(m)))for(let count=1;count<=corruptionMaxRerolls;count++){
   choices.push(scenario('重新抽選詞綴 '+count+' 次',rng=>{
    let next=i
    for(let n=0;n<count;n++){
-    const eligible=next.mods.filter(m=>!m.fractured),removed=eligible[Math.floor(rng()*eligible.length)]
+    const eligible=next.mods.filter(m=>!isFixed(m)),removed=eligible[Math.floor(rng()*eligible.length)]
     next={...next,mods:next.mods.filter(m=>m!==removed)}
     const options=pool(next,i.rarity===2?rareCap(i):1)
     if(!options.length)throw Error('此情境沒有完整合法替換詞綴')
     next=roll(next,i.rarity===2?3:1,options,rng)
    }
    return next
-  },typeof locked!=='undefined'&&locked.length?'可能移除保留詞綴，請先解除保留':'','reroll'))
+  },'','reroll'))
  }
  return choices
 }
 function corruptionLottery(i,withOmen=false){
  const choices=corruptionChoices(i,withOmen)
- const blocked=choices.find(choice=>choice.reason&&(choice.reason.includes('保留')||choice.reason.includes('插槽內容')))
+ const blocked=choices.find(choice=>choice.reason?.includes('插槽內容'))
  if(blocked)return {rows:[],reason:blocked.reason}
  const rows=corruptionOdds(choices,withOmen)
  return {rows,reason:rows.length?'':choices[0]?.reason||'沒有完整的汙染候選'}
@@ -157,9 +157,8 @@ function architectChoice(i){
 function sacrificeChoice(i){
  const name=sacrificeOrb(i),rows=enchantRows(i)
  const upgrades=enchantsOf(i).map((e,index)=>({index,row:!e.upgraded&&rows.some(r=>r.id===e.id)?upgradedEnchant(rows.find(r=>r.id===e.id)):null})).filter(x=>x.row)
- const removable=i.mods.filter(m=>!m.fractured)
- const reason=vaalState(i)||(i.rarity!==2?'需要稀有裝備':!enchantsOf(i).length?'需要已辨識的汙染附魔':!upgrades.length?'汙染附魔已升級或沒有升級版':!removable.length?'沒有可移除的詞綴':i.mods.some(m=>!m.key)?'有未辨識詞綴，無法計算移除機率':
-  typeof locked!=='undefined'&&removable.some(m=>locked.includes(m))?'可能移除保留詞綴，請先解除保留':'')
+ const removable=i.mods.filter(m=>!isFixed(m))
+ const reason=vaalState(i)||(i.rarity!==2?'需要稀有裝備':!enchantsOf(i).length?'需要已辨識的汙染附魔':!upgrades.length?'汙染附魔已升級或沒有升級版':!removable.length?nothingLeft(i,'沒有可移除的詞綴'):i.mods.some(m=>!m.key)?'有未辨識詞綴，無法計算移除機率':'')
  return {name,effect:'升級一條汙染附魔，並隨機移除一條詞綴',reason,hint:'移除對象與升級對象皆以平均機率估計，破裂詞綴視為不可移除。',
   notes:averageRows(removable).map(m=>({text:'移除 '+m.text,p:m.p})),
   outcomes:reason?[]:averageRows(upgrades).map(({index,row,p})=>({effect:'升級為：'+enchantRange(row),p,run:rng=>{
@@ -169,14 +168,16 @@ function sacrificeChoice(i){
 }
 function siphonChoice(i){
  const slug=baseMap[i.base],families=allFamilies(i)
- const known=i.mods.map(mod=>{
+ const mutable=i.mods.filter(m=>!m.kept),known=mutable.map(mod=>{
   const family=families.find(f=>f.key===mod.key),tier=family?.tiers.find(t=>t.displayTier===mod.tier)
   return tier&&(mod.values?.length||!ranges(tier).length)?{mod,family,tier,lower:family.tiers.find(t=>t.displayTier===mod.tier+1)}:null
  })
- const reason=vaalState(i)||(slug==='Belts'?'腰帶是否適用尚待核對':!/^(Rings|Amulets)$/.test(slug)||i.rarity!==2?'需要稀有戒指或項鍊':!i.mods.length?'沒有詞綴':known.some(k=>!k)?'需要所有詞綴的確定階級':'')
+ const reason=vaalState(i)||(slug==='Belts'?'腰帶是否適用尚待核對':!/^(Rings|Amulets)$/.test(slug)||i.rarity!==2?'需要稀有戒指或項鍊':!mutable.length?nothingLeft(i,'沒有詞綴'):known.some(k=>!k)?'需要所有詞綴的確定階級':'')
  const text=(x,tier,values)=>{const template=tier.template||catalogTemplates(slug,x.family,tier)[0];return template?template.replace(/\{(\d+)\}/g,(_,n)=>String(values[n])):describe(x.family,values)}
  return {name:siphoner,effect:'達到擊殺門檻後，隨機一條詞綴降一階，其餘詞綴提高數值',reason,hint:'擊殺門檻未公布。降階對象與提高後的數值以平均機率估計；已是最低階時留在該階重骰。',
-  outcomes:reason?[]:averageRows(known).map((target,index)=>({effect:'降階：'+i.mods[index].text,p:target.p,run:rng=>({...i,mods:known.map((x,n)=>{
+  outcomes:reason?[]:averageRows(known).map((target,index)=>({effect:'降階：'+target.mod.text,p:target.p,run:rng=>({...i,mods:i.mods.map(mod=>{
+   const n=mutable.indexOf(mod),x=known[n]
+   if(!x)return mod
    const tier=n===index&&x.lower||x.tier,bounds=ranges(tier)
    const values=bounds.map(([lo,hi],k)=>{
     const scale=10**Math.max(...[lo,hi].map(v=>(String(v).split('.')[1]||'').length)),old=x.mod.values[k]

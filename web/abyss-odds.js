@@ -18,10 +18,10 @@ function historicPlan(done,wanted,rates=abyssAssumptions.destroy,{jewel=null,cra
 }
 // 每條未揭露詞綴以三選一揭露，優先選取目標。一次模擬可得到所有條數的條件命中率。
 function putrefactionOdds(i,goals,need,samples=600,rng=Math.random){
- const counts=Math.min(6,totalRareCap(i)),hits=Array(counts).fill(0)
+ const counts=putrefactionLimit(i),hits=Array(counts).fill(0)
  const families=allFamilies(i),goalIds=new Set(goals.map(g=>families.find(f=>f.key===g.key)?.id))
  for(let n=0;n<samples;n++){
-  let next={...i,mods:[]}
+  let next={...i,mods:keptMods(i)}
   for(let k=0;k<counts;k++){
    const offers=putrefactionOffers(next,rng)
    if(!offers.length)break

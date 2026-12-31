@@ -96,7 +96,7 @@ function desecrationBranches(i,side,ancient=false,variant=null){
   return [{item,removed:marker,p:1,side:marker.side,boosted:true,rows:ribPool(item,marker.side,ancient,true,variant)}]
  }
  if(i.mods.length<totalRareCap(i))return [{item:i,p:1,rows:ribPool(i,side,ancient,false,variant)}].filter(b=>b.rows.length)
- const removable=i.mods.filter(m=>!m.fractured&&(!side||side===m.side))
+ const removable=i.mods.filter(m=>!isFixed(m)&&(!side||side===m.side))
  return removable.map(mod=>{
   const item={...i,mods:i.mods.filter(m=>m!==mod)}
   return {item,removed:mod,p:1/removable.length,rows:ribPool(item,side,ancient,false,variant)}
@@ -118,9 +118,11 @@ function putrefactionOffers(i,rng=Math.random){
 function finishPutrefaction(i){
  return {...i,corrupted:true,block:'腐敗之兆 · 已汙染',extra:[...i.extra,'已汙染']}
 }
+// 保留的詞綴占用位置，其餘才由褻瀆詞綴取代。
+const putrefactionLimit=i=>Math.max(0,Math.min(6,totalRareCap(i)-keptMods(i).length))
 function putrefaction(i,count,rng=Math.random){
- if(i.block||!supportsReveal(i)||i.rarity!==2||i.mods.some(m=>m.fractured||m.forgemark||m.desecrated)||!Number.isInteger(count)||count<1||count>Math.min(6,totalRareCap(i)))throw Error('此裝備無法模擬腐敗之兆')
- let next={...i,mods:[]}
+ if(i.block||!supportsReveal(i)||i.rarity!==2||i.mods.some(m=>m.fractured||m.forgemark||m.desecrated)||!Number.isInteger(count)||count<1||count>putrefactionLimit(i))throw Error('此裝備無法模擬腐敗之兆')
+ let next={...i,mods:keptMods(i)}
  for(let n=0;n<count;n++){
   const prepared={...next,mods:next.mods.map(m=>({...m,desecrated:false}))}
   const rows=ribPool(prepared,null)

@@ -14,8 +14,14 @@ function stepButton(title,items,fn){
 }
 function commitStep(next,items,label=null,nextSelection=null){
  if(items.some(n=>!names.includes(n)))throw Error('查無工藝材料')
- const kept=locked.map(m=>next.mods.find(x=>x===m||x.original===m))
- if(kept.some(m=>!m))throw Error('無法保留指定詞綴')
+ // 保留標記不寫進紀錄，另外記在 locked。
+ const kept=[],mods=next.mods.map(m=>{
+  const {kept:flag,...plain}=m,own=flag?plain:m
+  if(flag||locked.includes(m))kept.push(own)
+  return own
+ })
+ if(kept.length!==locked.length)throw Error('無法保留指定詞綴')
+ next={...next,mods}
  locked=kept
  clearPick()
  selection=nextSelection
@@ -32,21 +38,22 @@ function refreshCraftAnalysis(){
 function wellStep(i,side,ancient,reason,material=boneFor(i,ancient)){
  const items=count(i,opposite(side))===rareCap(i,opposite(side))?[]:[omen(side,'死靈術')]
  items.push(material)
- return stepButton(reason,items,()=>openWell(i,side,ancient,[...items]))
+ return stepButton(reason,items,()=>openWell(simItem(),side,ancient,[...items]))
 }
 // 腐敗之兆的每條未揭露詞綴依序三選一。全部揭露後才套用並計入材料。
 function openPutrefaction(i,count,items){
- let next={...i,mods:[]}
+ let next={...i,mods:keptMods(i)}
+ const start=next.mods.length
  const draw=()=>{
   const offers=putrefactionOffers(next)
   if(!offers.length)throw Error('沒有足夠合法褻瀆詞綴')
-  $('well').querySelector('p').textContent='腐敗之兆：第 '+(next.mods.length+1)+'／'+count+' 條。條數及三選一分布為估計。'
+  $('well').querySelector('p').textContent='腐敗之兆：第 '+(next.mods.length-start+1)+'／'+count+' 條。條數及三選一分布為估計。'
   $('offers').replaceChildren(...offers.map(mod=>{
    const b=document.createElement('button')
    b.textContent=mod.text+(goals.some(g=>matches({mods:[mod]},g))?'　✓ 命中目標':'')
    b.onclick=safe(()=>{
     next={...next,mods:[...next.mods,mod]}
-    if(next.mods.length<count)return draw()
+    if(next.mods.length-start<count)return draw()
     $('well').close();commitStep(finishPutrefaction(next),items)
    })
    return b
@@ -59,7 +66,7 @@ function openPutrefaction(i,count,items){
 }
 function openWell(i,side,ancient,items,variant=null){
   const branches=desecrationBranches(i,side,ancient,variant)
-  if(!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed)))throw Error('褻瀆無合法結果或可能移除保留詞綴')
+  if(!branches.length||branches.some(b=>!b.rows.length))throw Error(nothingLeft(i,'褻瀆沒有合法結果'))
   let sample=Math.random()
   const prepared=branches.find(branch=>(sample-=branch.p)<0)||branches.at(-1)
   let rerolled=false
@@ -122,6 +129,13 @@ function collapseGuideBranches(){
 }
 async function buildGuide(goals,need){
  const i=current(),box=$('guideSteps')
+ // 機率依遊戲規則計算；實際執行的模擬步驟才套用保留。
+ const simulate=run=>{const sim=simItem();return run(sim,mod=>sim.mods[i.mods.indexOf(mod)])}
+ const reforge=marks=>simulate((sim,own)=>{
+  const chosen=marks.map(mark=>({...mark,mod:own(mark.mod)}))
+  if(chosen.some(mark=>mark.mod.kept))throw Error('要重鑄的詞綴已保留，請先取消保留')
+  return forgeRoll(sim,chosen)
+ })
  steps=[]
  box.replaceChildren()
  const say=(s,warning=false,target=box)=>{
@@ -137,6 +151,7 @@ async function buildGuide(goals,need){
  if(socketPoolWarning(i))return say(socketPoolWarning(i),true)
  if(pendingForgeMarks(i).length)return say('已有熔爐標記，請回做裝模擬使用重鑄台。',true)
  if(!goals.length)return say('請先新增目標詞綴。要找深淵專屬詞，請選清單下方「褻瀆」項目。')
+ if(locked.length)say(keepNote+'按下步驟模擬時，保留的詞綴不會變動。')
  const context=planningContext()
  if(context.limit==null)return say('預算開關已開啟，請設定預算及所選通貨匯率。')
  const notes=document.createElement('details')
@@ -158,7 +173,7 @@ async function buildGuide(goals,need){
  for(const route of advanced.routes)if(route.targetIndex>=0)route.target=i.mods[route.targetIndex]
  const fracture=fractureAnalysis(i)
  note('破裂準備 · 先做好目標詞，再補至四條可破裂詞，建議在褻瀆前破裂。可破裂 '+fracture.eligible.length+' 條，褻瀆 '+i.mods.filter(m=>m.desecrated).length+' 條。'+(fracture.reason||'命中後再做其他詞，失敗無法復原。'))
- if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart&&!locked.length?'請換底重做。':'保留原裝備，不能重試。'),true)
+ if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart?'請換底重做。':'保留原裝備，不能重試。'),true)
  if(!done){
   note('依裝備狀態搜尋，不限制成功步驟數，安全清除錯詞可在原裝備各步重試。'+(result.truncated?'部分候選達到搜尋或驗算上限。':'')+(context.priced?'':'依期望通貨用量比較。')+(rebuild==null?'其他失敗即停。':'其他失敗換底。'))
   if(context.needsBase)say('未填換底費用，以下只計算單輪，不含換底重做。請在「價格設定」填寫，確定免費才填 0。',true)
@@ -177,7 +192,7 @@ async function buildGuide(goals,need){
    add('<details class="card"><summary>各步預估用量</summary>'+quantities.steps.map((step,index)=>'<p>第 '+(index+1)+' 步 · '+esc(best.path[index].label.split('；')[0])+' · 平均 '+formatQuantity(step.attempts)+' 次，原地重試 '+formatQuantity(step.retries)+' 次<br>'+esc(step.usage.map(([name,count])=>materialLabel(name)+' × '+formatQuantity(count)).join('、'))+'</p>').join('')+'</details>')
    const firstStep=best.path[0]
    const marks=firstStep.forge?.map(mark=>({...mark,mod:i.mods[firstStep.before.mods.indexOf(mark.mod)]}))
-   if(marks?.every(mark=>mark.mod))add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterial(i,m)),()=>commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterial(i,m)))))
+   if(marks?.every(mark=>mark.mod))add(stepButton('模擬標記並重鑄（不可逆破裂）',marks.map(m=>forgeMaterial(i,m)),()=>commitStep(reforge(marks),marks.map(m=>forgeMaterial(i,m)))))
    else{
     const first=best.path[0],currency=first.items.at(-1)
     const a=coins.findIndex(coin=>currency===coin||grades.some(g=>currency===g+coin))
@@ -200,25 +215,28 @@ async function buildGuide(goals,need){
  for(const route of advanced.routes){
   const estimate=expense(route.materials)
   const expected=context.priced&&route.expected!=null?divineMoney(route.expected):null
-  add('<div class="card"><b>'+esc(route.title)+'</b><br>'+esc(route.materials.map(materialLabel).join('＋'))+'<br>目前分支成功率 '+(route.p==null?'待資料':pct(route.p))+(estimate?'　單次 '+esc(estimate):'')+(expected?'　期望 '+esc(expected):'')+(context.enabled&&route.within!=null?'　預算內 '+pct(route.within):'')+(route.risk?'　保留詞移除風險 '+pct(route.risk):'')+(route.stop?'<br><small>'+esc(route.stop)+'</small>':'')+'</div>')
+  add('<div class="card"><b>'+esc(route.title)+'</b><br>'+esc(route.materials.map(materialLabel).join('＋'))+'<br>目前分支成功率 '+(route.p==null?'待資料':pct(route.p))+(estimate?'　單次 '+esc(estimate):'')+(expected?'　期望 '+esc(expected):'')+(context.enabled&&route.within!=null?'　預算內 '+pct(route.within):'')+esc(targetRiskText(i,route.materials,goals,'　'))+(route.stop?'<br><small>'+esc(route.stop)+'</small>':'')+'</div>')
   if(route.kind==='fracture')say('未命中 '+pct(1-route.p)+'。破裂到其他詞綴時不可再破裂。')
   if(context.enabled&&route.cost>limit){say('超過預算，停止。',true);continue}
-  if(route.kind==='essence'&&!route.risk)add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyEssence(i,route.rule,route.side,locked),route.materials)))
-  if(route.kind==='fracture')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(applyFracture(i,route.target),route.materials)))
+  if(route.kind==='essence')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(simulate(sim=>applyEssence(sim,route.rule,route.side)),route.materials)))
+  if(route.kind==='fracture')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(simulate((sim,own)=>applyFracture(sim,own(route.target))),route.materials)))
   if(route.kind==='exalt')add(stepButton('執行 · '+route.title,route.materials,()=>commitStep(roll(i,3,directed(i,grade)),route.materials)))
  }
  if(bone){
   say('目前褻瀆詞綴　'+bone.text+'。再次褻瀆前，先決定是否保留。')
-  if(!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g))){
-   add(stepButton('移除暫用詞，保留其他詞綴',cleanup,()=>commitStep({...i,mods:i.mods.filter(m=>m!==bone)},cleanup)))
-  }else say('褻瀆詞綴已達成目標或已鎖定，不建議移除。')
+  if(!goals.some(g=>matches({mods:[bone]},g))){
+   add(stepButton('移除暫用詞，保留其他詞綴',cleanup,()=>{
+    if(locked.includes(bone))throw Error('這條詞綴已保留，請先取消保留')
+    commitStep({...i,mods:i.mods.filter(m=>m!==bone)},cleanup)
+   }))
+  }else say('褻瀆詞綴已達成目標，不建議移除。')
  }
  for(const kind of ['divine','blessed','sanctify']){
-  const analysis=numericAnalysis(i,kind,locked)
+  const analysis=numericAnalysis(i,kind)
   if(analysis.reason||kind==='blessed'&&!analysis.implicit.length)continue
   const items=kind==='divine'?['神聖石']:[kind==='blessed'?'祝福之兆':'聖化之兆','神聖石']
-  const branches=numericGoalBranches(i,goals,kind,locked),p=branches.filter(b=>achieved(b.item,goals,need)).reduce((sum,b)=>sum+b.p,0)
-  add(stepButton('模擬 '+items.join('＋')+(kind==='blessed'?' · 固定詞綴':p?' · 達標 '+pct(p):' · 數值重骰'),items,()=>commitStep(applyNumeric(i,kind,locked),items)))
+  const branches=numericGoalBranches(i,goals,kind),p=branches.filter(b=>achieved(b.item,goals,need)).reduce((sum,b)=>sum+b.p,0)
+  add(stepButton('模擬 '+items.join('＋')+(kind==='blessed'?' · 固定詞綴':p?' · 達標 '+pct(p):' · 數值重骰'),items,()=>commitStep(applyNumeric(simItem(),kind),items)))
  }
  for(const prep of catalystPreparations(i,goals))add(stepButton('模擬 '+prep.label,prep.items,()=>commitStep(prep.next,prep.items)))
  if(qualityState(i).tag&&qualityState(i).amount){
@@ -231,9 +249,9 @@ async function buildGuide(goals,need){
  }
  const liquids=essenceRulesFor(i).filter(r=>r.liquid)
  for(const rule of liquids.filter((r,n)=>liquids.findIndex(x=>x.name===r.name)===n)){
-  const branches=liquidGoalBranches(i,rule,goals,locked)
+  const branches=liquidGoalBranches(i,rule,goals)
   const p=branches.filter(b=>achieved(b.next,goals,need)).reduce((sum,b)=>sum+b.p,0)
-  if(branches.length&&p)add(stepButton('模擬 '+rule.name+' · 達標 '+pct(p)+'（估計）',[rule.name],()=>commitStep(applyEssence(i,rule.id,null,locked),[rule.name])))
+  if(branches.length&&p)add(stepButton('模擬 '+rule.name+' · 達標 '+pct(p)+'（估計）',[rule.name],()=>commitStep(applyEssence(simItem(),rule.id),[rule.name])))
  }
  if(done)return say('已達標，停止追加通貨。')
  const pending=goals.filter(g=>!matches(i,g))
@@ -242,7 +260,11 @@ async function buildGuide(goals,need){
   return say('一般褻瀆只允許一條褻瀆詞綴。請減少必要目標。',true)
  if(magicOnly(baseMap[i.base])){
   say('藥劑與護符最多一前一後，僅比較合法魔法工藝。')
-  for(const a of actions(i)){const opts=outcomes(i,a,grade);if(opts.length&&!opts.some(o=>locked.includes(i.mods[o.remove])))add(stepButton('模擬 '+names[coinIndex(a)],[names[coinIndex(a)]],()=>commitStep(roll(i,a,opts),[names[coinIndex(a)]])))}
+  for(const a of actions(i)){const opts=outcomes(i,a,grade);if(opts.length)add(stepButton('模擬 '+names[coinIndex(a)],[names[coinIndex(a)]],()=>{
+   const sim=simItem(),rows=outcomes(sim,a,grade)
+   if(!rows.length)throw Error(nothingLeft(sim,'沒有可用結果'))
+   commitStep(roll(sim,a,rows),[names[coinIndex(a)]])
+  }))}
   return
  }
  if(i.rarity<2){
@@ -253,9 +275,9 @@ async function buildGuide(goals,need){
  }
  if(supportsReveal(i)&&i.mods.length===totalRareCap(i))say('詞綴已滿。直接褻瀆可能移除現有詞綴，先評估騰出空位。',true)
  if(!i.mods.some(m=>m.fractured)){
-  const junk=i.mods.filter(m=>!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))
+  const junk=i.mods.filter(m=>!goals.some(g=>matches({mods:[m]},g)))
   const choices=junk.flatMap(mod=>forgeMarks(i,mod).filter(mark=>{
-   const prepared=forgePreparation(i,[mark],locked)
+   const prepared=forgePreparation(i,[mark])
    return prepared&&forgePool(prepared,mark).length
   }))
   if(choices.length){
@@ -278,12 +300,12 @@ async function buildGuide(goals,need){
    const selected=()=>controls.filter(x=>x.select.value!=='').map(x=>x.available[Number(x.select.value)])
    function refresh(){
     const marks=selected(),items=marks.map(m=>forgeMaterial(i,m))
-    button.disabled=!forgePreparation(i,marks,locked)
+    button.disabled=!forgePreparation(i,marks)
     const quote=expense(items)
     button.textContent=marks.length?'重鑄 '+marks.length+' 條'+(quote?' · '+quote:''):'選擇要重鑄的詞綴'
    }
    for(const {select} of controls)select.onchange=refresh
-   button.onclick=safe(()=>{const marks=selected();commitStep(forgeRoll(i,marks,locked),marks.map(m=>forgeMaterial(i,m)))})
+   button.onclick=safe(()=>{const marks=selected();commitStep(reforge(marks),marks.map(m=>forgeMaterial(i,m)))})
    panel.append(button);box.append(panel);refresh()
   }
  }
@@ -293,19 +315,20 @@ async function buildGuide(goals,need){
   const existing=i.mods.find(m=>m.id===f.id)
   add('<h3>'+esc(g.title)+'<small>'+sideName[s]+'</small></h3>')
   if(f.essenceOnly){say('此專屬精髓目標可使用上方精髓操作，無一般詞綴階級。');continue}
-  if(f.blood){say('血鍛專屬目標，使用 '+bloodMarks(i,null,f).map(m=>forgeMaterial(i,m)).join('／')+' 替換未鎖定後綴，再重鑄。結果不可逆。');continue}
+  if(f.blood){say('血鍛專屬目標，使用 '+bloodMarks(i,null,f).map(m=>forgeMaterial(i,m)).join('／')+' 替換一條後綴，再重鑄。結果不可逆。');continue}
   if(!f.tiers.some(t=>t.ilvlReq<=i.level&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)){
    say('物品等級或數值限制使此目標無法達成。',true);continue
   }
   if(existing||count(i,s)===rareCap(i,s)){
    say(existing?'同組已被「'+existing.text+'」占用，不能再新增。請先核對現有階級。':sideName[s]+'已滿，必須先騰出位置。',true)
-   const rem=removal(i,s,locked,existing)
-   if(!rem){say('此側有必留詞，排除隨機移除。');continue}
+   const rem=removal(i,s,[],existing)
+   if(!rem){say('此側的詞綴無法移除。');continue}
    if(bone?.side===s){say('先處理上方褻瀆詞綴。');continue}
    const items=[omen(s,'廢止'),'無效石']
    say('隨機移除其中一條　'+rem.candidates.map(m=>m.text).join('、')+(existing?'。移除同組詞的估計機率 '+pct(rem.p):''),true)
    add(stepButton('模擬移除一條'+sideName[s],items,()=>{
-    const m=rem.candidates[Math.floor(Math.random()*rem.candidates.length)]
+    const open=rem.candidates.filter(m=>!locked.includes(m)),m=open[Math.floor(Math.random()*open.length)]
+    if(!m)throw Error('除了保留的詞綴，沒有可以變動的詞綴')
     commitStep({...i,mods:i.mods.filter(x=>x!==m)},items)
    }))
    continue

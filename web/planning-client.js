@@ -47,5 +47,6 @@ function runPlanning(kind,payload,message){
  })
 }
 function planningPayload(context=planningContext()){
- return {item:current(),goals,need,locked,context,divine:prices[6],restart,grade}
+ // 「保留」只影響模擬，不傳給規劃，以免機率與成本比遊戲好看。
+ return {item:current(),goals,need,locked:[],context,divine:prices[6],restart,grade}
 }

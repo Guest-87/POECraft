@@ -38,7 +38,7 @@ function restoreSession(){
  try{
   loadItem(saved.items.at(-1))
   historyItems=saved.items.map((item,n)=>n===saved.items.length-1?current():item)
-  historyLocks=saved.locks.map((list,n)=>list.map(k=>historyItems[n].mods[k]).filter(Boolean))
+  historyLocks=saved.locks.map((list,n)=>list.map(k=>historyItems[n].mods[k]).filter(m=>m&&!m.abyssMark))
   log=saved.steps.map(list=>list.map(name=>names.indexOf(name)).filter(k=>k>=0))
   locked=[...historyLocks.at(-1)]
   const known=new Set(goalFamilies(current()).map(f=>f.key))

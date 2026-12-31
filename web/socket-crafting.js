@@ -287,7 +287,7 @@ function chaosScale(fire){
 function aldurConversion(item,socket){
  const target=aldurElements[socket],changes=[]
  if(item.rarity!==2)return {reason:'需要稀有武器',changes}
- for(const mod of item.mods){
+ for(const mod of item.mods.filter(m=>!m.kept)){
   const family=allFamilies(item).find(f=>f.key===mod.key),from=family&&elementOf(family)
   if(!from||from===target)continue
   const tier=family.tiers.find(t=>t.displayTier===mod.tier)
