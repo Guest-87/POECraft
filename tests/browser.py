@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  p.locator('#pickList button').filter(has_text='烏特雷的星空').click()
  p.click('#apply')
  assert '烏特雷的星空' in p.inner_text('#gear')
- assert '等機率' in p.inner_text('#sum')
+ assert '平均機率' in p.inner_text('#sum')
  p.evaluate("""()=>{
   const rows=outcomes(current(),3)
   const index=rows.findIndex(o=>o.f.key==='chronomancy|ChronomancyCooldown'&&o.t.displayTier===1)

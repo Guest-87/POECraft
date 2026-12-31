@@ -41,12 +41,6 @@ function selectFinishing(){selection={kind:'finishing',mode:'divine',name:'神�
 function selectAlchemy(){selection=alchemyChoices(current())[0];render()}
 function selectCorruption(){selection={kind:'corruption',name:'瓦爾寶珠'};render()}
 function selectDirect(kind,name){selection={kind,name,mode:null};render()}
-function baseSocketLimit(base){
- const type=baseMap[base]||''
- if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave|Talisman/i.test(type))return 2
- if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Sceptre|Trap|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
- return 0
-}
 function emptySocketCount(i){
  const slots=socketSlots(i)
  return slots===null?null:slots.filter(s=>!s).length

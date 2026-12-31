@@ -363,3 +363,84 @@ function previewSocketedJewel(item,jewel){
  const socketedJewel=jewel?{base:jewel.base,name:jewel.name,mods:jewel.mods.map(mod=>({...mod}))}:null
  return {...item,socketedJewel,extra:[...extra,'珠寶插槽：'+(jewel?(jewel.name||jewel.base):'空')]}
 }
+
+function baseSocketLimit(base){
+ const type=baseMap[base]||''
+ if(/Body.Armour|Bow|Crossbow|Two.Hand|Staff|Stave|Talisman/i.test(type))return 2
+ if(/Boots|Helmet|Gloves|Shield|Focus|Foci|Targes|Bucklers|Wand|Sceptre|Trap|Spear|Sword|Axe|Mace|Dagger|Claw|Flail/i.test(type))return 1
+ return 0
+}
+
+// 規劃用：這件裝備鑲入指定符文需要的材料與鑲後狀態。插槽綁定的符文鑲上後不能取下或替換。
+// https://poe2db.tw/tw/Socket-bound_Augments
+function socketOption(item,id){
+ const rule=globalThis.SOCKETABLES?.pools?.[baseMap[item.base]]?.[id],slots=socketSlots(item)
+ if(!rule||!slots||item.block||item.jewelSocket||hasSocketAugment(item,id))return null
+ const rune={id,...SOCKETABLES.items[id],...rule}
+ let index=slots.indexOf(null),items=[rune.name],replaced=null
+ if(index<0&&slots.length<baseSocketLimit(item.base)){index=slots.length;items=['巧匠石',rune.name]}
+ else if(index<0){index=slots.findIndex(s=>s?.id&&!s.bound);replaced=slots[index]?.name}
+ if(index<0)return null
+ return {id,name:rune.name,items,replaced,apply:next=>{
+  const updated=[...socketSlots(next)]
+  updated[index]=rune
+  return withSocketSlots(next,updated)
+ }}
+}
+// 目標選單與規劃共用：尚未鑲嵌也列出該部位符文才能洗出的詞綴。
+const slotClassPools=item=>classSocketPools.filter(p=>p.slot.test(baseMap[item.base]||'')&&globalThis.SOCKETABLES?.pools?.[baseMap[item.base]]?.[p.socket])
+function runeForGoal(item,key){
+ const found=slotClassPools(item).find(p=>socketFamilies({...item,sockets:[],extra:[],importingPools:[p.socket]}).some(f=>f.key===key))
+ return found?{id:found.socket,name:SOCKETABLES.items[found.socket].name,label:found.label}:key.startsWith('aldur|')?{id:'Betrayal_of_Aldur',name:SOCKETABLES.items.Betrayal_of_Aldur.name,label:'轉化'}:null
+}
+// 目標需要的符文。後綴目標超過容量時，加入可多一條後綴的瑟雷的凱旋。
+function plannedRunes(item,goals){
+ const ids=new Set()
+ for(const g of goals){
+  const rune=!matches(item,g)&&!g.instill&&!g.stat&&runeForGoal(item,g.key)
+  if(rune&&!rune.id.endsWith('_of_Aldur')&&!hasSocketAugment(item,rune.id))ids.add(rune.id)
+ }
+ if(!magicOnly(baseMap[item.base])&&goals.filter(g=>g.side==='suffix').length>rareCap(item,'suffix')&&socketOption(item,'Serles_Triumph'))ids.add('Serles_Triumph')
+ return [...ids]
+}
+const socketStateKey=item=>(socketSlots(item)||[]).map(s=>s?.id).filter(id=>id==='Serles_Triumph'||classSocketPools.some(p=>p.socket===id)).sort().join('+')
+
+const betrayalFamilyCache=new Map()
+function betrayalFamilies(item){
+ if(!globalThis.SOCKETABLES?.pools?.[baseMap[item.base]]?.Betrayal_of_Aldur)return []
+ if(!betrayalFamilyCache.has(item.base))betrayalFamilyCache.set(item.base,aldurImportFamilies({base:item.base,level:item.level,rarity:2,mods:[],extra:[],importingAldur:['Betrayal_of_Aldur']}))
+ return betrayalFamilyCache.get(item.base)
+}
+// 阿德爾只轉化鑲嵌當下的詞綴，所以先洗出其他元素的同階詞綴，最後再鑲。
+// 每個組合指定一種來源元素，實際上任一來源元素都可以，因此成本偏高估。
+function aldurVariants(item,goals,limit=6){
+ const natural=allFamilies(item),known=goalFamilies(item),result=[]
+ const element=f=>elementOf(f)||(familyTitle(f).includes('混沌')?'混沌':null)
+ for(const [socket,target] of Object.entries(aldurElements)){
+  const option=socketOption(item,socket)
+  if(!option)continue
+  let combos=[[]],usable=true
+  for(const g of goals){
+   const f=known.find(f=>f.key===g.key),from=f&&element(f)
+   if(!from){combos=combos.map(c=>[...c,g]);continue}
+   if(from!==target){usable=false;break}
+   const choices=natural.some(n=>n.key===g.key)||matches(item,g)?[g]:[]
+   if(!matches(item,g))for(const source of natural){
+    const x=elementOf(source)
+    if(!x||x===target||source.side!==f.side)continue
+    const pairs=source.tiers.map(t=>({t,to:elementEquivalent(item,source,t,x,target)})).filter(p=>p.to?.family.key===g.key&&(!g.tier||p.t.displayTier<=g.tier))
+    if(!pairs.length)continue
+    // 只採保證達標的階級。最高階仍不保證時，換算所需的原始數值。
+    const sure=pairs.filter(p=>(ranges(p.to.tier)[0]?.[0]??0)>=g.min).sort((a,b)=>b.t.displayTier-a.t.displayTier)[0]
+    const best=[...pairs].sort((a,b)=>a.t.displayTier-b.t.displayTier)[0],[a,b]=ranges(best.t)[0]||[0,0],[lo,hi]=ranges(best.to.tier)[0]||[0,0]
+    if(!sure&&hi<g.min)continue
+    choices.push({key:source.key,title:familyTitle(source).replace(/\n/g,' '),side:source.side,tier:(sure||best).t.displayTier,
+     min:sure?0:hi>lo?Math.ceil(a+(g.min-lo)/(hi-lo)*(b-a)):a,becomes:g})
+   }
+   if(!choices.length){usable=false;break}
+   combos=combos.flatMap(c=>choices.filter(x=>!c.some(y=>y.key===x.key)).map(x=>[...c,x])).slice(0,24)
+  }
+  if(usable)for(const list of combos)if(list.some(g=>g.becomes))result.push({option,target,goals:list})
+ }
+ return result.sort((a,b)=>b.goals.filter(g=>matches(item,g)).length-a.goals.filter(g=>matches(item,g)).length).slice(0,limit)
+}

@@ -15,9 +15,9 @@ function repairStateClass(item,goals){
  const low=item.mods.filter(m=>goals.some(g=>g.key===m.key&&!matches({mods:[m]},g))).map(m=>m.key).sort().join(',')
  // 由細到粗，尚未見過的狀態借用較粗分類的估計。
  return [
-  item.rarity+'|'+(quality.amount?quality.tag||'q':'')+'|'+parts.join(','),
-  [item.rarity,hits,low,count(item,'prefix'),count(item,'suffix')].join('|'),
-  [item.rarity,hits].join('|'),hits
+  item.rarity+'|'+socketKey(item)+'|'+(quality.amount?quality.tag||'q':'')+'|'+parts.join(','),
+  [item.rarity,socketKey(item),hits,low,count(item,'prefix'),count(item,'suffix')].join('|'),
+  [item.rarity,socketKey(item),hits].join('|'),hits
  ]
 }
 

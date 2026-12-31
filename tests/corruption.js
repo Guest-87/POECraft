@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const name of ['data','bases','engine','planner','abyss','advanced','corruption','abyss-odds','workshop'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
+for(const name of ['data','bases','socketables','engine','socket-crafting','planner','abyss','advanced','corruption','abyss-odds','workshop'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
 initPools()
 const i=parse('Rarity: RARE\nIron Greaves\nItem Level: 82\nSockets: S\nImplicits: 0\n+145 to maximum Life\n+44% to Fire Resistance\n+43% to Cold Resistance\n+70 to maximum Mana')
 assert.equal(i.block,'')

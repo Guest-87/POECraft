@@ -69,7 +69,7 @@ function weightModelStatus(i){
  return model?.baseStatus?.[i.base]||(model?.status==='calibrated'&&typeof specialBases!=='undefined'&&specialBases.has(i.base)?'inherited':model?.status)||'fallback'
 }
 function weightModelLabel(i){
- if(typeof classPoolsFor==='function'&&classPoolsFor(i).length)return socketPoolLabel(i)+'擴充詞池 · 合法階級等機率（暫估）'
+ if(typeof classPoolsFor==='function'&&classPoolsFor(i).length)return socketPoolLabel(i)+'擴充詞池 · 符文詞綴以平均機率估計'
  const slug=baseMap[i.base]
  if(magicOnly(slug))return '前綴權重取自 CoE 主站（2026-12-14 資料）；後綴「最大充能」查無權重，涉及它的抽選以平均機率估計'
  if(jewelPool(slug))return '查無公開權重 · 合法階級以平均機率估計，機率及成本僅供參考'
@@ -546,21 +546,29 @@ function floorFor(a,grade){
 function pool(i,cap,floor=0){
  if(typeof socketPoolWarning==='function'&&socketPoolWarning(i))return []
  const rows=[]
- let total=0
  const added=typeof socketFamilies==='function'?socketFamilies(i):[],chrono=added.length>0
  const families=chrono?[...naturalFamilies(i),...added]:naturalFamilies(i)
  for(const f of families){
   if(count(i,f.side)>=(cap===rareCap(i)?rareCap(i,f.side):cap)||i.mods.some(m=>modGroupConflict(m,f)))continue
   const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
   const min=Math.min(floor,Math.max(...eligible.map(t=>t.ilvlReq)))
-  for(const t of eligible)if(t.ilvlReq>=min){const weight=chrono?1:t.weight;rows.push({f,t,p:weight});total+=weight}
+  for(const t of eligible)if(t.ilvlReq>=min)rows.push({f,t,p:t.weight})
  }
  // 候選全數具備同一來源的權重才採用；只要有一項缺漏就維持等權，避免混合尺度。
- if(!chrono&&rows.length&&rows.every(row=>row.t.communityWeight>0)){
-  total=0
-  for(const row of rows)total+=row.p=row.t.communityWeight
+ const own=chrono?rows.filter(row=>!row.f.socketCraft):rows
+ if(own.length&&own.every(row=>row.t.communityWeight>0)){
+  for(const row of own)row.p=row.t.communityWeight
  }
+ // 符文詞綴查無權重，每階採這次抽選的平均機率，基底原有詞綴維持各自的權重。
+ // 若整池改成等機率，稀有的高階詞綴會因為鑲了符文而變得容易出現。
+ if(chrono)averageSocketRows(rows)
+ const total=rows.reduce((sum,row)=>sum+row.p,0)
  for(const row of rows)row.p/=total
+ return rows
+}
+function averageSocketRows(rows){
+ const own=rows.filter(row=>!row.f.socketCraft),mean=own.length?own.reduce((sum,row)=>sum+row.p,0)/own.length:1
+ for(const row of rows)if(row.f.socketCraft)row.p=mean
  return rows
 }
 function outcomes(i,a,grade=0){

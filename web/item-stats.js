@@ -123,7 +123,7 @@ function statVariants(item,goals,need,locked=[],count=4){
  const base=baseStats(item)
  if(!base)return {variants:[],reason:'此基底缺少基礎數值，無法計算 DPS 或防禦。'}
  const quality=qualityState(item).amount||0,fields=new Set(wanted.flatMap(g=>statFieldsFor[g.stat])),useful=row=>!!row&&row.some((v,n)=>v&&fields.has(n))
- const others=goals.filter(g=>!g.stat),families=allFamilies(item)
+ const others=goals.filter(g=>!g.stat),families=goalFamilies(item)
  const slots={},taken=[],fixed=[fixedStats(item)]
  for(const side of ['prefix','suffix'])slots[side]=magicOnly(baseMap[item.base])?1:rareCap(item,side)
  const occupy=(mod,row)=>{slots[mod.side]--;taken.push(mod);fixed.push(row)}
