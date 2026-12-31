@@ -9,7 +9,9 @@ const runeList=[
 ].flatMap(([base,text,...values])=>values.map((v,n)=>({name:['低階','','高階','完美'][n]+base+'符文',effect:text.replace('#',v)})))
 const socketNames=['巧匠石',...new Set(globalThis.SOCKETABLES?Object.values(SOCKETABLES.items).map(r=>r.name):runeList.map(r=>r.name))]
 const sections={omen:'預兆',essence:'精髓',liquid:'液態情感',socket:'插槽',quality:'品質'}
-const extraCraftNames=[...qualityMaterials,...finishingOmens,'煉金石',...Object.values(homogenisingOmens),...Object.values(alchemyOmens),'瓦爾寶珠','腐化之兆','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶',...vaalCraftNames,chanceOrb,...Object.values(chanceOmens),foresightLock]
+const extraCraftNames=[...qualityMaterials,...finishingOmens,'煉金石',...Object.values(homogenisingOmens),...Object.values(alchemyOmens),'瓦爾寶珠','腐化之兆','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶',...vaalCraftNames,chanceOrb,...Object.values(chanceOmens)]
+// 已移除的工藝。舊紀錄仍以名稱讀取，因此保留名稱、圖示與已填價格，但不再提供使用。
+const retiredCrafts=['悉妮蔻拉的髮絲']
 // 依部位決定顯示哪些工藝，不合部位的整項隱藏。部位可用、只是目前狀態不能用的仍顯示並註明原因。
 function partCrafts(i){
  const slug=baseMap[i.base]||'',historic=slug==='Historic_Jewels'
@@ -49,8 +51,7 @@ function craftTiles(i,c){
  const alchemy=alchemyReason(i)
  return [...(fits.alchemy?[tile('alchemy','煉金石',!!alchemy,alchemy)]:[]),...bones,...blood,tile('finishing','神聖石',!div.some(c=>!c.reason),div[0]?.reason),tile('corruption','瓦爾寶珠',!vaal.some(c=>!c.reason),vaal[0]?.reason||'最後工藝 · 系統抽選結果'),
   ...(i.corrupted?after:after.filter(c=>c.name===extractionOrb&&!c.reason)).map(c=>tile('vaal',c.name,!!c.reason,c.reason)),
-  ...(i.rarity===0&&fits.alchemy?[tile('chance',chanceOrb,!!chanceChoices(i)[0].reason,chanceChoices(i)[0].reason)]:[]),
-  tile('foresight',foresightLock,!!foresightChoice(i).reason,foresightChoice(i).reason)].join('')
+  ...(i.rarity===0&&fits.alchemy?[tile('chance',chanceOrb,!!chanceChoices(i)[0].reason,chanceChoices(i)[0].reason)]:[])].join('')
 }
 const sides=['prefix','suffix']
 let selection=null
@@ -353,26 +354,14 @@ function workshopPreview(i){
  if(c.kind==='corruption')return corruptionPreview(i,!!c.withOmen)
  if(c.kind==='vaal')return vaalChoices(i).find(x=>x.name===c.name)
  if(c.kind==='chance')return chanceChoices(i).find(x=>x.mode===(c.mode||null))
- if(c.kind==='foresight')return foresightChoice(i)
  return (c.kind==='bone'?boneChoices(i):choicesFor(c.kind,i)).find(x=>x.name===c.name&&x.effect===c.effect&&x.side===c.side&&(!['finishing','quality'].includes(c.kind)||x.label===c.label))
 }
 function usePick(){
  const c=workshopPreview(current())
  if(!c||c.reason)throw Error(c?.reason||'請重新選擇工藝')
- if(c.open)return withForesight(current(),c.items,c.open)
+ if(c.open)return c.open()
  if(c.kind==='blood')return commitStep(c.run(),c.items,'已施加標記', {kind:'blood',name:c.name})
- commitStep(withForesight(current(),c.items,()=>c.run()),c.items)
-}
-
-// 顯示已固定的下一次結果；揭露類工藝仍在揭露視窗選擇。
-function drawForesight(i,items,run){
- if(i.foresee==null||!run)return
- let text
- try{
-  const next=withForesight(i,items,run),{added,removed,properties}=craftRecordDiff(i,next)
-  text=next.destroyed?['裝備被摧毀']:[...removed.map(t=>'移除 '+t),...added.map(t=>'新增 '+t),...properties]
- }catch(error){text=[error.message]}
- $('odds').insertAdjacentHTML('afterbegin','<div id="foresight"><h3>預覽結果</h3><p>'+text.map(esc).join('<br>')+(text.length?'':'沒有變化')+'</p></div>')
+ commitStep(c.run(),c.items)
 }
 
 function craftIcon(kind,name){
