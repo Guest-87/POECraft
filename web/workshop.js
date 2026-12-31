@@ -181,6 +181,17 @@ function catalystChoice(i,side){
  return {kind:'omen',name:'催化喜悅之兆',catalysing:true,side,items,rows,group:'催化喜悅之兆',label:'催化喜悅之兆'+(side?' ＋ '+sideName[side]:''),
   effect:'消耗全部催化劑品質並提高對應詞綴權重',reason:rows.length?'':'需要已確認的催化品質及詞綴標籤',hint:'權重倍率為社群估計，施作時品質歸零。',run:()=>setQuality(roll(i,3,rows),0)}
 }
+// 兩側皆滿時從新增側移除，為玩家回報。其餘合法組合的相對機率未公布。
+function liquidOdds(i,rule){
+ const a=liquidAnalysis(i,rule,null,locked)
+ if(!a.legal)return {rows:[],variants:[]}
+ const removed=new Map(),added=new Map()
+ for(const b of a.branches){
+  removed.set(b.removed,(removed.get(b.removed)||0)+b.p)
+  added.set(b.rule.text,(added.get(b.rule.text)||0)+b.p)
+ }
+ return {rows:[...removed].map(([m,p])=>({remove:i.mods.indexOf(m),p})),variants:[...added].map(([text,p])=>({text,p}))}
+}
 function essenceChoice(i,r,side){
  const a=essenceAnalysis(i,r.id,side,locked),replace=r.mode==='replace'
  const effect=r.text||((a.f?.title||labels[r.family]||'未收錄')+' '+[...new Set(r.range)].join('～')+(/Resistance|Percent|Velocity|Rarity/.test(r.family)?'%':''))
@@ -301,13 +312,15 @@ function instillChoices(i){
  const amulet=baseMap[i.base]==='Amulets'
  const raven=typeof isRavenTouched==='function'&&isRavenTouched(i)
  if(!amulet&&!raven)return []
- const ravenUnique=raven&&/^(驚懼飛掠|觀鳥者)$/.test(i.name||'')
- const reason=(ravenUnique&&!i.corrupted&&!i.sanctified?'':i.block)|| (i.rarity>2&&!ravenUnique?'此傳奇項鍊的滴注容量待核對':'')
+ // 傳奇只封鎖一般工藝。已汙染、聖化等特殊狀態仍不可滴注。
+ const uniqueOnly=i.rarity===3&&i.block==='此基底或稀有度目前只供檢視'
+ const reason=uniqueOnly?'':i.block,list=instillsOf(i),capacity=instillCapacity(i)
+ const rule=capacity>1?(list.length<capacity?'加入第 '+(list.length+1)+'／'+capacity+' 個滴注。':'已滿 '+capacity+' 個，隨機取代其中一個。'):list.length?'取代原有滴注。':''
  return (globalThis.INSTILLS||[]).map(recipe=>({
   kind:'liquid',recipeId:recipe.id,name:recipe.name,items:recipe.items,group:'滴注核心天賦',
-  effect:recipe.items.join(' ＋ '),reason,
-  hint:'保證分配 '+recipe.name+'，使用三個液態情感，取代原有滴注。',
-  run:()=>({...i,instill:recipe.name,extra:[...i.extra.filter(line=>!instilledPassiveFromLine(line)),'滴注核心天賦：'+recipe.name]})
+  effect:recipe.items.join(' ＋ '),reason:reason||(list.includes(recipe.name)?'已滴注此核心天賦':''),
+  hint:'保證分配 '+recipe.name+'，使用三個液態情感。'+rule,
+  run:()=>applyInstill(i,recipe.name)
  }))
 }
 function choicesFor(kind,i=current()){
@@ -326,7 +339,7 @@ function choicesFor(kind,i=current()){
  if(kind==='omen'&&selection?.kind==='finishing')return finishingChoices(i).map(c=>({...c,label:c.mode==='divine'?'不使用預兆':c.items[0],group:'神聖石預兆'}))
  if(kind==='omen'&&selection?.kind==='bone'&&(selection.open))return boneChoices(i).filter(c=>c.name===selection.name).map(c=>c.variant||c.putrefaction?c:({...c,label:c.side?omen(c.side,'死靈術'):'不限方向',group:'死靈術之兆'}))
  if(kind==='liquid'){if(baseMap[i.base]==='Amulets'||typeof isRavenTouched==='function'&&isRavenTouched(i))return instillChoices(i);const rules=essenceRulesFor(i).filter(r=>r.liquid);return rules.filter((r,n)=>rules.findIndex(x=>x.name===r.name)===n).map(r=>{
-  const choice=essenceChoice(i,r,null);return {...choice,kind:'liquid',effect:rules.filter(x=>x.name===r.name).map(x=>x.text).join(' 或 '),hint:'移除並新增工藝詞綴；可用的移除／新增組合分布為估計。'}
+  const choice=essenceChoice(i,r,null),odds=liquidOdds(i,r);return {...choice,...odds,kind:'liquid',effect:rules.filter(x=>x.name===r.name).map(x=>x.text).join(' 或 '),hint:'每個合法的移除與新增組合等機率，屬估計。新增側已滿時只會移除同側詞綴。'}
  })}
  if(kind==='essence')return essenceRulesFor(i).filter(r=>!r.liquid).filter((r,n,a)=>!abyssEssence(r)||a.findIndex(abyssEssence)===n).map(r=>{
   const choice=essenceChoice(i,r)
@@ -488,7 +501,7 @@ function drawWorkshop(c){
   $('sum').textContent=c.reason?'無法使用':c.kind==='corruption'||c.kind==='quality'||c.putrefaction?'情境試算 · 機率未知':c.kind==='finishing'?'數值工藝':'固定效果'
   $('odds').innerHTML='<p>'+esc(c.reason||c.effect)+'</p>'
  }else if(c.kind==='essence'||c.kind==='liquid'){
-  $('odds').insertAdjacentHTML('afterbegin','<h3>保證新增　'+esc(c.effect)+'</h3>')
+  $('odds').insertAdjacentHTML('afterbegin',c.variants?.length>1?'<h3>新增其中一條（估計）</h3>'+c.variants.map(v=>'<div class="line"><span>'+esc(v.text)+'</span>'+pct(v.p)+'</div>').join('')+'<h3>移除機率（估計）</h3>':'<h3>保證新增　'+esc(c.effect)+'</h3>')
  }else if(c.kind==='bone'||c.kind==='alchemy'||c.double)$('sum').textContent='首抽 · 估計機率'
  if(!c.reason&&(c.historic||c.putrefaction||c.name==='畸變的鎖骨'&&!c.variant))drawAbyssAssumptions(c,i)
  filterMods()
