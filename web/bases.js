@@ -280,10 +280,52 @@ if(globalThis.EQUIPMENT){
   delete catalog.Daggers.baseWeights?.['虛空刀刃']
   catalog.Daggers.weightModel.baseStatus['虛空刀刃']='inherited'
  }
+ // 以下五項由 2026-12-31 的台服編年史與第二份遊戲資料核對，細節見 docs/工藝權重稽核.md。
+ // 一、清除未翻譯的內部標記，例如 [Impales|穿刺] 與 local jewel effect base radius [150]。
+ const cleanText=text=>text.replace(/\n?local jewel effect base radius \[\d+\]/gi,'').replace(/\[\w+\|([^\]]+)\]/g,'$1')
+ const clean=row=>{for(const field of ['name','localizedTitle','template','statText','text','englishTemplate'])if(row[field]?.includes('['))row[field]=cleanText(row[field])}
+ for(const entry of Object.values(catalog))for(const kind of ['normal','abyss','blood','liquids'])for(const row of entry[kind]||[]){clean(row);row.tiers?.forEach(clean)}
+ // 二、來源沒有列出互斥群組的三種詞綴，曾被產生程式略過。
+ const ungrouped=(slug,kind,template,english,range,tags)=>{
+  const rows=catalog[slug]?.[kind]
+  if(!rows||rows.some(f=>f.name===template))return
+  const text=template.replace('{0}','('+range.join('—')+')')
+  rows.push({id:'Ungrouped:'+template,name:template,localizedTitle:template.replace('{0}','#'),side:'suffix',factions:tags.filter(t=>t.startsWith('conquerors_')),
+   tiers:[{displayTier:1,ilvlReq:65,weight:1,valueRange:[range],statText:text,template,fixed:false,tags,englishTemplate:english}]})
+ }
+ for(const type of ['dex','str_dex','dex_int','str_dex_int','Grasping_Mail'])ungrouped('Body_Armours_'+type,'blood','閃避值的{0}%也會賦予元素傷害減免','{0}% of Evasion Rating also grants Elemental Damage reduction',[10,15],['conquerors_ezomyte_mod'])
+ for(const type of ['int','str_int','dex_int','str_dex_int','Grasping_Mail'])ungrouped('Body_Armours_'+type,'blood','承受的元素傷害的{0}%補償為生命','{0}% of Elemental Damage taken Recouped as Life',[15,20],['conquerors_ezomyte_mod'])
+ ungrouped('Daggers','abyss','+{0}你可以在目標身上施加的最大穿刺數量','You can apply +{0} Maximum Impales on targets',[20,30],['unveiled_mod','amanamu_mod'])
+ // 三、腰帶的 Mage's Legacy 是 1～14 的隨機值，各對應一種遺產。名稱取自台服官方交易資料 stat_264262054，十四種均分原權重。
+ const legacies=[['紫晶','Amethyst'],['堅岩','Basalt'],['灰岩','Bismuth'],['寶鑽','Diamond'],['黃金','Gold'],['石化','Granite'],['翠玉','Jade'],['水銀','Quicksilver'],['紅玉','Ruby'],['藍玉','Sapphire'],['真銀','Silver'],['迷霧','Stibnite'],['硫磺','Sulphur'],['黃玉','Topaz']]
+ if(catalog.Belts)catalog.Belts.blood=catalog.Belts.blood.flatMap(f=>f.name!=="Mage's Legacy之遺"?[f]:legacies.map(([zh,en])=>({...f,name:zh+'之遺',localizedTitle:zh+'之遺',
+  tiers:f.tiers.map(t=>({...t,weight:t.weight/legacies.length,statText:zh+'之遺',template:zh+'之遺',englishTemplate:'Legacy of '+en}))})))
+ // 四、來源當時缺漏的文字。
+ for(const f of catalog.Amulets?.blood||[])if(f.name==='賦予技能：'){f.name=f.localizedTitle='賦予技能：咒符之力';for(const t of f.tiers)t.template=t.statText=f.name}
+ for(const f of catalog.Quivers?.abyss||[])if(f.name==='增加{0}%投射物對2公尺內敵人的暴擊傷害加成')for(const t of f.tiers)t.englishTemplate||='Projectiles have {0}% increased Critical Damage Bonus against Enemies within 2m'
+ // 五、同時屬於兩個互斥群組的褻瀆詞綴。原本只保留第一組，會與另一組的詞綴並存。
+ const pairedGroups={
+  '+{0}點力量與敏捷':['Strength','Dexterity'],'+{0}點力量與智慧':['Strength','Intelligence'],'+{0}點敏捷與智慧':['Dexterity','Intelligence'],
+  '若你近期有閃避翻滾，增加{0}%魔力消耗效用':['ManaCostEfficiency','DodgeRoll'],
+  '增加{0}%攻擊速度\n增加{1}%盟友的攻擊速度':['CompanionAttackSpeed','IncreasedAttackSpeed'],
+  '增加{0}%攻擊速度\n當你的盟友位於你的存在範圍內時，增加{1}%攻擊速度':['CompanionDamage','IncreasedAttackSpeed'],
+  '增加{0}%火焰傷害\n增加{1}%點燃幅度':['FireDamagePercentagePrefix','IgniteEffect'],
+  '增加{0}%冰冷傷害\n增加{1}%冰凍累積':['ColdDamagePercentagePrefix','FreezeDamageIncrease'],
+  '增加{0}%閃電傷害\n增加{1}%你所施加之感電的幅度':['LightningDamagePercentagePrefix','ShockEffect'],
+  '增加{0}%擲彈傷害\n增加{1}%擲彈技能的持續時間':['GrenadeDamage','GrenadeDuration'],
+  '{0}%更多法術傷害\n增加{1}%召喚物造成的傷害':['MinionDamage','WeaponCasterDamagePrefix'],
+  '增加{0}%消耗效用\n{1}%法術魔力消耗轉換為生命消耗':['SkillLifeCost','SkillCostEfficiency'],
+  '格擋時，承受的{0}%物理傷害轉換為閃電\n當你格擋時，承受+{1}%來自格擋擊中的傷害':['PhysicalDamageTakenAsLightningWhileActiveBlocking','BlockDamageTakenWhileActiveBlocking']
+ }
+ for(const entry of Object.values(catalog))for(const f of entry.abyss||[])if(pairedGroups[f.name]?.[0]===f.id)f.groups=pairedGroups[f.name]
  // 專案規則：查無明確機率時採平均。無法核對的基底若混有占位值 1，整池改為等權，避免把缺漏當成極低機率。
  for(const entry of Object.values(catalog))for(const [base,weights] of Object.entries(entry.baseWeights||{}))
   if(entry.weightModel?.baseStatus?.[base]==='fallback'&&weights.includes(1))entry.baseWeights[base]=weights.map(w=>w>0?1:0)
 }
+// 鞋子沿用較早的英文褻瀆詞池，群組另外補上。
+const bootGroups={'Strength and Dexterity':['Strength','Dexterity'],'Strength and Intelligence':['Strength','Intelligence'],'Dexterity and Intelligence':['Dexterity','Intelligence'],'increased Mana Cost Efficiency if you have Dodge Rolled Recently':['ManaCostEfficiency','DodgeRoll']}
+for(const rows of Object.values(ABYSS))for(const f of rows)if(bootGroups[f.name])f.groups=bootGroups[f.name]
+globalThis.sharedModGroups=new Map()
 const equipmentCatalog=globalThis.EQUIPMENT||{}
 const specialBases=new Set()
 for(const [slug,entry] of Object.entries(equipmentCatalog)){

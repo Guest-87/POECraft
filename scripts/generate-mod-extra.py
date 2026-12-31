@@ -79,7 +79,7 @@ def main():
         other = {href(row): source.text(row["str"]) for row in en.get("bonded", [])}
         for row in zh.get("bonded", []):
             if href(row) in other:
-                bonded[source.text(row["str"])] = other[href(row)]
+                bonded[generator.clean(source.text(row["str"]))] = other[href(row)]
         # 精髓與汙染附魔的標籤，網站有標示時採用。
         for kind in ("essence", "perfect_essence", "corrupted"):
             for row in zh[kind]:

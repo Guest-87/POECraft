@@ -145,14 +145,14 @@ const marksmanFamilies=classFamilies('marksman','射手',[
  ['MarksmanMarkEffect','prefix','增加{0}%你的印記技能效果',[[45,[15,24]],[65,[25,39]]]],
  ['MarksmanProjectileSpeed','prefix','增加{0}%投射物速度',[[45,[11,20]],[65,[21,30]],[75,[31,40]]]],
  ['CriticalStrikeChanceIncrease','suffix','增加{0}%暴擊率',[[45,[16,21]],[65,[22,27]],[75,[28,34]]]],
- ['MarksmanPierce','suffix','有{0}%機率穿透一個敵人',[[45,[25,50]],[75,[51,100]]]],
+ ['MarksmanPierce','suffix','有+{0}%滿溢機率穿透一個目標',[[45,[25,50]],[75,[51,100]]]],
  ['MarksmanExtraProjectile','suffix','+{0}%滿溢機率發射一發額外投射物',[[45,[23,36]],[65,[37,50]],[75,[51,66]]]],
  ['MarksmanTerrainChain','suffix','投射物有{0}%機率從地形額外連鎖一次',[[45,[10,19]],[75,[20,32]]]],
  ['MarksmanFork','suffix','投射物分裂時有{0}%機率發射1個額外投射物',[[45,[25,50]],[75,[51,100]]]],
  ['MarksmanMarkDuration','suffix','印記技能增加{0}%技能效果持續時間',[[45,[50,74]],[75,[75,100]]]],
  ['MarksmanMarkCastSpeed','suffix','增加{0}%印記技能的施法速度',[[45,[13,23]],[75,[24,39]]]],
- ['MarksmanMarkLevel','suffix','+{0}所有印記技能等級',[[45,[1,2]],[65,[3,4]]]],
- ['MarksmanProjectileLevel','suffix','全部投射物技能等級+{0}',[[45,[1,1]],[65,[2,2]]]]
+ ['MarksmanMarkLevel','suffix','+{0}全部印記技能等級',[[45,[1,2]],[65,[3,4]]]],
+ ['MarksmanProjectileLevel','suffix','+{0}全部投射物技能等級',[[45,[1,1]],[65,[2,2]]]]
 ])
 const decayFamilies=classFamilies('decay','衰敗',[
  ['DecayIgnite','prefix','增加{0}%點燃幅度',[[45,[20,34]],[75,[35,50]]]],
@@ -199,9 +199,9 @@ const berserkingFamilies=classFamilies('berserking','狂戰',[
 // 胸甲防禦詞綴依基底防禦類型只出現對應一種。
 const soulDefence={Body_Armours_str:'護甲值',Body_Armours_dex:'閃避值',Body_Armours_int:'能量護盾',Body_Armours_str_dex:'護甲值和閃避',Body_Armours_str_int:'護甲值和能量護盾',Body_Armours_dex_int:'閃避和能量護盾'}
 const soulFamilies=classFamilies('soul','靈魂',[
- ['SoulLife','prefix','增加{0}%最大生命',[[65,[1,20]]]],
- ['SoulMana','prefix','增加{0}%最大魔力',[[65,[1,20]]]],
- ['SoulSpirit','prefix','增加{0}%精魂',[[65,[1,20]]]],
+ ['SoulLife','prefix','增加{0}%最大生命',[[65,[1,15]]]],
+ ['SoulMana','prefix','增加{0}%最大魔力',[[65,[1,15]]]],
+ ['SoulSpirit','prefix','增加{0}%精魂',[[65,[1,15]]]],
  ['SoulLifeAndMana','prefix','+{0}最大生命\n+{1}最大魔力',[[65,[19,189],[19,189]]]],
  ...Object.entries(soulDefence).flatMap(([slug,name])=>[
   ['SoulDefenceSpirit|'+slug,'prefix','增加{0}%'+name+'\n+{1}精魂',[[65,[6,52],[1,24]]]],

@@ -3,8 +3,11 @@ import importlib, json, re
 from pathlib import Path
 source=importlib.import_module('fetch-equipment')
 groups=('Rune','SoulCore','UniqueRune','Idol')
-def localized(text):
-    return text.replace('companions gain onslaught when you parry [1]','你招架時，夥伴獲得猛攻（暫譯）').replace('\ndisplay additional socketable mods for idols [1]','').replace('\nlocal maximum mods allowed + [1]','')
+# The buckler row of Idol of Silk exposes a hidden stat. PoB and a second game export show the block line.
+SILK={'tw':'當你的盟友位於你的存在範圍時增加15%格擋機率','us':'15% increased Block chance while your Companion is in your Presence'}
+def localized(text,locale='tw'):
+    text=text.replace('companions gain onslaught when you parry [1]',SILK[locale]).replace('\ndisplay additional socketable mods for idols [1]','').replace('\nlocal maximum mods allowed + [1]','')
+    return re.sub(r'\[\w+\|([^\]]+)\]',r'\1',text)
 index=json.loads((source.CACHE/'index.json').read_text(encoding='utf-8'))
 items={}
 pools={}
@@ -24,7 +27,7 @@ for slug in list(index['classes'])+['Grasping_Mail']:
             if not name:continue
             other=english.get(key)
             items[key]={'name':name,'kind':kind,'unique':bool(row.get('Unique')),'bound':key in bound,'level':int(row['Level']),'english':source.text(other['Name']) if other else key.replace('_',' ')}
-            rules[key]={'effect':localized(source.text(row['str'])),'english':source.text(other['str']) if other else ''}
+            rules[key]={'effect':localized(source.text(row['str'])),'english':localized(source.text(other['str']),'us') if other else ''}
     for row in zh.get('bonded',[]):
         key=href(row)
         if key in rules:rules[key]['bonded']=localized(source.text(row['str']))
