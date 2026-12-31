@@ -22,9 +22,9 @@ assert.equal(socketFamilies(socketed('Body_Armours_dex_int','Medveds_Tending')).
 const gloves=socketed('Gloves_str','Kolrs_Hunt'),pierce=marksmanFamilies.find(f=>f.key.endsWith('MarksmanPierce'))
 const plan=mixedSearch(gloves,[{key:pierce.key,title:pierce.title,side:'suffix',min:51,tier:1}],1,[],{'崇高石':1},Infinity,2)
 near(plan.paths[0].p,1/pool(gloves,3).length)
-const imported=parse('稀有度: 稀有\n'+gloves.base+'\n--------\n插槽: S\n物品等級: 82\n--------\n可以骰出射手詞綴 (rune)\n--------\n{ 後綴詞綴 }\n有60%機率穿透一個敵人')
+const imported=parse('稀有度: 稀有\n'+gloves.base+'\n--------\n插槽: S\n物品等級: 82\n--------\n可以骰出射手詞綴 (rune)\n--------\n{ 後綴詞綴 }\n有+60%滿溢機率穿透一個目標')
 assert.equal(imported.block,'');assert.equal(imported.mods[0].key,pierce.key);assert.equal(imported.mods[0].tier,1)
-assert(parse('稀有度: 稀有\n'+gloves.base+'\n--------\n插槽: S\n物品等級: 82\n--------\n{ 後綴詞綴 }\n有60%機率穿透一個敵人').mods.every(m=>!m.key||!m.socketCraft))
+assert(parse('稀有度: 稀有\n'+gloves.base+'\n--------\n插槽: S\n物品等級: 82\n--------\n{ 後綴詞綴 }\n有+60%滿溢機率穿透一個目標').mods.every(m=>!m.key||!m.socketCraft))
 console.log('PASS class socket pools, slot limits, equal odds, planning and import')
 
 const mace={...create(baseOf('One_Hand_Maces'),82),rarity:2}

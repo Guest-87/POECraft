@@ -168,6 +168,7 @@ function normalizeModText(text){
   .replace(/(?<=\d)[,，](?=\d{3}(?:\D|$))/g,'')
   .replace(/(?<=\d)\s*\(\s*[+-]?\d+(?:\.\d+)?\s*%?\s*(?:-|~|至)\s*[+-]?\d+(?:\.\d+)?\s*%?\s*\)/g,'')
   .replace(/\s/g,'').toLowerCase()
+  .replace(/^帶有(?=深淵領主印記$)/m,'').replace(/^bearsthe(?=markoftheabyssallord$)/m,'')
   .replace(/^grenadeskillsfireanadditionalprojectile$/m,'grenadeskillsfire1additionalprojectiles')
   .replace(/^grenadeskillshave\+1cooldownuse$/m,'grenadeskillshave+1cooldownuses')
   .replace(/^attackschainanadditionaltime$/m,'attackschain1additionaltimes')

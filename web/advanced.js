@@ -133,7 +133,9 @@ function forgeRoll(i,marks,locked=[],rng=Math.random){
  return next
 }
 
-function modGroupConflict(m,f){return (m.groups||[m.id]).some(id=>(f.groups||[f.id]).includes(id))}
+// 複合詞綴可能同時屬於兩個互斥群組；已在裝備上的詞綴由鍵值查回完整群組。
+const modGroups=m=>m.groups||globalThis.sharedModGroups?.get(m.key)||[m.id]
+function modGroupConflict(m,f){const own=modGroups(m);return modGroups(f).some(id=>own.includes(id))}
 function essenceRule(i,id){return essenceRulesFor(i).find(x=>x.id===id||x.name===id)||((typeof baseMap==='undefined'||baseMap[i.base]?.startsWith('Boots'))?legacyEssenceRules.find(x=>x.id===id):null)}
 function essenceFamily(i,rule){
  const slug=typeof baseMap==='undefined'?'':baseMap[i.base]
