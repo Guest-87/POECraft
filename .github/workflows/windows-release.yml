@@ -26,10 +26,10 @@ jobs:
       - name: Restore verified generated data and redistributable cache
         shell: pwsh
         run: |
-          $zip = Join-Path $env:RUNNER_TEMP 'v0.0.10.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'v0.1.5.zip'
           $seed = Join-Path $env:RUNNER_TEMP 'poecraft-seed'
-          Invoke-WebRequest 'https://github.com/Guest-87/POECraft/releases/download/v0.0.10/POECraft-win-x64.zip' -OutFile $zip
-          if ((Get-FileHash $zip).Hash.ToLowerInvariant() -ne '9b5e325764ede4bdab8b6cac72b40dd76b8537033f7e79ca742393f62eca3fa4') {
+          Invoke-WebRequest 'https://github.com/Guest-87/POECraft/releases/download/v0.1.5/POECraft-win-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash.ToLowerInvariant() -ne 'fc132f52eeef6775be0d2eacf66921e4f354b82343c36fab37d6aee22cdb085d') {
             throw 'Release seed checksum mismatch'
           }
           Expand-Archive $zip $seed
