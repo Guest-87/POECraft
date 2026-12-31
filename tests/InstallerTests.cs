@@ -80,7 +80,7 @@ static class InstallerTests {
         Assert(String.Equals((string)Get(saved,"Path"),executable,StringComparison.OrdinalIgnoreCase),"shortcut target");
         Assert(String.Equals((string)Get(saved,"WorkingDirectory"),installed,StringComparison.OrdinalIgnoreCase),"shortcut working directory");
         Assert((string)Get(saved,"Description")=="POECraft \u53f0\u670d\u505a\u88dd\u5de5\u4f5c\u53f0","shortcut description");
-        var icon=new object[]{null};
+        var icon=new object[]{""};
         var byRef=new ParameterModifier(1);byRef[0]=true;
         saved.GetType().InvokeMember("GetIconLocation",BindingFlags.InvokeMethod,null,saved,icon,new[]{byRef},null,null);
         Assert(String.Equals((string)icon[0],executable,StringComparison.OrdinalIgnoreCase),"shortcut custom icon");
