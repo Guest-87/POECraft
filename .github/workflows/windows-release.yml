@@ -2,6 +2,15 @@ name: Windows release build
 on:
   push:
     branches: [codex/release-v0.1.0]
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'web/**'
+      - 'assets/**'
+      - 'tests/**'
+      - 'build.ps1'
+      - 'VERSION'
+      - '.github/workflows/windows-release.yml'
   workflow_dispatch:
 permissions:
   contents: read
