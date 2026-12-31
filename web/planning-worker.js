@@ -1,5 +1,5 @@
 'use strict'
-importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js','repair-search.js','base-stats.js','item-stats.js','market.js','swap.js','purchase.js')
+importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','corruption.js','goal-craft.js','mixed.js','recovery.js','repair-search.js','base-stats.js','item-stats.js','market.js','swap.js','purchase.js')
 initPools()
 const progress=message=>postMessage({progress:message})
 const compareExpected=(a,b)=>Number(a.expected==null)-Number(b.expected==null)||(a.expected??a.score)-(b.expected??b.score)
@@ -79,10 +79,10 @@ function graphSalvage(graph,manual,valuer){
  return result
 }
 function repairResults(p){
- const plan=instillGoalPlan(p.item,p.goals,p.need,p.context.actual)
+ const plan=instillGoalPlan(p.item,p.goals,p.need,p.context.actual,{locked:p.locked})
  if(!plan)return repairAffixes(p)
  // 補救策略只涵蓋詞綴；達標後再滴注一次，費用與策略無關。
- if(!plan.usable)return {solutions:[],hasGraphs:true,missing:plan.missing}
+ if(!plan.usable)return {solutions:[],hasGraphs:true,missing:plan.missing,...(plan.reason?{statReason:plan.reason+'。'}:{})}
  if(achieved(p.item,plan.affixes,plan.withNeed))return {solutions:[],hasGraphs:false,missing:[]}
  const result=repairAffixes({...p,goals:plan.affixes,need:plan.withNeed})
  if(plan.done)return result
@@ -174,7 +174,7 @@ function nextResults(p){
  if(operations>most)return {...compared,missing,repairReason:tooManyOperations(operations,most)}
  // 放棄成本只用來避免過早放棄，不屬於實際花費。
  return {...compared,missing,repair:{cost:search.upper-(1-search.chance)*exit+(instill?.done?0:instill?.cost||0),chance:search.chance,converged:search.converged,
-  action:search.action?.items||[],note:search.action?.note,odds:stepOdds(graph,search.action,goals)}}
+  action:search.action?.items||[],note:search.action?.note,outline:search.outline,odds:stepOdds(graph,search.action,goals)}}
 }
 onmessage=({data:p})=>{
  try{

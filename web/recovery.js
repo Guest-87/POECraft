@@ -456,12 +456,17 @@ function solveKeepRepair(graph,horizon=9){
  return {fee:0,penalty:0,swaps:0,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:root.cost,keep:true}
 }
 
-// 固定的滴注費用只在達標時支付：換底策略每件一次，保留原裝備則按達標率計。
+// 滴注、鑲嵌與汙染只在詞綴達標後支付：換底策略每件一次，保留原裝備則按達標率計。
+// 汙染沒中時整件重做，因此換底策略的所有支出除以成功率。
 function addInstillCost(r,plan){
- const share=r.keep?r.p:1,extra=plan.recipe.cost*share,usage=new Map(r.usage)
+ const hit=plan.recipe.p??1,times=r.keep?1:1/hit,share=(r.keep?r.p:1)*times,extra=plan.recipe.cost*share
+ const usage=new Map((r.usage||[]).map(([name,count])=>[name,count*times]))
  for(const name of plan.recipe.items)usage.set(name,(usage.get(name)||0)+share)
- return {...r,usage:[...usage],expected:r.expected+extra,...(r.keep?{}:{gross:r.gross+extra,craftCost:r.craftCost+extra}),
-  instill:{name:plan.goal.instill,items:plan.recipe.items,cost:plan.recipe.cost}}
+ const scaled=hit<1&&!r.keep?Object.fromEntries(['expected','gross','craftCost','rebuildCost','saleExpected','operations','recovered'].filter(k=>Number.isFinite(r[k])).map(k=>[k,r[k]*times])):{}
+ const next={...r,...scaled,...(hit<1&&!r.keep?{swaps:(r.swaps+1)*times-1}:{}),...(hit<1&&r.keep?{p:r.p*hit}:{})}
+ const rebuild=hit<1&&!r.keep?(times-1)*(r.fee||0):0
+ return {...next,usage:[...usage],expected:next.expected+extra+rebuild,...(r.keep?{}:{gross:next.gross+extra+rebuild,craftCost:next.craftCost+extra,...(rebuild?{rebuildCost:next.rebuildCost+rebuild}:{})}),
+  instill:{name:plan.name||plan.goal.instill,items:plan.recipe.items,cost:plan.recipe.cost,p:hit}}
 }
 
 // Visits are per successful item for restart policies and per attempt for

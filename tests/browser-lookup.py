@@ -94,7 +94,10 @@ with sync_playwright() as pw:
  # 一般區每一列都能對應到目標，不能時才報錯。
  missing=p.evaluate("""()=>{const bad=[];let n=0
   for(const mod of ordinaryMods())for(const block of mod.blocks){if(!canTarget(block))continue
-   for(const slug of block.slugs){n++;const base=basesFor(mod,block,slug).able[0];if(!base||!lookupFamily(create(base,82),mod,block,block.tiers[0]))bad.push([slug,block.source,mod.title].join('|'))}}
+   for(const slug of block.slugs){
+    // 貪婪鎧甲的升級表含戒指附魔，但汙染表沒有對應的原始附魔，無從升級，因此不提供這個基底。
+    if(block.source==='upgrade'&&slug==='Body_Armours_Grasping_Mail'&&!basesFor(mod,block,slug).able.length)continue
+    n++;const base=basesFor(mod,block,slug).able[0];if(!base||!lookupFamily(create(base,82),mod,block,block.tiers[0]))bad.push([slug,block.source,mod.title].join('|'))}}
   return {n,bad}}""")
  assert missing['n']>4000 and not missing['bad'],missing['bad'][:20]
  p.set_viewport_size({'width':1100,'height':760});p.fill('#lookupFind','');shot('narrow')

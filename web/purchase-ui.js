@@ -43,7 +43,7 @@ function dealRow(row,sale,result){
  let body
  if(row.failed)body='<p>'+esc(row.reason||'找不到已報價的達標路線')+'</p>'
  else if(row.dominated)body='<p>購入價加必要費用已達 '+divineMoney(row.atLeast)+'，不低於其他方式的總成本，未計算續作。</p>'
- else body='<p>購入 '+divineMoney(row.price)+(row.finished?'':' ＋ 續作 '+divineMoney(row.craft))+(row.finishing?' ＋ 滴注 '+divineMoney(row.finishing):'')+' ＝ <b>'+divineMoney(row.total)+'</b></p>'+
+ else body='<p>購入 '+divineMoney(row.price)+(row.finished?'':' ＋ 續作 '+divineMoney(row.craft))+(row.finishing?' ＋ 收尾工藝 '+divineMoney(row.finishing):'')+' ＝ <b>'+divineMoney(row.total)+'</b></p>'+
   (row.finished?'':'<p>單件達標率 '+pct(row.chance)+'　·　平均重買 '+formatQuantity(row.swaps)+' 次　·　第一步 '+esc(row.action.join(' ＋ ')||'重鑄台')+'</p>')+
   (row.overFinished==null?'':'<p>實際支出超過直接購買成品的機率 '+pct(row.overFinished)+'</p>')+
   profitView(row.report,sale)+
@@ -81,14 +81,14 @@ $('dealRun').onclick=safe(async()=>{
  for(const id of ['swapBasePrice','swapDiscount'])if(!$(id).validity.valid)return note('請核對價格設定的數值。')
  // 以未滴注的白底求滴注費用，各來源是否已滴注由比較時判斷。
  const blank=create(item.base,item.level),plan=instillGoalPlan({...blank,rarity:2},goals,need,context.actual)
- if(plan&&!plan.recipe)return note('滴注缺少行情：'+plan.missing.join('、'))
+ if(plan&&!plan.recipe)return note(plan.reason?plan.reason+'。':'「'+plan.name+'」缺少行情：'+plan.missing.join('、'))
  const wanted=plan?plan.affixes:goals,count=plan?plan.withNeed:need
- if(!wanted.length||count<1)return note('只有滴注目標時不需要比較購買方式。')
+ if(!wanted.length||count<1)return note('沒有詞綴目標時不需要比較購買方式。')
  const {sources,skipped}=purchaseSources(readListings(),item,wanted,count,marketRates(),Date.now())
  const base=optionalDivineInput('swapBasePrice')
  if(base!=null)sources.push({id:'base',kind:'white',item:blank,price:base*prices[6],finished:false})
  if(!sources.length){dealResult={result:{rows:[],best:null,close:[],missing:[]},skipped};return renderDeal()}
- const query={item:blank,locked:[],context:{priceMap:context.actual,limit:Infinity,rebuild:base!=null?base*prices[6]:null},goals:wanted,need:count,prices:context.actual,divine:prices[6],maxOperations:context.maxOperations,sources,instill:plan&&{goal:plan.goal,cost:plan.recipe.cost},valuations:valuationQuery()}
+ const query={item:blank,locked:[],context:{priceMap:context.actual,limit:Infinity,rebuild:base!=null?base*prices[6]:null},goals:wanted,need:count,prices:context.actual,divine:prices[6],maxOperations:context.maxOperations,sources,instill:plan&&{goals:plan.goals,cost:plan.recipe.cost},valuations:valuationQuery()}
  const result=await runPlanning('purchase',{query},'正在比較購買方式…')
  if(!result||plannerMode!=='route'||current()!==item)return
  if(result.statReason)return note(result.statReason)

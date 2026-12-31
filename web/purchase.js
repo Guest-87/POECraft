@@ -98,7 +98,7 @@ function comparePurchases({goals,need,prices,divine,sources,instill=null,sale:va
   return row
  })
  function assess(source){
-  const finishing=instill&&!matches(source.item,instill.goal)?instill.cost:0
+  const finishing=instill&&!(instill.goals||[instill.goal]).every(g=>matches(source.item,g))?instill.cost:0
   if(source.finished){
    const total=source.price+finishing
    return {...source,finishing,craft:0,total,estimate:total,converged:true,report:purchaseProfit(total)}

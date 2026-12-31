@@ -39,7 +39,7 @@
    return $('tier').selectedOptions[0].textContent
   }
   check(selectTier('MovementVelocity')==='T1 以上（35%）','fixed')
-  check(selectTier('DefencesPercentAndStunThreshold').includes('39～42% / 95～136'),'hybrid')
+  check(selectTier('DefencesPercentAndStunThreshold').includes('增加39～42%護甲值＋暈眩門檻+95～136'),'hybrid')
   check(selectTier('ColdResistance').includes('41～45%'),'percentage')
   check(selectTier('IncreasedLife')==='T1 以上（140～159）','life range')
   $('tier').value='0'
