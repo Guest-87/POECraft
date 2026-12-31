@@ -21,6 +21,9 @@ assert.deepEqual(claws('normal').map(rows=>[rows.length,rows.reduce((n,b)=>n+b.t
 const thrud=claws('rune:索魯德的強權')
 assert.deepEqual(thrud.map(rows=>rows.length),[2,7]);assert.equal(thrud[1].filter(b=>b.group==='ElementalModifierEffect').length,4)
 for(const mod of mods)for(const b of mod.blocks)for(const t of b.tiers)assert.equal(t.ranges.length,b.tiers[0].ranges.length,mod.title)
+// 每一種來源都由 T1 往下排，列表顯示的是 T1 的數值。
+for(const mod of mods)for(const b of mod.blocks)if(b.tiers[0].tier)assert.deepEqual(b.tiers.map(t=>t.tier),b.tiers.map((_,n)=>n+1),mod.title)
+assert.deepEqual(find(mods,'增加#%投射物傷害').blocks.find(b=>b.via==='克洛爾的狩獵').tiers[0],{tier:1,level:75,ranges:[[31,40]]})
 // 每個分區都有內容，且鑲嵌物的每個部位效果都查得到。
 const augments=augmentMods(),sections=new Set([...mods.flatMap(mod=>mod.blocks.map(modSection)),...augments.map(mod=>mod.section)])
 assert.deepEqual([...sections].filter(id=>!MOD_SECTION_NAMES[id]),[]);assert.deepEqual(MOD_SECTIONS.filter(([id])=>!sections.has(id)),[])
