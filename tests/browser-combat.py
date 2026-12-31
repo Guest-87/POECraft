@@ -36,6 +36,7 @@ with sync_playwright() as pw:
  # 模擬中的工作不受實戰影響。
  paste(text('+33% 閃電抗性','模擬'))
  p.click('#combat')
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),'分頁不得出現水平捲軸'
  assert p.locator('#planner').is_hidden() and p.locator('#targets').is_visible() and '33%' in p.inner_text('#combatItem')
  assert p.locator('#craftPlanCreate').is_disabled()
  p.click('#combatImport');p.fill('#importText',text('+20% 火焰抗性\n+20% 冰冷抗性'));p.click('#importConfirm')

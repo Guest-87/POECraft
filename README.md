@@ -4,7 +4,7 @@
 
 **[下載 Windows 安裝版](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)** ｜ [版本更新與免安裝版](https://github.com/Guest-87/POECraft/releases/latest)
 
-Windows 10／11 x64 · v0.1.1 · 台服繁體中文
+Windows 10／11 x64 · v0.1.2 · 台服繁體中文
 
 ## 做裝模擬
 
@@ -34,7 +34,7 @@ Windows 10／11 x64 · v0.1.1 · 台服繁體中文
 2. 首次執行會由原始來源下載本機圖示與 Fontin 字型，取得圖片後會即時顯示，完成快取後可離線使用。
 3. 在「設定與行情」更新台服行情，或手動填寫通貨折合崇高石的價格。
 4. 開始建立基底、匯入裝備、設定目標或模擬工藝。
-5. 後續可在「設定與行情」檢查更新及下載安裝。更新、重裝與解除安裝保留書籤與已儲存設定；未儲存的模擬進度及手動報價仍屬本次工作階段資料。
+5. 後續可在「設定與行情」檢查更新及下載安裝。更新、重裝與解除安裝保留書籤、設定、上次的裝備與目標，以及手動報價。
 
 需要 .NET Framework 4.8 及 Microsoft Edge WebView2 Runtime。發布程式目前未簽章。亦提供免安裝 ZIP，須完整解壓縮後執行 POECraft.exe。
 
