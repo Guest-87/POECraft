@@ -22,7 +22,7 @@ function routeItemCard(item,title,comparison=null){
   }).join('')||'<p>尚無詞綴</p>')+'</div>'
  }).join('')
  const quality=qualityState(item),qualityText=quality.amount?' · 品質 '+quality.amount+'%'+(quality.tag?'（'+(catalystTypes.find(c=>c.tag===quality.tag)?.label||quality.tag)+'）':''):''
- return '<div class="route-item"><div class="route-item-head">'+(baseMap[item.base]?bootIcon(item.base):'')+'<div><small>'+esc(title)+'</small><b>'+esc(item.base)+'</b><small>'+esc(rarities[item.rarity]||'未知')+' · 物品等級 '+item.level+esc(qualityText)+(item.sanctified?' · 已聖化':'')+'</small></div></div>'+list+'</div>'
+ return '<div class="route-item"><div class="route-item-head">'+(baseMap[item.base]?bootIcon(item.base):'')+'<div><small>'+esc(title)+'</small><b>'+esc(item.base)+'</b><small>'+esc(rarities[item.rarity]||'未知')+' · 物品等級 '+item.level+esc(qualityText)+(item.sanctified?' · 已聖化':'')+'</small></div></div>'+list+(instillsOf(item).length?'<p>滴注　'+esc(instillsOf(item).join('、'))+'</p>':'')+'</div>'
 }
 
 function routeComparison(before,after,beforeTitle,afterTitle){
@@ -237,7 +237,7 @@ async function showRepair(event){
   box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><p>'+esc(weightModelLabel(base))+'</p><div class="route-choices">'+variants+'</div>'+
    '<div class="card"><button id="calculateRepairBudget">計算補救方案的達標預算</button><p id="repairBudgetResult" aria-live="polite"></p></div>'+
    (context.enabled?'<p>方案按不限預算的策略求解，再估算這個策略在所設預算內的達標率。</p>':'')+
-   '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+salvageSummary(r)+salePanel+
+   '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+salvageSummary(r)+(r.instill?'<p>詞綴達標後再滴注 '+esc(r.instill.name)+'（'+esc(r.instill.items.join('、'))+'，'+divineMoney(r.instill.cost)+'），已計入期望支出。</p>':'')+salePanel+
    '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
    '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+
    '<p>此步'+(keep?'停止率':'換底率')+' '+pct(stop)+'。灰色結果為終點，依標示完成或停損。</p>'+previous+'</div>'+
@@ -274,10 +274,11 @@ async function showRepair(event){
   if(budgetResults.has(index)){showRepairBudgetResult(budgetResults.get(index));return}
   button.disabled=true
   const {layers,horizon,p,keep,fee}=policy
-  const result=await runPlanning('repairBudget',{policy:{layers,horizon,p,keep,fee},divine:prices[6],limit:context.limit},
+  const result=await runPlanning('repairBudget',{policy:{layers,horizon,p,keep,fee},divine:prices[6],limit:context.limit==null?null:context.limit-(policy.instill?.cost||0)},
    '正在估算補救方案的達標預算…')
   if(!button.isConnected)return
   button.disabled=false
+  if(result?.quantiles&&policy.instill)result.quantiles=result.quantiles.map(v=>v==null?null:v+policy.instill.cost/prices[6])
   if(result){budgetResults.set(index,result);showRepairBudgetResult(result)}
  }
  function updateSaleOptions(){

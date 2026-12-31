@@ -311,6 +311,10 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
     const items=[...(side?[omen(side,kind)]:[]),grades[grade]+coins[action]]
     offer(items,emit=>rolled(i,directedRows,action===0?1:action===2?2:i.rarity,emit))
    }
+   if(priceOf(prices,homogenisingOmens[action])){
+    const same=homogenisingRows(i,action,grade)
+    if(same.length)offer([homogenisingOmens[action],grades[grade]+coins[action]],emit=>rolled(i,same,2,emit))
+   }
    if(action===5){
     const lowest=whittlingOutcomes(i,grade)
     if(lowest.length)offer(['削切之兆',grades[grade]+coins[action]],emit=>rolled(i,lowest,i.rarity,emit))
@@ -322,8 +326,10 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
     if(!analysis.legal||analysis.risk)continue
     const items=[...(side?[crystalOmens[side]]:[]),rule.name]
     offer(items,emit=>{
-     const count=analysis.removals.length||1
-     for(let n=0;n<count;n++)emit(applyEssence(i,rule.id,side,locked,()=>(n+0.5)/count),1/count)
+     for(const variant of analysis.variants||[analysis]){
+      const count=variant.removals.length||1,share=1/(analysis.variants?.length||1)
+      for(let n=0;n<count;n++)emit(applyEssence(i,variant.rule.id,side,locked,()=>(n+0.5)/count,true),share/count)
+     }
     })
    }
   }
@@ -341,7 +347,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[]){
   if(fracture.legal)offer(['破裂石'],emit=>{
    for(const mod of fracture.eligible)emit({...i,mods:i.mods.map(m=>m===mod?{...m,fractured:true,original:m}:m)},1/fracture.eligible.length)
   })
-  for(const mod of i.mods)for(const mark of forgeMarks(i,mod).filter(m=>m.grade!==3)){
+  for(const mod of i.mods)for(const mark of forgeMarks(i,mod)){
    const prepared=forgePreparation(i,[mark],locked),rows=prepared?forgePool(prepared,mark):[]
    if(!rows.some(r=>goals.some(g=>g.key===r.f.key&&!matches(i,g))))continue
    offer([forgeMaterial(i,mark)],emit=>rolled(prepared,rows,i.rarity,emit,{fractured:true}))
@@ -412,6 +418,14 @@ function solveKeepRepair(graph,horizon=9){
   mass=next
  }
  return {fee:0,penalty:0,swaps:0,operations,recovered,usage:[...usage],flow,layers,horizon,p:root.p,expected:root.cost,keep:true}
+}
+
+// 固定的滴注費用只在達標時支付：換底策略每件一次，保留原裝備則按達標率計。
+function addInstillCost(r,plan){
+ const share=r.keep?r.p:1,extra=plan.recipe.cost*share,usage=new Map(r.usage)
+ for(const name of plan.recipe.items)usage.set(name,(usage.get(name)||0)+share)
+ return {...r,usage:[...usage],expected:r.expected+extra,...(r.keep?{}:{gross:r.gross+extra,craftCost:r.craftCost+extra}),
+  instill:{name:plan.goal.instill,items:plan.recipe.items,cost:plan.recipe.cost}}
 }
 
 // Visits are per successful item for restart policies and per attempt for

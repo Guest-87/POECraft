@@ -29,6 +29,9 @@ function baseCapacityAdjustment(base,side){
  if(!side)return 0
  if(base==='半影項鍊'||base==='半影戒指')return side==='prefix'?2:-2
  if(base==='黑暗項鍊'||base==='黑暗戒指')return side==='suffix'?2:-2
+ // 台服編年史固定詞綴：允許 -1 條前綴／後綴。
+ if(base==='扭曲項鍊')return side==='prefix'?-1:0
+ if(base==='歪曲護身符')return side==='suffix'?-1:0
  return 0
 }
 const rareCap=(i,side=null)=>(jewelPool(baseMap[i.base])?2:3)+baseCapacityAdjustment(i.base,side)
@@ -387,6 +390,21 @@ function instilledPassiveFromLine(line){
  const name=match[1].trim()
  return (globalThis.INSTILLS||[]).find(r=>r.name===name||r.passive.replaceAll('_',' ').toLowerCase()===name.toLowerCase())?.name||null
 }
+// 掙扎吶喊可額外擁有 3 個滴注。其他可滴注裝備各一個，渡鴉所觸不增加數量。
+// https://poe2db.tw/us/Strugglescream https://poe2db.tw/tw/Raven-Touched
+const instillCapacity=i=>/^(掙扎吶喊|Strugglescream)$/i.test(i.name||'')?4:1
+const instillsOf=i=>i.instills||(i.instill?[i.instill]:[])
+function withInstills(i,list){
+ const extra=i.extra.filter(line=>!instilledPassiveFromLine(line))
+ return {...i,instill:list.at(-1),instills:list,extra:[...extra,...list.map(name=>'滴注核心天賦：'+name)]}
+}
+function applyInstill(i,name,rng=Math.random){
+ const list=instillsOf(i),capacity=instillCapacity(i)
+ if(capacity===1)return withInstills(i,[name])
+ if(list.length<capacity)return withInstills(i,[...list,name])
+ const replaced=Math.min(list.length-1,Math.floor(rng()*list.length))
+ return withInstills(i,[...list.filter((_,n)=>n!==replaced),name])
+}
 function fractureStatusLine(line){
  return /^(?:破裂之物|Fractured Item|Fractured)$/i.test(line.normalize('NFKC'))
 }
@@ -460,7 +478,7 @@ function parse(raw){
   const raven=typeof isRavenTouched==='function'&&isRavenTouched(item)||lines.some(row=>/^(渡鴉所觸|Raven-Touched)$/i.test(row))
   const instilled=(baseMap[item.base]==='Amulets'||raven)&&(!meta||/enchant|附魔/i.test(meta))&&instilledPassiveFromLine(line)
   if(instilled){
-   flush();item.instill=instilled;item.extra.push('滴注核心天賦：'+instilled);continue
+   flush();item.instill=instilled;item.instills=[...(item.instills||[]),instilled];item.extra.push('滴注核心天賦：'+instilled);continue
   }
   if(!meta&&grantedSkillLine(line)){
    flush();item.extra.push(line);continue

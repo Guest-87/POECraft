@@ -13,6 +13,17 @@ function revealChance(rows,g){
  return Math.min(1,result)
 }
 
+// 重鑄或破裂留下的詞綴無法移除。先算出它們擋住多少目標，避免把死路當成可補救。
+function fracturedBlocker(item,goals,need,available){
+ const fixed=item.mods.filter(m=>m.fractured&&!goals.some(g=>matches({mods:[m]},g)))
+ if(!fixed.length)return ''
+ const families=allFamilies(item),room={},open=goals.filter(g=>!matches(item,g)).map(g=>({g,f:families.find(f=>f.key===g.key)})).filter(x=>x.f)
+ for(const side of ['prefix','suffix'])room[side]=Math.max(0,available[side]-item.mods.filter(m=>m.side===side&&(m.fractured||goals.some(g=>matches({mods:[m]},g)))).length)
+ const free=open.filter(({f})=>!fixed.some(m=>m.id===f.id||modGroupConflict(m,f)))
+ const reachable=goals.length-open.length+['prefix','suffix'].reduce((sum,side)=>sum+Math.min(room[side],free.filter(x=>x.f.side===side).length),0)
+ return reachable<need?'破裂詞綴無法移除：'+fixed.map(m=>m.text||m.title||m.key).join('、')+'。剩餘位置最多達成 '+reachable+' 項，請換底重做或降低目標數。':''
+}
+
 function searchStateKey(item,locked){
  const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,!!m.abyssMark,locked.indexOf(m),m.bloodPrep?.map(v=>[v.mod.key,v.p])]))
  return item.rarity+'|'+JSON.stringify(qualityState(item))+'|'+mods.sort().join('|')
@@ -47,13 +58,15 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   const natural=f.tiers.some(t=>t.ilvlReq<=start.level&&t.weight>0&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)
   if(f.blood)return !natural||start.mods.some(m=>m.fractured)||!bloodMarks(start,null,f).length
   if(f.abyss)return !natural||!supportsReveal(start)
-  return !natural&&(g.tier||!essenceRulesFor(start).some(r=>supportedEssence(r)&&!ambiguousEssence(start,r)&&essenceFamily(start,r)?.key===g.key&&(r.liquid?r.range[1]:r.range[0])>=g.min))
+  return !natural&&(g.tier||!essenceRulesFor(start).some(r=>supportedEssence(r)&&essenceFamily(start,r)?.key===g.key&&(r.liquid?r.range[1]:r.range[0])>=g.min))
  })
  if(goals.length-unreachable.length<need)return {paths,missing:[],truncated:false,expanded:0,reason:'物品等級、數值門檻或工藝限制使目標無法達成：'+unreachable.map(g=>g.title).join('、')}
  if(need===goals.length&&!supportsReveal(start)&&wanted.some(f=>f.abyss&&!f.blood))return {paths,missing:[],truncated:false,expanded:0,reason:'此部位的褻瀆規則尚未核對，不能計算該專屬目標。'}
  const capacityGoal=goals.map(g=>essenceRulesFor(start).find(r=>r.capacitySide&&essenceFamily(start,r)?.key===g.key)).find(Boolean)
  const available=capacityGoal?{prefix:rareCap(start,'prefix')+Number(capacityGoal.capacitySide==='prefix'&&rareCap(start,'prefix')===2),suffix:rareCap(start,'suffix')+Number(capacityGoal.capacitySide==='suffix'&&rareCap(start,'suffix')===2)}:{prefix:magicOnly(baseMap[start.base])?1:rareCap(start,'prefix'),suffix:magicOnly(baseMap[start.base])?1:rareCap(start,'suffix')}
  if(need>available.prefix+available.suffix||need===goals.length&&(new Set(wanted.map(f=>f.id)).size<wanted.length||['prefix','suffix'].some(side=>wanted.filter(f=>f.side===side).length>available[side])||wanted.filter(f=>f.blood).length>1||wanted.filter(f=>f.abyss&&!f.blood).length>1))return {paths,missing:[],truncated:false,expanded:0,reason:'目標超過此部位的詞綴容量或存在互斥工藝。'}
+ const blocked=fracturedBlocker(start,goals,need,available)
+ if(blocked)return {paths,missing:[],truncated:false,expanded:0,reason:blocked}
  const reset=locked.length?null:rebuild,resetCost=Number.isFinite(reset)&&reset>=0?reset:0
  const stateLimit=options.stateLimit??12000
  const initial={i:start,path:[],score:0,total:0,reach:1,p:1,empirical:false,remaining:need-goals.filter(g=>matches(start,g)).length}
@@ -103,6 +116,14 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    if(!branches.length)continue
    const p=branches.reduce((sum,b)=>sum+b.p,0)
    push(branches[0].item,kind==='divine'?['神聖石']:['聖化之兆','神聖石'],p,kind==='divine'?'重骰數值直到達標':'聖化（不可逆）',true,kind==='divine'&&p<1?0:null)
+  }
+  // 1.0 已停掉落的均勻預兆，只在已有價格時比較。
+  for(const a of [2,3])if(actions(i).includes(a)&&priceOf(prices,homogenisingOmens[a]))for(let k=0;k<grades.length;k++){
+   const rows=homogenisingRows(i,a,k)
+   for(const g of goals.filter(g=>!matches(i,g))){
+    const f=rows.find(r=>r.f.key===g.key)?.f,p=targetChance(rows,g)
+    if(f&&p)push({...i,rarity:2,mods:[...i.mods,{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier}]},[homogenisingOmens[a],grades[k]+coins[a]],p,g.title+' · 相同種類',true)
+   }
   }
   for(const prep of catalystPreparations(i,goals))push(prep.next,prep.items,1,prep.label,true)
   if(qualityState(i).amount&&qualityState(i).tag)for(let k=0;k<grades.length;k++)for(const side of [null,'prefix','suffix']){
@@ -330,15 +351,17 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     for(const side of rule.mode==='upgrade'?[null]:[null,'prefix','suffix']){
      const a=essenceAnalysis(i,rule.id,side,locked)
      if(!a.legal||a.risk)continue
+     const hit=a.hit??1,estimated=!!a.variants
+     if(!hit)continue
      const items=side?[crystalOmens[side],rule.name]:[rule.name]
-     if(!a.removals.length)push(applyEssence(i,rule.id,side,locked,()=>0),items,1,g.title)
+     if(!a.removals.length)push(applyEssence(i,rule.id,side,locked,()=>0,true),items,hit,g.title,estimated)
      else {
       const safe=a.removals.filter(m=>!goals.some(t=>matches({mods:[m]},t)))
-      const nextFor=m=>applyEssence(i,rule.id,side,locked,()=>(a.removals.indexOf(m)+0.5)/a.removals.length)
+      const nextFor=m=>applyEssence(i,rule.id,side,locked,()=>(a.removals.indexOf(m)+0.5)/a.removals.length,true)
       if(safe.length&&achieved(nextFor(safe[0]),goals,need))
-       push(nextFor(safe[0]),items,safe.length/a.removals.length,g.title)
+       push(nextFor(safe[0]),items,hit*safe.length/a.removals.length,g.title,estimated)
       else for(const m of safe)
-       push(nextFor(m),items,1/a.removals.length,g.title+'（移除 '+(m.text||m.title||m.key)+'）')
+       push(nextFor(m),items,hit/a.removals.length,g.title+'（移除 '+(m.text||m.title||m.key)+'）',estimated)
      }
     }
    }
@@ -447,4 +470,45 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
  }
  paths.sort(rank)
  return {paths,truncated,expanded,missing:[...missing]}
+}
+
+// 滴注必定成功且不占詞綴，因此與詞綴路線分開計算，再插入為一個固定步驟。
+function instillGoalPlan(item,goals,need,prices){
+ const goal=goals.find(g=>g.instill)
+ if(!goal)return null
+ const affixes=goals.filter(g=>g!==goal),done=matches(item,goal),missing=new Set(),quotes=[]
+ if(!done)for(const items of goal.recipes){
+  const absent=items.filter(name=>!priceOf(prices,name))
+  if(absent.length)absent.forEach(name=>missing.add(name))
+  else quotes.push({items,cost:items.reduce((sum,name)=>sum+priceOf(prices,name),0)})
+ }
+ const recipe=quotes.sort((a,b)=>a.cost-b.cost)[0]||null
+ return {goal,affixes,done,recipe,missing:recipe||done?[]:[...missing],usable:done||!!recipe&&!item.block,withNeed:need-1,withoutNeed:need<=affixes.length?need:null}
+}
+// 失敗換底會連同滴注一起損失，所以放在最後；聖化或汙染後不能滴注，須排在其前。
+function insertInstill(path,start,plan){
+ const at=path.findIndex(step=>step.after.sanctified||step.after.corrupted),index=at<0?path.length:at
+ const before=index?path[index-1].after:start,mark=item=>applyInstill(item,plan.goal.instill)
+ const step={cost:plan.recipe.cost,p:1,empirical:false,recovery:null,recoveryItems:[],reroll:null,forge:null,recoverP:1,items:plan.recipe.items,
+  label:plan.goal.title,title:plan.recipe.items.join('＋')+' '+plan.goal.title,before,after:mark(before),instill:plan.goal.instill}
+ return [...path.slice(0,index),step,...path.slice(index).map(s=>({...s,before:mark(s.before),after:mark(s.after)}))]
+}
+function routeSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
+ const plan=instillGoalPlan(start,goals,need,prices)
+ if(!plan)return mixedSearch(start,goals,need,locked,prices,budget,rebuild,options)
+ const paths=[],missing=new Set(plan.missing),reasons=[],reset=locked.length?null:rebuild
+ let truncated=false,expanded=0
+ const collect=result=>{result.missing.forEach(name=>missing.add(name));truncated||=result.truncated;expanded+=result.expanded;if(result.reason)reasons.push(result.reason);return result.paths}
+ const finish=path=>{const full=insertInstill(path,start,plan),stats=retryStats(full,budget,reset);return {path:full,...stats,score:stats.expected??0,total:full.reduce((sum,step)=>sum+step.cost,0)}}
+ if(plan.done)paths.push(...collect(mixedSearch(start,plan.affixes,plan.withNeed,locked,prices,budget,rebuild,options)))
+ else if(plan.usable&&plan.recipe.cost<=budget){
+  if(achieved(start,plan.affixes,plan.withNeed))paths.push({...finish([]),p:1,reach:1})
+  else for(const route of collect(mixedSearch(start,plan.affixes,plan.withNeed,locked,prices,budget-plan.recipe.cost,rebuild,options))){
+   const full=finish(route.path)
+   paths.push({...route,...full,score:route.score+plan.recipe.cost})
+  }
+ }else reasons.push(start.block||(plan.recipe?'滴注費用超過預算。':'滴注所需的液態情感缺少行情。'))
+ if(!plan.done&&plan.withoutNeed)paths.push(...collect(mixedSearch(start,plan.affixes,plan.withoutNeed,locked,prices,budget,rebuild,options)))
+ paths.sort((a,b)=>Number(a.expected==null)-Number(b.expected==null)||(a.expected??a.score)-(b.expected??b.score))
+ return {paths,truncated,expanded,missing:[...missing],...(paths.length?{}:{reason:reasons[0]})}
 }

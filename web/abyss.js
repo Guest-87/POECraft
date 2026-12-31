@@ -80,8 +80,10 @@ function ribPool(i,side,ancient=false,boosted=false,variant=null){
 }
 function desecrationBranches(i,side,ancient=false,variant=null){
  if(variant==='altered'){
-  const pools=[null,'otherworldly'].map(kind=>desecrationBranches(i,side,ancient,kind)).filter(rows=>rows.length)
-  return pools.flatMap(rows=>rows.map(row=>({...row,p:row.p/pools.length})))
+  const rate=typeof abyssAssumptions==='undefined'?.5:abyssAssumptions.otherworldly
+  const pools=[[null,1-rate],['otherworldly',rate]].map(([kind,p])=>({rows:desecrationBranches(i,side,ancient,kind),p})).filter(x=>x.rows.length&&x.p>0)
+  const total=pools.reduce((sum,x)=>sum+x.p,0)
+  return pools.flatMap(x=>x.rows.map(row=>({...row,p:row.p*x.p/total})))
  }
  const marker=i.mods.find(m=>m.abyssMark)
  if(marker){
@@ -106,6 +108,12 @@ function reveal(i,side,ancient,rng=Math.random,preparedRows=null){
  }
  return offers
 }
+function putrefactionOffers(i,rng=Math.random){
+ return reveal({...i,mods:i.mods.map(m=>({...m,desecrated:false}))},null,false,rng)
+}
+function finishPutrefaction(i){
+ return {...i,corrupted:true,block:'腐敗之兆 · 已汙染',extra:[...i.extra,'已汙染']}
+}
 function putrefaction(i,count,rng=Math.random){
  if(i.block||!supportsReveal(i)||i.rarity!==2||i.mods.some(m=>m.fractured||m.forgemark||m.desecrated)||!Number.isInteger(count)||count<1||count>Math.min(6,totalRareCap(i)))throw Error('此裝備無法模擬腐敗之兆')
  let next={...i,mods:[]}
@@ -116,7 +124,7 @@ function putrefaction(i,count,rng=Math.random){
   const rolled=roll(prepared,3,rows,rng).mods.at(-1)
   next={...next,mods:[...next.mods,{...rolled,desecrated:true,text:'褻瀆 · '+rolled.text}]}
  }
- return {...next,corrupted:true,block:'腐敗之兆 · 已汙染（多條揭露情境）',extra:[...next.extra,'已汙染']}
+ return finishPutrefaction(next)
 }
 function targetChance(list,g){
  let p=0

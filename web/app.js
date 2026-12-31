@@ -204,9 +204,10 @@ function render(){
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
   [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
- $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
+ $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows()[$('family').value]
+ drawInstillGoal()
  renderCurrencyBill()
  updatePreview(i)
  drawWorkshop(preview)
@@ -221,7 +222,7 @@ $('gear').onclick=safe(e=>{
  const m=current().mods[e.target.dataset.lock]
  if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];historyLocks[log.length]=[...locked];render()}
 })
-$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
+$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else if(special.dataset.section==='alchemy')selectAlchemy();else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
  if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')
@@ -238,7 +239,7 @@ $('reset').onclick=()=>rewind(0)
 $('batch').onclick=safe(async()=>{
  if(plannerJob?.kind==='batch'){cancelPlanning(true);$('batchResult').textContent='已取消試算';return}
  if(!goals.length)throw Error('請先在右側新增目標')
- if(goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly)))throw Error('特殊工藝目標請使用路線規劃')
+ if(goals.some(g=>g.instill||(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly)))throw Error('特殊工藝目標請使用路線規劃')
  $('batchResult').textContent='正在背景試算 10,000 次…'
  const task=runPlanning('batch',{...planningPayload(),action,options},'正在背景批次試算…')
  if(plannerJob?.kind==='batch')$('batch').textContent='取消試算'
@@ -254,6 +255,18 @@ $('add').onclick=safe(()=>{
  if(!$('min').validity.valid)throw Error('請輸入有效數值')
  goals.push({key:f.key,title:f.title,side:f.side,tier:+$('tier').value,min:+$('min').value})
  need=goals.length;$('min').value='';render();msg('目標已新增')
+})
+function drawInstillGoal(){
+ const available=instillChoices(current()).length>0,list=$('instillGoalList')
+ $('instillGoalBox').hidden=!available
+ if(available&&!list.children.length)list.append(...[...new Set(INSTILLS.map(r=>r.name))].map(name=>new Option('',name)))
+}
+$('addInstillGoal').onclick=safe(()=>{
+ const name=$('instillGoal').value.trim(),recipes=INSTILLS.filter(r=>r.name===name).map(r=>r.items)
+ if(!recipes.length)throw Error('請從清單選擇滴注核心天賦')
+ if(goals.some(g=>g.instill))throw Error('一次只能規劃一個滴注目標，請先移除原目標')
+ goals.push({key:'instill|'+name,instill:name,recipes,title:'滴注 '+name,side:'instill',min:0,tier:0})
+ need=goals.length;$('instillGoal').value='';render();msg('滴注目標已新增')
 })
 $('goals').onclick=e=>{if(e.target.dataset.del!=null){goals.splice(+e.target.dataset.del,1);need=Math.min(need,goals.length);render()}}
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
@@ -324,7 +337,7 @@ $('calc').onclick=safe(async()=>{
  if(plannerMode==='route'){await showRoutePlan();return}
  if(await showGuide()===false)return
  const context=planningContext()
- if(socketPoolWarning(current())||!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly))||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
+ if(socketPoolWarning(current())||!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>g.instill||(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly))||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
  const table=coins.map((_,a)=>prices[coinIndex(a)])
  const results=await runPlanning('legacy',{...planningPayload(context),table,preference},'正在背景比較一般通貨…')
  if(!results||plannerMode!=='steps')return

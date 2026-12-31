@@ -66,3 +66,21 @@ assert.equal(qualityState(infused).amount,30)
 assert(infused.corrupted&&actions(infused).length===0)
 assert.equal(qualityState(infuseQuality(q,'瓦爾催化灌注器',10,false)).amount,30)
 console.log('PASS implicit maximum estimate and Vaal quality infuser conditional outcomes')
+
+// 品質硬上限 50%：裂痕精髓 +20 後的裂痕戒指與精製裂痕戒指皆不超過。
+const capped=setQuality({...create('裂痕戒指',82),rarity:2,mods:[{id:'LocalMaximumQuality',key:'q',side:'prefix',value:20}]},0)
+assert.equal(qualityLimit(capped),50);assert.equal(qualityState(qualityChange(setQuality(capped,45,'life'),'血肉催化劑',20)).amount,50)
+assert.equal(qualityState(infuseQuality(setQuality(create('裂痕戒指',82),45,'life'),'瓦爾催化灌注器',10)).amount,50)
+assert.deepEqual([qualityPlan(0,20,1),qualityPlan(3,20,5),qualityPlan(20,20,1)],[20,4,0])
+const plan=infuserPlan(20,30,5,.4)
+assert.equal(plan.uses,2);assert(Math.abs(plan.reach-.6)<1e-12&&Math.abs(plan.clean-.36)<1e-12&&Math.abs(plan.expectedUses-1.6)<1e-12)
+assert.equal(infuserPlan(20,30,10,1).reach,1)
+// 催化倍率基準：20% 為 5 倍，40% 為 7.5 倍。
+const ratio=amount=>{const rows=catalystRows(setQuality({...ring,rarity:2},amount,'life')),base=outcomes({...ring,rarity:2},3),odds=r=>mass(r)/(1-mass(r));return odds(rows)/odds(base)}
+assert(Math.abs(ratio(20)-5)<1e-9&&Math.abs(ratio(40)-7.5)<1e-9)
+// +3 在 1.17 倍起才四捨五入為 4；進位說法則 1.01 倍起即為 4。
+const steps=up=>Array.from({length:45},(_,n)=>scaledValues([3],[[1,3]],78+n,up)[0])
+assert.deepEqual([2,3,4].map(v=>steps(false).filter(x=>x===v).length),[6,33,6])
+assert.equal(steps(true).filter(x=>x===4).length,22)
+const odds=sanctifyOdds(boot,[above],1);assert(odds.low>0&&odds.low<=odds.high&&odds.low===Math.min(9/45,odds.low))
+console.log('PASS quality hard cap, use counts, catalyst benchmarks and sanctify rounding range')

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const n of ['data','bases','instills','engine','planner','abyss','advanced','mixed','recovery','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
+for(const n of ['data','bases','instills','engine','planner','abyss','advanced','mixed','recovery','corruption','abyss-odds','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
 initPools()
 const ruby={...create('紅寶石',82),rarity:2}
 const rules=essenceRulesFor(ruby).filter(r=>r.liquid)
@@ -62,3 +62,52 @@ assert.equal(imported.instill,'絕緣步伐')
 assert.equal(imported.mods.length,0)
 assert(choicesFor('liquid',{...amulet,block:'已汙染'}).every(c=>c.reason))
 console.log('PASS liquid 26 types, crafted/fractured capacity, legal rolls, mixed and contingent costs, faction, altered, spine, putrefaction')
+const near=(a,b,e=1e-9)=>assert(Math.abs(a-b)<e,a+' ≠ '+b)
+// 手算：前兩次摧毀率 0，單次命中 1/18，其後 1/17；第三次必毀。
+const historic=historicPlan(0,1,[0,0,1,1],{jewel:10,cranium:2})
+near(historic.p,1/18+17/18/17);near(historic.used,1+17/18+17/18*16/17)
+near(historic.expected,(10+historic.used*2)/historic.p);near(historic.p+historic.destroyed+historic.exhausted,1)
+near(historicPlan(3,2,[.1,.2,.3,.4]).p,.6*2/15)
+assert.equal(historicPlan(0,1).expected,null)
+const altered=rate=>{abyssAssumptions.otherworldly=rate;return desecrationBranches(ring,null,false,'altered').flatMap(b=>b.rows.map(r=>({...r,p:r.p*b.p})))}
+for(const rate of [0,.1,.5,1]){const rows=altered(rate);near(rows.reduce((n,r)=>n+r.p,0),1);near(rows.filter(r=>r.f.otherworldly).reduce((n,r)=>n+r.p,0),rate)}
+abyssAssumptions.otherworldly=.5
+const life=naturalFamilies(ring).find(f=>f.id==='IncreasedLife'),odds=putrefactionOdds(ring,[{key:life.key,min:0,tier:0}],1,150)
+assert.equal(odds.length,6)
+assert(odds.every((r,n)=>r.p>=0&&r.p<=1&&(!n||r.p>=odds[n-1].p))&&odds[5].p>odds[0].p)
+console.log('PASS abyss assumptions: destroy rates, otherworldly rate, putrefaction by count')
+// 遠古液態情感：每種時迭珠寶的保證詞綴、容量與補救圖機率總和。
+global.locked=[]
+for(const base of ['時迭紅寶石','時迭綠寶石','時迭藍寶石','時迭鑽石'].filter(b=>baseMap[b])){
+ let jewel={...create(base,82),rarity:2}
+ while(actions(jewel).includes(3))jewel=roll(jewel,3,outcomes(jewel,3),()=>.37)
+ const names=new Set(essenceRulesFor(jewel).filter(r=>r.liquid).map(r=>r.name))
+ assert(names.size&&[...names].every(n=>n.startsWith('遠古')))
+ for(const name of names){
+  const rule=essenceRulesFor(jewel).find(r=>r.liquid&&r.name===name),a=liquidAnalysis(jewel,rule)
+  if(!a.legal)continue
+  near(a.branches.reduce((n,b)=>n+b.p,0),1)
+  // 兩前兩後時只能移除新增側。
+  assert(a.branches.every(b=>b.removed.side===b.next.mods.at(-1).side))
+  const odds=liquidOdds(jewel,rule);near(odds.rows.reduce((n,r)=>n+r.p,0),1);near(odds.variants.reduce((n,r)=>n+r.p,0),1)
+ }
+ const two=[...names].find(n=>n.endsWith('液態怨恨')),rule=essenceRulesFor(jewel).find(r=>r.name===two)
+ assert.equal(liquidOdds(jewel,rule).variants.length,2)
+ const crafted=applyEssence(jewel,rule.id,null,[],()=>.2)
+ assert(!liquidAnalysis(crafted,rule).legal)
+}
+const unique=parse('稀有度: 傳奇\n掙扎吶喊\n恆星項鍊\n--------\n物品等級: 82\n--------\n可擁有額外 3 個滴注詞綴')
+assert.equal(instillCapacity(unique),4)
+let filledAmulet=unique
+const recipes=instillChoices(unique).slice(0,5)
+for(const r of recipes.slice(0,4)){const c=instillChoices(filledAmulet).find(c=>c.recipeId===r.recipeId);assert(!c.reason,c.reason);filledAmulet=c.run()}
+assert.deepEqual(filledAmulet.instills,recipes.slice(0,4).map(r=>r.name))
+assert(instillChoices(filledAmulet).find(c=>c.recipeId===recipes[0].recipeId).reason)
+const fifth=applyInstill(filledAmulet,recipes[4].name,()=>.3)
+assert.equal(fifth.instills.length,4);assert(!fifth.instills.includes(recipes[1].name)&&fifth.instills.includes(recipes[4].name))
+assert.equal(fifth.extra.filter(l=>l.startsWith('滴注核心天賦')).length,4)
+const reread=parse('稀有度: 傳奇\n掙扎吶喊\n恆星項鍊\n--------\n物品等級: 82\n--------\n'+fifth.instills.map(n=>'分配'+n+' (enchant)').join('\n'))
+assert.deepEqual(reread.instills,fifth.instills)
+const dead=parse('稀有度: 傳奇\n掙扎吶喊\n恆星項鍊\n--------\n物品等級: 82\n--------\n已汙染')
+assert(instillChoices(dead).every(c=>c.reason))
+console.log('PASS ancient liquids, removal side and multi-instill capacity')

@@ -146,13 +146,20 @@ function essenceFamily(i,rule){
  const exact=candidates.find(f=>f.name===rule.template||f.tiers.some(t=>catalogTemplates(slug,f,t).includes(rule.template)))
  if(exact)return exact
  // Old boot compatibility where a localized guaranteed defence effect uses the same family.
- if(!rule.alloy&&slug.startsWith('Boots')&&candidates.length===1)return candidates[0]
- return {id:rule.family,key:rule.family+'|'+rule.template,name:rule.template,title:rule.text,side:rule.side,tiers:[],essenceOnly:true,groups:rule.families}
+ if((!rule.alloy&&slug.startsWith('Boots')||eitherAttribute.test(rule.template||''))&&candidates.length===1)return candidates[0]
+ return {id:rule.family,key:rule.family+'|'+rule.template,name:rule.template,title:essenceText(rule,rule.text),side:rule.side,tiers:[],essenceOnly:true,groups:rule.families}
 }
 const fractureEssence=rule=>rule?.name==='裂痕精髓'&&rule.family==='LocalMaximumQuality'
 const abyssEssence=rule=>rule?.name==='深淵精髓'&&rule.family==='EssenceAbyss'
 const supportedEssence=rule=>!rule.special||fractureEssence(rule)||abyssEssence(rule)
 function ambiguousEssence(i,rule){return !rule.liquid&&!abyssEssence(rule)&&!!rule.slug&&new Set(essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>r.family+'|'+r.template)).size>1}
+// 無限精髓只寫「力量、敏捷或智慧」，未公布抽選比例。各合法屬性以等機率暫估。
+const eitherAttribute=/力量、敏捷或智慧/
+const attributeName=rule=>/Strength/.test(rule.family)?'力量':/Dexterity/.test(rule.family)?'敏捷':'智慧'
+const essenceText=(rule,text)=>text?.replace(eitherAttribute,attributeName(rule))
+function essenceVariants(i,rule,omenSide=null,locked=[]){
+ return essenceRulesFor(i).filter(r=>r.name===rule.name).map(r=>essenceAnalysis(i,r.id,omenSide,locked,true)).filter(a=>a.legal)
+}
 const essenceTargetCache=new Map()
 function essenceTargets(i){
  const slug=baseMap[i.base]
@@ -160,9 +167,9 @@ function essenceTargets(i){
  if(!essenceTargetCache.has(slug)){
   const families=new Map()
   for(const rule of essenceRulesFor(i)){
-   if(!supportedEssence(rule)||abyssEssence(rule)||ambiguousEssence(i,rule))continue
+   if(!supportedEssence(rule)||abyssEssence(rule))continue
    const f=essenceFamily(i,rule)
-   if(f?.essenceOnly)families.set(f.key,{...f,title:rule.text})
+   if(f?.essenceOnly)families.set(f.key,{...f,title:essenceText(rule,rule.text)})
   }
   essenceTargetCache.set(slug,[...families.values()])
  }
@@ -186,13 +193,17 @@ function abyssEssenceAnalysis(i,rule,omenSide,locked){
  const risk=branches.filter(b=>locked.includes(b.removed)).reduce((sum,b)=>sum+b.p,0)
  return {legal:true,rule,removals:removed,branches,risk,success:1,empirical:true}
 }
-function essenceAnalysis(i,id,omenSide=null,locked=[]){
+function essenceAnalysis(i,id,omenSide=null,locked=[],single=false){
  const rule=essenceRule(i,id)
  if(!rule)return {legal:false,reason:'未知精髓'}
  if(rule.liquid)return liquidAnalysis(i,rule,omenSide,locked)
  if(abyssEssence(rule))return abyssEssenceAnalysis(i,rule,omenSide,locked)
  if(!supportedEssence(rule))return {legal:false,reason:'特殊精髓規則待核對',rule}
- if(ambiguousEssence(i,rule))return {legal:false,reason:'此精髓有多種可能效果，抽選規則待核對',rule}
+ if(!single&&ambiguousEssence(i,rule)){
+  const variants=essenceVariants(i,rule,omenSide,locked),own=variants.find(a=>a.rule.id===rule.id)
+  if(!variants.length)return essenceAnalysis(i,id,omenSide,locked,true)
+  return {...(own||variants[0]),variants,hit:own?1/variants.length:0,empirical:true}
+ }
  const f=essenceFamily(i,rule)
  if(!f||f.abyss)return {legal:false,reason:'基底缺少對應一般詞綴',rule}
  if(i.block||pendingForgeMarks(i).length)return {legal:false,reason:i.block||'請先重鑄標記',rule,f}
@@ -259,9 +270,10 @@ function essenceValue(rule,rng=Math.random){
  const scale=10**Math.max(...[lo,hi].map(v=>(String(v).split('.')[1]||'').length))
  return (Math.round(lo*scale)+Math.floor(rng()*(Math.round((hi-lo)*scale)+1)))/scale
 }
-function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
- const a=essenceAnalysis(i,id,omenSide,locked)
+function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random,single=false){
+ const a=essenceAnalysis(i,id,omenSide,locked,single)
  if(!a.legal)throw Error(a.reason)
+ if(a.variants)return applyEssence(i,a.variants[Math.min(a.variants.length-1,Math.floor(rng()*a.variants.length))].rule.id,omenSide,locked,rng,true)
  if(a.branches){
   let chance=rng();const branch=a.branches.find(b=>(chance-=b.p)<=0)||a.branches.at(-1)
   if(locked.includes(branch.removed))throw Error('結果會移除指定保留詞綴')
@@ -280,7 +292,7 @@ function applyEssence(i,id,omenSide=null,locked=[],rng=Math.random){
  const vals=a.rule.ranges?.map(range=>essenceValue({range},rng))
  const value=vals?.[0]??essenceValue(a.rule,rng)
  mods.push({id:a.f.id,key:a.f.key,side:a.f.side,groups:a.rule.families,value,values:vals||[value],tier:null,crafted:true,fractured:fractureEssence(a.rule),fracturable:!!a.f.tiers?.length,essence:a.rule.id,
-  text:a.rule.template?a.rule.template.replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
+  text:a.rule.template?essenceText(a.rule,a.rule.template).replace(/\{(\d+)\}/g,(_,n)=>String(vals?.[+n]??0)):a.f.title+' '+value+(a.f.id.includes('Resistance')||a.f.id.includes('Percent')||a.f.id==='MovementVelocity'||a.f.id==='ItemFoundRarityIncrease'?'%':'')})
  return {...i,rarity:2,mods,essenceRemoved:removed}
 }
 
@@ -353,9 +365,9 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
   if(!family)continue
   for(const rule of (missing.includes(g)&&!g.tier?essenceRulesFor(i).filter(r=>!r.liquid&&r.family===family.id&&essenceFamily(i,r)?.key===family.key):[])){
    const a=essenceAnalysis(i,rule.id,null,locked),price=priceOf(prices,rule.name)
-   const chance=valueChance(rule.range,g.min||0)
+   const share=a.hit??1,value=valueChance(rule.range,g.min||0),chance=!share?0:value==null?null:value*share
    if(a.legal&&chance!==0&&!price)missingPrices.add(rule.name)
-   if(a.legal&&chance!==0)routes.push({kind:'essence',title:rule.name+'保證「'+g.title+'」',materials:[rule.name],risk:a.risk||0,
+   if(a.legal&&chance!==0)routes.push({kind:'essence',title:rule.name+(share<1?'嘗試「':'保證「')+g.title+'」'+(share<1?'（屬性抽選為等機率估計）':''),materials:[rule.name],risk:a.risk||0,
     legal:true,p:chance,cost:price,expected:!a.risk&&price&&chance===1?price:null,
     stop:chance==null?'保證數值範圍涵蓋門檻，但缺少數值 roll 分布；不估成功率或重試成本':null,rule:rule.id})
    if(rule.mode==='replace')for(const side of ['prefix','suffix']){
@@ -505,6 +517,11 @@ const catalystTypes=[
 ].map(([name,tag,label])=>({name,tag,label}))
 const qualityInfusers={'護甲片':'瓦爾護甲鍛造師的灌注器','磨刀石':'瓦爾鐵匠的灌注器','奧術蝕刻師':'瓦爾奧術師的灌注器',catalyst:'瓦爾催化灌注器'}
 const qualityMaterials=[...Object.values(qualityInfusers),'護甲片','磨刀石','奧術蝕刻師','玻璃彈珠',...catalystTypes.flatMap(c=>[c.name,'精製'+c.name])]
+// 1.0 已停止掉落，身上既有的仍可使用。重組之兆已移除，不收錄。
+// https://poe2source.com/learn/poe2/crafting/omens
+const homogenisingOmens={2:'均勻加冕之兆',3:'均勻喜悅之兆'}
+const alchemyOmens={prefix:'左旋煉金之兆',suffix:'右旋煉金之兆'}
+const retiredOmens=new Set(['左旋加冕之兆','右旋加冕之兆','大幅廢止之兆','腐化之兆',...Object.values(homogenisingOmens),...Object.values(alchemyOmens)])
 const finishingOmens=['祝福之兆','聖化之兆','催化喜悅之兆']
 function qualityMaterial(i){
  const slug=baseMap[i.base]||''
@@ -523,11 +540,22 @@ function qualityState(i){
  const type=catalystTypes.find(c=>line.includes(c.name)||line.includes(c.label)||new RegExp('\\b'+c.tag+'\\b','i').test(line))
  return {amount,tag:type?.tag||null}
 }
+// 1.0 起裝備品質硬上限 50%（outputlag、poe2fun、timesaver 三處一致）。
+// 每次增量依物品等級而異，未公布完整表格；物等 82 約 20 個補滿 20%，低物等更少。
+const QUALITY_HARD_CAP=50
+const qualityAssumptions={gain:1,infuserGain:1,corrupt:.5}
+// 固定每次增量下的補滿次數；瓦爾灌注器每次可能汙染，汙染即停。
+function qualityPlan(from,to,gain){return to>from?Math.ceil((to-from)/gain):0}
+function infuserPlan(from,to,gain,corrupt){
+ const uses=qualityPlan(from,to,gain),stay=1-corrupt
+ // 最後一次即使汙染，品質仍已加上，所以只需前面各次不汙染。
+ return {uses,reach:uses?stay**(uses-1):1,clean:stay**uses,expectedUses:!uses?0:corrupt?(1-stay**uses)/corrupt:uses}
+}
 function qualityLimit(i){
  const ring=/^(裂痕戒指|裂隙戒指|裂痕之戒|Breach Ring)$/.test(i.base)
  const refined=/精製.*(?:裂痕|裂隙).*戒指/.test(i.base)
  const extra=i.mods.filter(m=>m.id==='LocalMaximumQuality').reduce((n,m)=>n+Math.max(0,m.value),0)
- return (refined?45:ring?40:20)+extra
+ return Math.min(QUALITY_HARD_CAP,(refined?45:ring?40:20)+extra)
 }
 function setQuality(i,amount,tag=null){
  const type=catalystTypes.find(c=>c.tag===tag)
@@ -545,7 +573,7 @@ function qualityChange(i,name,gain=1){
  return setQuality(i,Math.min(max,base+gain),tag)
 }
 function infuseQuality(i,name,gain,corrupt=false){
- const material=qualityMaterial(i),q=qualityState(i),maximum=qualityLimit(i)+10
+ const material=qualityMaterial(i),q=qualityState(i),maximum=Math.min(QUALITY_HARD_CAP,qualityLimit(i)+10)
  if(i.block||i.mods.some(m=>m.forgemark)||qualityInfusers[material]!==name||!Number.isInteger(gain)||gain<1||gain>10||q.amount>=maximum||material==='catalyst'&&!q.tag)return null
  const next=setQuality(i,Math.min(maximum,q.amount+gain),q.tag)
  return corrupt?{...next,corrupted:true,block:'已汙染 · 一般工藝已停止',extra:[...next.extra,'已汙染']}:next
@@ -562,6 +590,37 @@ function catalystRows(i,grade=0,side=null){
  // Community 20% and 40% benchmarks; interpolation is a documented estimate.
  const multiplier=1+.2*Math.min(q.amount,20)+.125*Math.max(0,q.amount-20)
  return normalize(rows.map(o=>({...o,p:o.p*(o.t.tags.includes(q.tag)?multiplier:1)})))
+}
+function modTags(i,mod){
+ if(mod.abyssMark||mod.forgemark)return null
+ const f=allFamilies(i).find(f=>f.key===mod.key),tiers=f?.tiers.filter(t=>!mod.tier||t.displayTier===mod.tier)||[]
+ const tags=tiers.length?tiers[0].tags:mod.essence&&essenceRule(i,mod.essence)?.tags
+ return Array.isArray(tags)?tags:null
+}
+// 「相同種類」依社群共用標籤的解讀：候選至少有一個標籤與現有詞綴相同，相對權重不變。
+function homogenisingRows(i,action,grade=0){
+ if(!homogenisingOmens[action]||!i.mods.length)return []
+ const known=i.mods.map(m=>modTags(i,m))
+ if(known.some(tags=>!tags))return []
+ const tags=new Set(known.flat()),rows=outcomes(i,action,grade)
+ if(rows.some(o=>!Array.isArray(o.t.tags)))return []
+ const legal=rows.filter(o=>o.t.tags.some(tag=>tags.has(tag)))
+ return legal.length?normalize(legal):[]
+}
+// 煉金石捨棄原詞綴，逐條抽滿四條；預兆先填滿指定方向。
+function alchemyReason(i){
+ return i.block||(i.rarity>1||magicOnly(baseMap[i.base])?'需要可成為稀有的普通或魔法裝備':i.mods.some(m=>m.fractured||m.forgemark)?'破裂或標記詞綴的處理待核對':totalRareCap(i)<4?'此部位的詞綴數量待核對':'')
+}
+function alchemyRows(i,side,added=0){
+ const rows=outcomes(i,3)
+ return side&&added<4&&count(i,side)<rareCap(i,side)?normalize(rows.filter(o=>o.f.side===side)):rows
+}
+function applyAlchemy(i,side=null,rng=Math.random){
+ const reason=alchemyReason(i)
+ if(reason)throw Error(reason)
+ let next={...i,rarity:2,mods:[]}
+ for(let n=0;n<4;n++)next=roll(next,3,alchemyRows(next,side,n),rng)
+ return next
 }
 function catalystValue(i,mod){
  const q=qualityState(i)
@@ -609,8 +668,14 @@ function sampledValues(bounds,rng){
   return (lo+Math.min(hi-lo,Math.floor(rng()*(hi-lo+1))))/scale
  })
 }
-function scaledValues(values,bounds,multiplier){
- return values.map((v,n)=>{const scale=valuePrecision([bounds[n]||[v,v]]);return Math.round(v*multiplier*scale/100)/scale})
+// 捨入有兩種說法：四捨五入（工具重現）與進位（攻略引述修補說明），未經實測，因此保留兩種模式。
+// 預設四捨五入，目標命中率以兩種模式列出區間。
+function scaledValues(values,bounds,multiplier,up=false){
+ return values.map((v,n)=>{const scale=valuePrecision([bounds[n]||[v,v]]),x=v*multiplier*scale/100;return (up?Math.ceil(x-1e-9):Math.round(x+1e-9))/scale})
+}
+function sanctifyOdds(i,goals,need,locked=[]){
+ const odds=up=>numericGoalBranches(i,goals,'sanctify',locked,up).filter(b=>achieved(b.item,goals,need)).reduce((sum,b)=>sum+b.p,0)
+ return {low:Math.min(odds(false),odds(true)),high:Math.max(odds(false),odds(true))}
 }
 function renderNumbers(template,values){
  return template.replace(/\{(\d+)\}/g,(_,n)=>String(values[+n]))
@@ -638,7 +703,7 @@ function applyNumeric(i,kind='divine',locked=[],rng=Math.random){
 }
 // Enumerate target hit/miss outcomes, using exact discrete ranges for ordinary
 // Divine values and 45 equally weighted multipliers for the community estimate.
-function numericGoalBranches(i,goals,kind,locked=[]){
+function numericGoalBranches(i,goals,kind,locked=[],up=false){
  const a=numericAnalysis(i,kind,locked)
  if(a.reason)return []
  let branches=[{item:i,p:1}]
@@ -647,7 +712,7 @@ function numericGoalBranches(i,goals,kind,locked=[]){
   if(!goal)continue
   const candidates=[]
   if(kind==='sanctify'){
-   for(let multiplier=78;multiplier<=122;multiplier++)candidates.push(scaledValues(s.m.values||[s.m.value],s.bounds,multiplier))
+   for(let multiplier=78;multiplier<=122;multiplier++)candidates.push(scaledValues(s.m.values||[s.m.value],s.bounds,multiplier,up))
   }else{
    const [lo,hi]=s.bounds[0],scale=valuePrecision([s.bounds[0]])
    const low=Math.round(lo*scale),high=Math.round(hi*scale),threshold=Math.ceil(goal.min*scale),tail=s.bounds.slice(1).map(b=>b[0])

@@ -2390,7 +2390,12 @@ globalThis.ARTWORK = {
  "點綴手套": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/Gloves/Basetypes/GlovesInt03.webp",
  "龍膚長靴": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/Boots/Basetypes/BootsDex06.webp",
  "龍鱗外套": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/BodyArmours/Basetypes/BodyDex08.webp",
- "龍鱗長靴": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/Boots/Basetypes/BootsDex05.webp"
+ "龍鱗長靴": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/Boots/Basetypes/BootsDex05.webp",
+ "煉金石": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyUpgradeToRare.webp",
+ "均勻喜悅之兆": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/OmenOnExaltAddExistingModType.webp",
+ "均勻加冕之兆": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/OmenOnRegalAddExistingModType.webp",
+ "左旋煉金之兆": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/VoodooOmens1Green.webp",
+ "右旋煉金之兆": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/VoodooOmens2Green.webp"
 };
 globalThis.MARKET_PAGES = {
  "腐化之兆": "Omen_of_Corruption",
@@ -2936,5 +2941,10 @@ globalThis.MARKET_PAGES = {
  "聖化之兆": "Omen_of_Sanctification",
  "催化喜悅之兆": "Omen_of_Catalysing_Exaltation",
  "瓦爾寶珠": "Vaal_Orb",
- "削切之兆": "Omen_of_Whittling"
+ "削切之兆": "Omen_of_Whittling",
+ "煉金石": "Orb_of_Alchemy",
+ "均勻喜悅之兆": "Omen_of_Homogenising_Exaltation",
+ "均勻加冕之兆": "Omen_of_Homogenising_Coronation",
+ "左旋煉金之兆": "Omen_of_Sinistral_Alchemy",
+ "右旋煉金之兆": "Omen_of_Dextral_Alchemy"
 };
