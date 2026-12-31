@@ -63,6 +63,7 @@ jobs:
           ./tests/installer.ps1
           ./tests/update.ps1
           ./tests/market.ps1
+          ./tests/pob.ps1
           $exe = (Resolve-Path build/POECraft/POECraft.exe).Path
           $version = (Get-Content VERSION -Raw).Trim()
           if ([Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString() -ne "$version.0") {

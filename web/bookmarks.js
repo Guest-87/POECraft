@@ -118,7 +118,7 @@ function renderBookmarkLibrary(){
    load.append(name,info)
    for(const mod of entry.item.mods){
     const line=document.createElement('small')
-    line.textContent=(sideName[mod.side]||'未分類')+' · '+mod.text
+    line.textContent=(sideName[mod.side]||(entry.item.rarity===3?'傳奇':'未分類'))+' · '+mod.text
     load.append(line)
    }
    remove.textContent='移除';remove.className='bookmark-remove';remove.dataset.remove=entry.id

@@ -442,6 +442,10 @@ const corruptedStatus=/^(?:已(?:[二兩]次)?[汙污]染|(?:Twice )?Corrupted)$
 const frozenStatus=/^(?:未鑑定|Unidentified|已鏡像|Mirrored)$/i
 const specialStatus=new RegExp(corruptedStatus.source+'|'+frozenStatus.source+'|^(?:已聖化|Sanctified)$','i')
 const englishBaseText=text=>text.replace(/['’]/g,'').toLowerCase()
+function checkImportedMods(item){
+ if(item.mods.filter(m=>m.desecrated).length>1||item.mods.filter(m=>m.blood).length>1||item.mods.filter(m=>m.crafted).length>craftedCap(item)||item.mods.some(m=>m.desecrated&&m.fractured))item.block||='特殊詞綴數量或組合不符，請確認進階複製內容'
+ if(item.mods.length>(item.rarity===2?totalRareCap(item):item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item,s):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
+}
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
  const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
@@ -539,8 +543,7 @@ function parse(raw){
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
  if(/破裂|fractured/i.test(raw)&&(!item.mods.some(m=>m.fractured)||lines.some(line=>/破裂|fractured/i.test(line)&&!line.startsWith('{')&&!fractureStatusLine(line))))item.block||='無法確認破裂詞綴位置，請使用進階複製'
  if(/工藝|crafted/i.test(raw)&&!item.mods.some(m=>m.crafted))item.block||='無法確認工藝詞綴位置，請使用進階複製'
- if(item.mods.filter(m=>m.desecrated).length>1||item.mods.filter(m=>m.blood).length>1||item.mods.filter(m=>m.crafted).length>craftedCap(item)||item.mods.some(m=>m.desecrated&&m.fractured))item.block||='特殊詞綴數量或組合不符，請確認進階複製內容'
- if(item.mods.length>(item.rarity===2?totalRareCap(item):item.rarity*2)||['prefix','suffix'].some(s=>count(item,s)>(item.rarity===2?rareCap(item,s):item.rarity)))item.block||='詞綴位置異常，請用進階複製'
+ checkImportedMods(item)
  return inferItemTiers(item)
 }
 const count=(item,s)=>item.mods.filter(m=>m.side===s).length

@@ -20,6 +20,7 @@ class CraftWindow : Form {
     readonly string hotkeyPath;
     ImportHotkey importHotkey;
     readonly MarketClient market=new MarketClient(UpdatePackage.Current.ToString());
+    readonly PobClient pob=new PobClient(UpdatePackage.Current.ToString());
     bool editingHotkey;
     DateTime nextHotkeyAttempt;
     string lastHotkeyError;
@@ -47,7 +48,7 @@ class CraftWindow : Form {
         BackColor=Color.FromArgb(14,18,22);
         Controls.Add(view);
         Shown+=Start;
-        FormClosing+=(o,e)=>{poll.Stop();ReleaseHotkey();market.Dispose();};
+        FormClosing+=(o,e)=>{poll.Stop();ReleaseHotkey();market.Dispose();pob.Dispose();};
     }
     async void Start(object sender,EventArgs args) {
         try {
@@ -68,6 +69,7 @@ class CraftWindow : Form {
                 if(msg=="rates") Rates();
                 if(msg=="openMarket") OpenMarket();
                 if(msg.StartsWith("marketQuery\n")) QueryMarket(msg.Substring(12));
+                if(msg.StartsWith("pobFetch\n")) FetchPob(msg.Substring(9));
                 if(msg=="updateCheck") CheckUpdate();
                 if(msg=="updateInstall") InstallUpdate();
                 if(msg=="assetCache") CacheAssets();
@@ -119,6 +121,7 @@ class CraftWindow : Form {
         catch{Send("error","無法開啟瀏覽器，請自行前往台服官方市集");}
     }
     async void QueryMarket(string request){Send("marketReply",await market.Handle(request));}
+    async void FetchPob(string request){Send("pobReply",await pob.Handle(request));}
     void SendHotkey(){
         Send("hotkeyValue",importHotkey.Label);
         Send("hotkeyStatus","遊戲在前景時啟用，離開遊戲即解除註冊。");
