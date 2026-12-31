@@ -23,6 +23,7 @@ with sync_playwright() as pw:
  p.fill('#pobCode','不是匯出碼');p.click('#pobRead');p.wait_for_selector('#pobError:visible')
  assert p.is_disabled('#pobSave')
  p.fill('#pobCode','https://example.com/abc');p.click('#pobRead');assert '不支援' in p.inner_text('#pobError')
+ p.fill('#pobCode','https://poe.ninja/poe2/pob/2e66d');p.click('#pobRead');assert '複製 POB 匯出碼' in p.inner_text('#pobError')
  p.fill('#pobCode',code);p.click('#pobRead');p.wait_for_selector('#pobPreview:visible');shot('pob-預覽')
  if not sample:
   status=p.inner_text('#pobStatus');assert '刺客' in status and '等級 92' in status and '1 件無法匯入' in status,status

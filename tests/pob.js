@@ -14,8 +14,8 @@ const encode=text=>zlib.deflateSync(Buffer.from(text)).toString('base64').replac
  assert.throws(()=>pobBuild(xml.slice(0,-40)),/不完整/)
  assert.throws(()=>pobBuild('<PathOfBuilding><Items/></PathOfBuilding>'),/流亡黯道 1/)
  assert.throws(()=>pobBuild('<Other/>'))
- for(const [text,site] of [['https://pobb.in/Ab_c-123','pobbin'],['pobb.in/Ab_c-123/raw','pobbin'],['https://poe2db.tw/tw/pob/Ab_c-123','poe2db'],['https://poe.ninja/poe2/pob/Ab_c-123?x=1','ninja']])assert.deepEqual(pobLink(text),{site,id:'Ab_c-123'})
- for(const text of ['https://evil.example/pobb.in/abcdef','https://pobb.in.evil.example/abcdef','https://pobb.in/../x',encode(xml)])assert.equal(pobLink(text),null)
+ for(const [text,site] of [['https://pobb.in/Ab_c-123','pobbin'],['pobb.in/Ab_c-123/raw','pobbin'],['https://poe2db.tw/tw/pob/Ab_c-123','poe2db'],['https://pobb.in/Ab_c-123?x=1','pobbin']])assert.deepEqual(pobLink(text),{site,id:'Ab_c-123'})
+ for(const text of ['https://evil.example/pobb.in/abcdef','https://pobb.in.evil.example/abcdef','https://pobb.in/../x','https://poe.ninja/poe2/pob/2e66d',encode(xml)])assert.equal(pobLink(text),null)
 
  const build=pobBuild(xml),rows=pobEquipment(build),by=name=>rows.find(r=>r.pobSlot===name)
  assert.deepEqual([build.className,build.level,build.active,build.sets.map(s=>s.title)],['刺客',92,'1',['Default','Budget']])

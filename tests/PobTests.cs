@@ -30,13 +30,13 @@ class PobTests {
         string code=new string('a',50)+"-_=";
         var fake=new Fake{Reply=()=>Text(code+"\n")};
         var client=new PobClient("1.2.3",fake);
-        foreach(var row in new[]{new[]{"pobbin","https://pobb.in/Ab_c-123/raw"},new[]{"poe2db","https://poe2db.tw/pob/Ab_c-123/raw"},new[]{"ninja","https://poe.ninja/poe2/pob/raw/Ab_c-123"}}){
+        foreach(var row in new[]{new[]{"pobbin","https://pobb.in/Ab_c-123/raw"},new[]{"poe2db","https://poe2db.tw/pob/Ab_c-123/raw"}}){
             var reply=Ask(client,new{id=5,site=row[0],code="Ab_c-123"});
             Check((bool)reply["ok"]&&(int)reply["id"]==5&&(string)reply["data"]==code&&fake.Sent[fake.Sent.Count-1].RequestUri.AbsoluteUri==row[1],"fixed address for "+row[0]);
         }
         Check(fake.Sent.TrueForAll(r=>r.Headers.UserAgent.ToString()=="POECraft/1.2.3"&&!r.Headers.Contains("Cookie")&&r.Headers.Authorization==null),"application name only, no sign-in data");
         int sent=fake.Sent.Count;
-        foreach(var bad in new object[]{new{id=1,site="other",code="abcd"},new{id=1,site="pobbin",code="../admin"},new{id=1,site="pobbin",code="abcd\n"},new{id=1,site="pobbin",code="ab/cd?x"},new{id=1,site="pobbin",code=7},new{id=1}})
+        foreach(var bad in new object[]{new{id=1,site="ninja",code="abcd"},new{id=1,site="pobbin",code="../admin"},new{id=1,site="pobbin",code="abcd\n"},new{id=1,site="pobbin",code="ab/cd?x"},new{id=1,site="pobbin",code=7},new{id=1}})
             Check(!(bool)Ask(client,bad)["ok"],"unexpected link refused");
         Check(fake.Sent.Count==sent,"refused links send nothing");
         fake.Reply=()=>Text("<html><script>alert(1)</script></html>"+code);

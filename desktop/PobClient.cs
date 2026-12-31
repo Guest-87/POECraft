@@ -11,8 +11,7 @@ using System.Web.Script.Serialization;
 sealed class PobClient : IDisposable {
     static readonly Dictionary<string,string> Sites=new Dictionary<string,string>{
         {"pobbin","https://pobb.in/{0}/raw"},
-        {"poe2db","https://poe2db.tw/pob/{0}/raw"},
-        {"ninja","https://poe.ninja/poe2/pob/raw/{0}"}
+        {"poe2db","https://poe2db.tw/pob/{0}/raw"}
     };
     readonly HttpClient http;
     readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000,RecursionLimit=8};

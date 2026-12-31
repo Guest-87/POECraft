@@ -129,7 +129,7 @@
  <div class="row"><button id="marketClear">清除過期掛單</button><button class="close">關閉</button></div>
 </dialog>
 <dialog id="bookmarkDialog"><h2>裝備書籤 <button class="close" aria-label="關閉書籤">關閉</button></h2><input id="bookmarkFind" type="search" placeholder="搜尋書籤名稱、基底或詞綴…" aria-label="搜尋書籤"><div class="bookmark-layout"><aside><div class="bookmark-folders" id="bookmarkFolders"></div><div class="bookmark-new-folder"><input id="folderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addFolder">＋ 新增資料夾</button><button id="openPob">從 POB 匯入裝備</button></div></aside><section id="bookmarkContents" aria-label="書籤裝備"></section></div><p id="bookmarkError" class="warn" role="alert" hidden></p></dialog>
-<dialog id="pobDialog" aria-labelledby="pobTitle"><h2 id="pobTitle">從 POB 匯入裝備</h2><p>貼上 Path of Building（PoE2）的匯出碼，或 pobb.in、poe2db.tw、poe.ninja 的 POB 連結。身上的裝備會放進新的書籤資料夾。</p>
+<dialog id="pobDialog" aria-labelledby="pobTitle"><h2 id="pobTitle">從 POB 匯入裝備</h2><p>貼上 Path of Building（PoE2）的匯出碼，或 pobb.in、poe2db.tw 的 POB 連結。身上的裝備會放進新的書籤資料夾。</p>
  <textarea id="pobCode" aria-label="POB 匯出碼或連結" placeholder="貼上匯出碼或連結" rows="4" spellcheck="false"></textarea>
  <div class="row"><button id="pobRead" class="gold">讀取</button></div><p id="pobStatus" role="status"></p><p id="pobError" class="warn" role="alert" hidden></p>
  <div id="pobPreview" hidden><label id="pobSetLabel">裝備組合 <select id="pobSet"></select></label><label>資料夾名稱 <input id="pobFolder" maxlength="80"></label><ul id="pobList"></ul></div>

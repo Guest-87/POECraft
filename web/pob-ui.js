@@ -61,7 +61,9 @@ $('pobRead').onclick=async()=>{
  $('pobRead').disabled=true;$('pobStatus').textContent='讀取中…'
  try{
   const link=pobLink(text)
-  if(!link&&/^(?:https?:\/\/|www\.)/i.test(text.trim()))throw Error('不支援這個網址，請使用 pobb.in、poe2db.tw 或 poe.ninja 的 POB 連結，或直接貼上匯出碼')
+  // poe.ninja 會以驗證頁擋下程式下載，不繞過。
+  if(!link&&/^(?:https?:\/\/)?(?:www\.)?poe\.ninja\//i.test(text.trim()))throw Error('poe.ninja 不允許程式下載，請在該網頁複製 POB 匯出碼後貼上')
+  if(!link&&/^(?:https?:\/\/|www\.)/i.test(text.trim()))throw Error('不支援這個網址，請使用 pobb.in 或 poe2db.tw 的 POB 連結，或直接貼上匯出碼')
   const download=link?pobDownload(link):null
   ticket=pobRequest
   const build=pobBuild(await pobDecode(download?await download:text))

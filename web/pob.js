@@ -17,10 +17,10 @@ const pobSlot=name=>pobSlotNames.find(([pattern])=>pattern.test(name))?.[1]||'�
 
 // 可貼連結的網站。實際下載由 Windows 程式執行，並再次核對網址。
 function pobLink(text){
- const match=text.trim().match(/^(?:https?:\/\/)?(?:www\.)?(pobb\.in|poe2db\.tw\/(?:[a-z]{2}\/)?pob|poe\.ninja\/poe2\/pob)\/([A-Za-z0-9_-]{4,40})(?:\/raw)?\/?(?:[?#].*)?$/i)
+ const match=text.trim().match(/^(?:https?:\/\/)?(?:www\.)?(pobb\.in|poe2db\.tw\/(?:[a-z]{2}\/)?pob)\/([A-Za-z0-9_-]{4,40})(?:\/raw)?\/?(?:[?#].*)?$/i)
  if(!match)return null
  const site=match[1].toLowerCase()
- return {site:site.startsWith('poe2db')?'poe2db':site.startsWith('poe.ninja')?'ninja':'pobbin',id:match[2]}
+ return {site:site.startsWith('poe2db')?'poe2db':'pobbin',id:match[2]}
 }
 async function pobDecode(text){
  const code=text.trim()
