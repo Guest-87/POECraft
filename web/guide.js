@@ -13,7 +13,6 @@ function stepButton(title,items,fn){
  return '<button data-step="'+index+'">'+esc(title)+'<small>'+[...counts].map(([name,count])=>'<span class="guide-material">'+materialIcon(name)+esc(materialLabel(name))+(count>1?' × '+count:'')+'</span>').join(' ＋ ')+(quoted?' · 合計 '+esc(quoted):'')+'</small></button>'
 }
 function commitStep(next,items,label=null,nextSelection=null){
- if(next.foresee!=null&&items[0]!==foresightLock){next={...next};delete next.foresee}
  if(items.some(n=>!names.includes(n)))throw Error('查無工藝材料')
  const kept=locked.map(m=>next.mods.find(x=>x===m||x.original===m))
  if(kept.some(m=>!m))throw Error('無法保留指定詞綴')
