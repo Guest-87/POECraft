@@ -285,17 +285,30 @@ function drawInstillGoal(){
  $('instillGoalBox').hidden=!available
  if(available&&!list.options.length)list.append(new Option('選擇核心天賦…',''),...[...new Set(INSTILLS.map(r=>r.name))].map(name=>new Option(name,name)))
 }
-// 武器與防具可用計算後的總值作為目標。
+// 計算後的 DPS、防禦與偽屬性可作為目標。只列出目前裝備支援的項目。
 function drawStatGoal(){
- const item=current(),choices=statChoices(item),select=$('statGoal')
- const relevant=/Swords|Axes|Maces|Bows|Daggers|Claws|Spears|Flails|Quarterstaves|Talismans|Boots|Gloves|Helmets|Body_Armours|Shields|Targes|Bucklers|Foci/.test(baseMap[item.base]||'')
- $('statGoalBox').hidden=!relevant
- if(!relevant)return
+ const item=current(),base=baseChoices(item),pseudo=pseudoChoices(item),select=$('statGoal'),choices=[...base,...pseudo]
+ const equipment=/Swords|Axes|Maces|Bows|Daggers|Claws|Spears|Flails|Quarterstaves|Talismans|Boots|Gloves|Helmets|Body_Armours|Shields|Targes|Bucklers|Foci/.test(baseMap[item.base]||'')
+ $('statGoalBox').hidden=!equipment&&!choices.length
  const key=choices.join()
- if(select.dataset.choices!==key){select.dataset.choices=key;select.replaceChildren(...choices.map(name=>new Option(STAT_LABELS[name],name)))}
+ if(select.dataset.choices!==key){
+  const kept=select.value
+  select.dataset.choices=key
+  select.replaceChildren(...[['偽屬性',pseudo],[base===WEAPON_STATS?'武器 DPS':'防禦總值',base]].filter(([,list])=>list.length).map(([label,list])=>{
+   const group=document.createElement('optgroup')
+   group.label=label;group.append(...list.map(name=>new Option(STAT_LABELS[name],name)))
+   return group
+  }))
+  if(choices.includes(kept))select.value=kept
+ }
  select.disabled=$('statMin').disabled=$('addStatGoal').disabled=!choices.length
- $('statNow').textContent=choices.length?'目前 '+statSummary(item)+(choices===WEAPON_STATS?'。不含暴擊與角色加成。':'。'):'此基底缺少基礎數值，無法計算 DPS 或防禦。'
+ drawStatNow()
 }
+function drawStatNow(){
+ const item=current(),stat=$('statGoal').value,value=stat&&itemStat(item,stat)
+ $('statNow').textContent=!stat?'此基底缺少基礎數值，無法計算 DPS 或防禦。':'目前 '+(PSEUDO[stat]?showStat(stat,value):statSummary(item)+(WEAPON_STATS.includes(stat)?'。不含暴擊與角色加成':''))+'。'
+}
+$('statGoal').addEventListener('change',drawStatNow)
 $('addStatGoal').onclick=safe(()=>{
  const stat=$('statGoal').value,input=$('statMin')
  if(!statChoices(current()).includes(stat))throw Error('此裝備無法使用這個目標')

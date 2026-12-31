@@ -104,7 +104,7 @@ function updatePreview(i){
 }
 // 選項少且固定的選單（稀有度、階級、數量、計價通貨）維持一般下拉。
 searchSelect($('family'),$('findGoal'))
-for(const id of ['part','defence','baseQualityType','instillGoal','customBaseName','customAffix','socketJewelName','craftPlanList','craftResultCurrency','bookmarkFolder','bookmarkSlot'])searchSelect($(id))
+for(const id of ['part','defence','baseQualityType','instillGoal','statGoal','customBaseName','customAffix','socketJewelName','craftPlanList','craftResultCurrency','bookmarkFolder','bookmarkSlot'])searchSelect($(id))
 loadItem(create('鐵鍛脛甲',82))
 msg('台服 · 1.0.0')
 
