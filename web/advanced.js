@@ -540,11 +540,22 @@ function qualityState(i){
  const type=catalystTypes.find(c=>line.includes(c.name)||line.includes(c.label)||new RegExp('\\b'+c.tag+'\\b','i').test(line))
  return {amount,tag:type?.tag||null}
 }
+// 1.0 起裝備品質硬上限 50%（outputlag、poe2fun、timesaver 三處一致）。
+// 每次增量依物品等級而異，未公布完整表格；物等 82 約 20 個補滿 20%，低物等更少。
+const QUALITY_HARD_CAP=50
+const qualityAssumptions={gain:1,infuserGain:1,corrupt:.5}
+// 固定每次增量下的補滿次數；瓦爾灌注器每次可能汙染，汙染即停。
+function qualityPlan(from,to,gain){return to>from?Math.ceil((to-from)/gain):0}
+function infuserPlan(from,to,gain,corrupt){
+ const uses=qualityPlan(from,to,gain),stay=1-corrupt
+ // 最後一次即使汙染，品質仍已加上，所以只需前面各次不汙染。
+ return {uses,reach:uses?stay**(uses-1):1,clean:stay**uses,expectedUses:!uses?0:corrupt?(1-stay**uses)/corrupt:uses}
+}
 function qualityLimit(i){
  const ring=/^(裂痕戒指|裂隙戒指|裂痕之戒|Breach Ring)$/.test(i.base)
  const refined=/精製.*(?:裂痕|裂隙).*戒指/.test(i.base)
  const extra=i.mods.filter(m=>m.id==='LocalMaximumQuality').reduce((n,m)=>n+Math.max(0,m.value),0)
- return (refined?45:ring?40:20)+extra
+ return Math.min(QUALITY_HARD_CAP,(refined?45:ring?40:20)+extra)
 }
 function setQuality(i,amount,tag=null){
  const type=catalystTypes.find(c=>c.tag===tag)
@@ -562,7 +573,7 @@ function qualityChange(i,name,gain=1){
  return setQuality(i,Math.min(max,base+gain),tag)
 }
 function infuseQuality(i,name,gain,corrupt=false){
- const material=qualityMaterial(i),q=qualityState(i),maximum=qualityLimit(i)+10
+ const material=qualityMaterial(i),q=qualityState(i),maximum=Math.min(QUALITY_HARD_CAP,qualityLimit(i)+10)
  if(i.block||i.mods.some(m=>m.forgemark)||qualityInfusers[material]!==name||!Number.isInteger(gain)||gain<1||gain>10||q.amount>=maximum||material==='catalyst'&&!q.tag)return null
  const next=setQuality(i,Math.min(maximum,q.amount+gain),q.tag)
  return corrupt?{...next,corrupted:true,block:'已汙染 · 一般工藝已停止',extra:[...next.extra,'已汙染']}:next
@@ -657,8 +668,14 @@ function sampledValues(bounds,rng){
   return (lo+Math.min(hi-lo,Math.floor(rng()*(hi-lo+1))))/scale
  })
 }
-function scaledValues(values,bounds,multiplier){
- return values.map((v,n)=>{const scale=valuePrecision([bounds[n]||[v,v]]);return Math.round(v*multiplier*scale/100)/scale})
+// 捨入有兩種說法：四捨五入（工具重現）與進位（攻略引述修補說明），未經實測，因此保留兩種模式。
+// 預設四捨五入，目標命中率以兩種模式列出區間。
+function scaledValues(values,bounds,multiplier,up=false){
+ return values.map((v,n)=>{const scale=valuePrecision([bounds[n]||[v,v]]),x=v*multiplier*scale/100;return (up?Math.ceil(x-1e-9):Math.round(x+1e-9))/scale})
+}
+function sanctifyOdds(i,goals,need,locked=[]){
+ const odds=up=>numericGoalBranches(i,goals,'sanctify',locked,up).filter(b=>achieved(b.item,goals,need)).reduce((sum,b)=>sum+b.p,0)
+ return {low:Math.min(odds(false),odds(true)),high:Math.max(odds(false),odds(true))}
 }
 function renderNumbers(template,values){
  return template.replace(/\{(\d+)\}/g,(_,n)=>String(values[+n]))
@@ -686,7 +703,7 @@ function applyNumeric(i,kind='divine',locked=[],rng=Math.random){
 }
 // Enumerate target hit/miss outcomes, using exact discrete ranges for ordinary
 // Divine values and 45 equally weighted multipliers for the community estimate.
-function numericGoalBranches(i,goals,kind,locked=[]){
+function numericGoalBranches(i,goals,kind,locked=[],up=false){
  const a=numericAnalysis(i,kind,locked)
  if(a.reason)return []
  let branches=[{item:i,p:1}]
@@ -695,7 +712,7 @@ function numericGoalBranches(i,goals,kind,locked=[]){
   if(!goal)continue
   const candidates=[]
   if(kind==='sanctify'){
-   for(let multiplier=78;multiplier<=122;multiplier++)candidates.push(scaledValues(s.m.values||[s.m.value],s.bounds,multiplier))
+   for(let multiplier=78;multiplier<=122;multiplier++)candidates.push(scaledValues(s.m.values||[s.m.value],s.bounds,multiplier,up))
   }else{
    const [lo,hi]=s.bounds[0],scale=valuePrecision([s.bounds[0]])
    const low=Math.round(lo*scale),high=Math.round(hi*scale),threshold=Math.ceil(goal.min*scale),tail=s.bounds.slice(1).map(b=>b[0])

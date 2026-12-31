@@ -165,16 +165,35 @@ function finishingChoices(i){
 }
 function qualityChoices(i){
  const material=qualityMaterial(i),names=material==='catalyst'?catalystTypes.map(c=>c.name):material==='refined'?catalystTypes.map(c=>'精製'+c.name):material?[material]:[]
- function choice(name,states){
-  const unique=[...new Map(states.filter(Boolean).map(next=>[JSON.stringify([qualityState(next),!!next.corrupted]),next])).values()]
-  return {kind:'quality',name,effect:'抽選已知品質情境',group:'品質工藝',items:[name],
-   reason:unique.length?'':'已達上限或裝備不適用',hint:'候選品質增量及汙染分支以等機率暫估。',
-   run:(rng=Math.random)=>unique[Math.floor(rng()*unique.length)]}
- }
- const normal=names.map(name=>choice(name,[1,2,3,4,5,10,20].map(gain=>qualityChange(i,name,gain))))
+ const q=qualityState(i),{gain,infuserGain,corrupt}=qualityAssumptions,plan=(name,to,g,from=q.amount)=>({name,from,to,gain:g})
+ const choice=(name,ok,plan,run)=>({kind:'quality',name,effect:'依每次增量假設提高品質',group:'品質工藝',items:[name],plan,
+  reason:ok?'':'已達上限或裝備不適用',hint:'每次增量隨物品等級變化，未公布完整數值，請在右側填入實際看到的增量。',run})
+ const normal=names.map(name=>{
+  const next=qualityChange(i,name,gain),type=catalystTypes.find(c=>name.endsWith(c.name))
+  return choice(name,next,plan(name,qualityLimit(i),gain,type&&q.tag!==type.tag?0:q.amount),()=>next)
+ })
  const infuser=qualityInfusers[material]
  if(!infuser)return normal
- return [...normal,choice(infuser,[1,2,5,10].flatMap(gain=>[false,true].map(corrupt=>infuseQuality(i,infuser,gain,corrupt))))]
+ const limit=Math.min(QUALITY_HARD_CAP,qualityLimit(i)+10)
+ return [...normal,{...choice(infuser,infuseQuality(i,infuser,infuserGain),plan(infuser,limit,infuserGain),(rng=Math.random)=>infuseQuality(i,infuser,infuserGain,rng()<corrupt)),infuser:true}]
+}
+function drawQualityAssumptions(c){
+ const box=document.createElement('div'),{from,to,gain}=c.plan,rate=qualityAssumptions.corrupt
+ box.id='qualityAssumptions'
+ box.innerHTML='<label>每次增加品質（%） <input type="number" id="qualityGain" min="1" max="20" step="1" value="'+gain+'"></label>'+
+  (c.infuser?'<label>每次汙染機率假設（%） <input type="number" id="qualityCorrupt" min="0" max="100" step="any" value="'+num(rate*100)+'"></label>':'')
+ const plan=c.infuser?infuserPlan(from,to,gain,rate):{uses:qualityPlan(from,to,gain)},uses=plan.expectedUses??plan.uses
+ const cost=itemListCost([c.name]),text=[from+'% → '+to+'% 需 '+plan.uses+' 個']
+ if(c.infuser)text.push('補滿機率 '+pct(plan.reach),'補滿且未汙染 '+pct(plan.clean),'平均使用 '+formatQuantity(uses)+' 個')
+ text.push(cost==null?'缺少行情':'平均費用 '+formatDivineCost(cost*uses))
+ box.insertAdjacentHTML('beforeend','<p>'+esc(text.join(' · '))+'</p><p>'+(c.infuser?'增量與汙染率皆未公布，以上依填入的假設計算。':'物品等級 82 約每個 1%，較低等級每個更多。')+'</p>')
+ $('odds').append(box)
+ $('qualityGain').onchange=e=>{if(e.target.value&&e.target.validity.valid){qualityAssumptions[c.infuser?'infuserGain':'gain']=+e.target.value;render()}}
+ if(c.infuser)$('qualityCorrupt').onchange=e=>{if(e.target.value&&e.target.validity.valid){qualityAssumptions.corrupt=+e.target.value/100;render()}}
+}
+function drawSanctifyOdds(i){
+ const hit=goals.length?sanctifyOdds(i,goals,need,locked):null
+ $('odds').insertAdjacentHTML('beforeend','<p>'+(hit?'聖化後達標機率 '+(hit.high-hit.low<1e-12?pct(hit.low):pct(hit.low)+'～'+pct(hit.high)+'（四捨五入與進位兩種說法）'):'新增目標詞綴可試算聖化達標機率。')+'</p><p>倍率 0.78 至 1.22，每條詞綴各抽一次，以 45 個等距值等機率估計。品質請先補滿，聖化後無法再改。</p>')
 }
 function catalystChoice(i,side){
  const rows=catalystRows(i,grade,side),items=[...(side?[omen(side,'提升')]:[]),'催化喜悅之兆',names[coinIndex(3)]]
@@ -499,11 +518,13 @@ function drawWorkshop(c){
   return
  }
  if(!c.rows?.length||c.reason){
-  $('sum').textContent=c.reason?'無法使用':c.kind==='corruption'||c.kind==='quality'||c.putrefaction?'情境試算 · 機率未知':c.kind==='finishing'?'數值工藝':'固定效果'
+  $('sum').textContent=c.reason?'無法使用':c.kind==='quality'?'依每次增量假設':c.kind==='corruption'||c.putrefaction?'情境試算 · 機率未知':c.kind==='finishing'?'數值工藝':'固定效果'
   $('odds').innerHTML='<p>'+esc(c.reason||c.effect)+'</p>'
  }else if(c.kind==='essence'||c.kind==='liquid'){
   $('odds').insertAdjacentHTML('afterbegin',c.variants?.length>1?'<h3>新增其中一條（估計）</h3>'+c.variants.map(v=>'<div class="line"><span>'+esc(v.text)+'</span>'+pct(v.p)+'</div>').join('')+'<h3>移除機率（估計）</h3>':'<h3>保證新增　'+esc(c.effect)+'</h3>')
  }else if(c.kind==='bone'||c.kind==='alchemy'||c.double)$('sum').textContent='首抽 · 估計機率'
+ if(!c.reason&&c.kind==='quality')drawQualityAssumptions(c)
+ if(!c.reason&&c.mode==='sanctify')drawSanctifyOdds(i)
  if(!c.reason&&(c.historic||c.putrefaction||c.name==='畸變的鎖骨'&&!c.variant))drawAbyssAssumptions(c,i)
  filterMods()
 }
