@@ -17,10 +17,10 @@ const pobSlot=name=>pobSlotNames.find(([pattern])=>pattern.test(name))?.[1]||'�
 
 // 可貼連結的網站。實際下載由 Windows 程式執行，並再次核對網址。
 function pobLink(text){
- const match=text.trim().match(/^(?:https?:\/\/)?(?:www\.)?(pobb\.in|poe2db\.tw\/(?:[a-z]{2}\/)?pob)\/([A-Za-z0-9_-]{4,40})(?:\/raw)?\/?(?:[?#].*)?$/i)
+ const match=text.trim().match(/^(?:https?:\/\/)?(?:www\.)?(pobb\.in|pastebin\.com|poe2db\.tw\/(?:[a-z]{2}\/)?pob|poe\.ninja\/poe2\/pob)\/(?:raw\/)?([A-Za-z0-9_-]{4,40})(?:\/raw)?\/?(?:[?#].*)?$/i)
  if(!match)return null
  const site=match[1].toLowerCase()
- return {site:site.startsWith('poe2db')?'poe2db':'pobbin',id:match[2]}
+ return {site:site.startsWith('poe2db')?'poe2db':site.startsWith('poe.ninja')?'ninja':site==='pastebin.com'?'pastebin':'pobbin',id:match[2]}
 }
 async function pobDecode(text){
  const code=text.trim()
@@ -92,15 +92,15 @@ function pobBuild(xml){
  const box=kids(root,'Items')[0],items=new Map(),nodes=kids(box,'Item')
  if(nodes.length>POB_LIMIT.items)throw Error('POB 裝備數量過多')
  for(const node of nodes)items.set(node.attrs.id,node.text)
- const specs=kids(kids(root,'Tree')[0],'Spec'),spec=specs[(Number(kids(root,'Tree')[0]?.attrs.activeSpec)||1)-1]||specs[0]
- const jewels=kids(kids(spec,'Sockets')[0],'Socket').filter(n=>items.has(n.attrs.itemId)).map(n=>({name:'Jewel '+n.attrs.nodeId,itemId:n.attrs.itemId,active:true}))
+ const tree=kids(root,'Tree')[0],specs=kids(tree,'Spec').map(spec=>({title:spec.attrs.title||'',jewels:kids(kids(spec,'Sockets')[0],'Socket').filter(n=>items.has(n.attrs.itemId)).map(n=>({name:'Jewel '+n.attrs.nodeId,itemId:n.attrs.itemId,active:true}))}))
+ const jewels=(specs[(Number(tree?.attrs.activeSpec)||1)-1]||specs[0])?.jewels||[]
  const usesSwap=attrs=>attrs.weaponSet==='2'||attrs.useSecondWeaponSet==='true'
  const read=node=>kids(node,'Slot').filter(n=>items.has(n.attrs.itemId)).map(n=>({name:n.attrs.name||'',itemId:n.attrs.itemId,
   active:n.attrs.active!=='false'&&(!/^Weapon /.test(n.attrs.name)||/ Swap$/.test(n.attrs.name)===usesSwap(node.attrs))}))
  const groups=kids(box,'ItemSet')
  const sets=(groups.length?groups:box?[box]:[]).map((node,n)=>({id:node.attrs.id||String(n+1),title:node.attrs.title||'',slots:read(node)}))
  const level=Number(build.level)
- return {items,jewels,sets,active:sets.some(s=>s.id===box?.attrs.activeItemSet)?box.attrs.activeItemSet:sets[0]?.id,
+ return {items,jewels,specs,sets,active:sets.some(s=>s.id===box?.attrs.activeItemSet)?box.attrs.activeItemSet:sets[0]?.id,
   level:Number.isInteger(level)&&level>=1&&level<=100?level:null,
   className:pobClasses[build.ascendClassName]||pobClasses[build.className]||[build.ascendClassName,build.className].find(name=>name&&name!=='None')||''}
 }
@@ -163,8 +163,25 @@ function pobDictionary(){
  for(const row of globalThis.UNIQUES?.affinities?.rows||[])add('Grants '+row.english,row.name)
  for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const kind of ['normal','abyss','blood','otherworldly','corruptions'])for(const row of Array.isArray(entry[kind])?entry[kind]:[])
   for(const tier of row.tiers||[row])add(tier.englishTemplate,tier.template)
+ for(const [english,chinese] of Object.entries(globalThis.IMPLICITS?.mods||{}))add(english,chinese)
  return pobTemplates
 }
+// 長詞綴在 POB 會斷成數行，由長到短試合併後能否對照。
+function pobJoined(lines,n){
+ for(let size=Math.min(3,lines.length-n);size;size--){
+  const rows=lines.slice(n,n+size)
+  if(size>1&&rows.some(row=>row.implicit!==rows[0].implicit||[...row.flags].join()!==[...rows[0].flags].join()))continue
+  const line=size>1?{...rows[0],text:rows.map(r=>r.text).join(' '),bounds:rows.flatMap(r=>r.bounds)}:rows[0],translated=pobTranslate(line)
+  if(translated)return {line,translated,size}
+ }
+ return {line:lines[n],translated:null,size:1}
+}
+function pobSkill(text){
+ const match=text.match(/^Grants? Skill:\s*(?:(Level \d+)\s+)?(.+)$/i),skills=globalThis.IMPLICITS?.skills||{},name=match&&Object.hasOwn(skills,match[2])&&skills[match[2]]
+ return name?'賦予技能：'+(match[1]?match[1].replace(/Level/i,'等級')+' ':'')+name:text
+}
+// 珠寶範圍詞綴是固定開頭加一條一般詞綴。
+const pobPrefixes=[[/^Notable Passive Skills in Radius also grant /i,'範圍內核心天賦也會賦予 '],[/^Small Passive Skills in Radius also grant /i,'範圍內小型天賦也會賦予 ']]
 function pobTranslate(line){
  for(const [english,chinese] of pobDictionary().get(pobShape(line.text))||[]){
   const values=templateMatcher(english)(line.text)
@@ -176,6 +193,10 @@ function pobTranslate(line){
    const [b]=left.splice(k,1)
    return value+'('+b.lo+'-'+b.hi+')'
   }).replace(/\+-(?=\d)/g,'-')
+ }
+ for(const [prefix,chinese] of pobPrefixes)if(prefix.test(line.text)){
+  const rest=pobTranslate({...line,text:line.text.replace(prefix,'')})
+  if(rest)return chinese+rest
  }
  return null
 }
@@ -250,7 +271,7 @@ function pobItem(raw){
  const rarity={NORMAL:'Normal',MAGIC:'Magic',RARE:'Rare',UNIQUE:'Unique',RELIC:'Unique'}[data.rarity]
  if(!rarity||!data.base)throw Error('無法辨識稀有度或基底')
  const known=Number(fields['item level']),level=Number.isInteger(known)&&known>=1&&known<=100?known:82
- const status=[],body=[],selected=new Set(['selected variant','selected alt variant','selected alt variant two','selected alt variant three'].map(key=>fields[key]).filter(Boolean))
+ const status=[],body=[],selected=new Set(['selected variant','selected alt variant','selected alt variant two','selected alt variant three','selected alt variant four','selected alt variant five'].map(key=>fields[key]).filter(Boolean))
  data.body.forEach((source,n)=>{
   const line=pobLine(source)
   if(line.variant&&!line.variant.some(v=>selected.has(v)))return
@@ -286,7 +307,8 @@ function pobItem(raw){
   item=withSocketSlots(item,slots)
  }
  const affixes=[]
- for(const line of body){
+ for(let n=0;n<body.length;n++){
+  const line=body[n]
   if(line.estimated)notes.push('POB 未提供數值，以範圍中間值計算：'+line.text)
   if(line.flags.has('rune')){
    if(!count||!socketsKnown)item.extra.push('鑲嵌效果：'+(pobTranslate(line)||line.text))
@@ -301,19 +323,17 @@ function pobItem(raw){
    if(item.corrupted)item.unknownEnchant=true
    item.extra.push('附魔：'+(pobPlain(pobTranslate(line)||line.text)));continue
   }
-  if(/^Grants? Skill/i.test(line.text)){item.extra.push(line.text);continue}
-  if(line.implicit){recordImplicit(item,pobTranslate(line)||line.ranged);continue}
+  if(/^Grants? Skill/i.test(line.text)){item.extra.push(pobSkill(line.text));continue}
+  if(line.implicit){
+   const {translated,size}=pobJoined(body,n)
+   recordImplicit(item,translated||line.ranged);n+=size-1;continue
+  }
   affixes.push(line)
  }
  if(item.rarity===3||!POOLS[baseMap[item.base]]?.length){
   for(let n=0;n<affixes.length;n++){
-   let line=affixes[n],translated=null
-   // 長詞綴在 POB 會斷成數行，先試合併後能否對照。
-   for(let size=Math.min(3,affixes.length-n);size&&!translated;size--){
-    const rows=affixes.slice(n,n+size),joined={...rows[0],text:rows.map(r=>r.text).join(' '),bounds:rows.flatMap(r=>r.bounds)}
-    translated=pobTranslate(joined)
-    if(translated){line=joined;n+=size-1}
-   }
+   const {line,translated,size}=pobJoined(affixes,n)
+   n+=size-1
    if(!translated)unknown.push(line.text)
    item.mods.push({text:translated?pobPlain(translated):line.text,tier:null,value:0,values:[],fractured:line.flags.has('fractured'),crafted:line.flags.has('crafted'),desecrated:line.flags.has('desecrated')})
   }
@@ -329,7 +349,9 @@ function pobItem(raw){
 // 整理一個裝備組合。單件讀取失敗時列出原因，不影響其他裝備。
 function pobEquipment(build,setId=build.active){
  const set=build.sets.find(s=>s.id===setId)
- const rows=[...(set?.slots||[]),...build.jewels].map(({name,itemId,active})=>{
+ // POB 以相同標題把裝備組合與天賦樹配成一套；沒有同名的就用目前選用的天賦樹。
+ const jewels=(setId!==build.active&&set?.title&&build.specs.find(s=>s.title===set.title)||build).jewels
+ const rows=[...(set?.slots||[]),...jewels].map(({name,itemId,active})=>{
   const row={pobSlot:name,slot:pobSlot(name),equipped:active,swap:/^Weapon \d Swap$/.test(name)}
   try{return {...row,...pobItem(build.items.get(itemId))}}
   catch(error){return {...row,title:build.items.get(itemId).split('\n').map(s=>s.trim()).filter(Boolean)[1]?.slice(0,120)||name,error:error.message}}

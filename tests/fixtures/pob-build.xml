@@ -2,7 +2,7 @@
 <PathOfBuilding2>
 	<Build ascendClassName="Assassin" className="Shadow" level="92" targetVersion="0_1"/>
 	<Tree activeSpec="2">
-		<Spec title="old"><Sockets><Socket itemId="8" nodeId="1"/></Sockets></Spec>
+		<Spec title="Budget"><Sockets><Socket itemId="8" nodeId="1"/></Sockets></Spec>
 		<Spec title="now"><Sockets><Socket itemId="9" nodeId="2"/><Socket itemId="0" nodeId="3"/></Sockets></Spec>
 	</Tree>
 	<Items activeItemSet="1" weaponSet="1">
