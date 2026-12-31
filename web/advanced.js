@@ -684,3 +684,64 @@ function catalystPreparations(i,goals){
   return [{next:setQuality(i,amount,c.tag),items:Array(count).fill(name),label:c.label+'品質 '+amount+'%（每顆 +1% 保守情境）'}]
  })
 }
+
+// Reprice the selected policy. A material-count search may store unit costs
+// instead of market prices, so its score cannot be used as a money budget.
+function routeBudgetMetrics(path,prices,divine,rebuild,canRestart,limit){
+ if(!(divine>0&&Number.isFinite(divine)))return {reason:'請先設定神聖石匯率'}
+ if(canRestart&&!(Number.isFinite(rebuild)&&rebuild>=0))return {reason:'請先輸入換底重建費'}
+ const missing=new Set()
+ function price(items){
+  return items.reduce((sum,name)=>{
+   const value=priceOf(prices,name)
+   if(value==null)missing.add(name)
+   return sum+(value??0)
+  },0)
+ }
+ const priced=path.map(step=>({
+  p:step.p,cost:price(step.items),
+  recovery:step.recovery==null?null:price(step.recoveryItems||[]),
+  recoverP:step.recoverP,
+  reroll:step.reroll?{firstP:step.reroll.firstP,cost:price(step.reroll.items||['深淵迴響之兆'])}:null
+ }))
+ if(missing.size)return {reason:'缺少行情 · '+[...missing].join('、')}
+ if(priced.some((step,index)=>step.recovery!=null&&!path[index].recoveryItems?.length&&path[index].recovery>0))
+  return {reason:'補救材料資訊不足，無法換算預算'}
+ const steps=priced.filter(step=>step.cost!==0||step.p!==1||step.recovery!=null||step.reroll)
+ if(!steps.length)return {quantiles:[0,0,0],within:Number.isFinite(limit)?1:null}
+ const restartCost=canRestart?rebuild:null
+ const model=retryStats(steps,Infinity,restartCost)
+ if(model.p==null)return {reason:'此路線的成本模型尚不足以計算預算'}
+ const maximum=routeQuantities(steps.map(step=>({...step,items:[],reroll:step.reroll&&{...step.reroll,items:[]}})),restartCost)
+ const tick=divine/10000
+ const cache=new Map()
+ function at(ticks){
+  if(!cache.has(ticks))cache.set(ticks,retryStats(steps,ticks*tick,restartCost).within)
+  return cache.get(ticks)
+ }
+ function quantile(target){
+  if(!maximum.complete&&maximum.reach+1e-12<target)return null
+  let low=0,high=Math.max(1,Math.ceil(model.total/tick))
+  const maxTicks=1e10
+  while(high<=maxTicks){
+   const chance=at(high)
+   if(chance==null||chance+1e-12>=target)break
+   low=high
+   high*=2
+  }
+  if(high>maxTicks)return null
+  // The solver may hit a state limit at a high budget. Search below that
+  // budget and only return a threshold supported by two computed bounds.
+  while(high-low>1){
+   const mid=Math.floor((low+high)/2),chance=at(mid)
+   if(chance==null||chance+1e-12>=target)high=mid
+   else low=mid
+  }
+  const chance=at(high)
+  return chance!=null&&chance+1e-12>=target?high/10000:null
+ }
+ return {
+  quantiles:[.5,.9,.95].map(quantile),
+  within:Number.isFinite(limit)?retryStats(steps,limit,restartCost).within:null
+ }
+}

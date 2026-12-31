@@ -4,7 +4,7 @@
 <header>
  <button id="sim" class="active">⚒　做裝模擬</button><button id="plan">◇　步驟模擬</button><button id="routePlan">↗　路線規劃</button>
  <i></i><span id="assetNotice" role="status" hidden></span><span id="status" role="status"></span><button id="paste" title="貼上裝備文字並確認匯入">匯入裝備</button>
- <button id="history">↶　歷史</button><button id="settings">⚙　設定與行情</button>
+ <button id="craftJournalOpen">實戰紀錄</button><button id="history">↶　歷史</button><button id="settings">⚙　設定與行情</button>
 </header>
 <main>
 <section id="library">
@@ -61,8 +61,37 @@
  <p id="socketJewelError" class="warn" role="alert"></p>
  <div class="row"><button class="close">取消</button><button id="applySocketJewel" class="gold">套用情境</button></div>
 </dialog>
+<dialog id="craftJournal" aria-labelledby="craftJournalTitle">
+ <h2 id="craftJournalTitle">實戰做裝紀錄</h2>
+ <label>已存計畫 <select id="craftPlanList"></select></label>
+ <p id="craftPlanEmpty">可先在路線規劃新增目標，再建立實戰計畫。</p>
+ <div id="craftPlanDetail" hidden>
+  <h3 id="craftPlanItem"></h3><p id="craftPlanNeeded"></p><ul id="craftPlanGoals"></ul>
+  <p id="craftPlanTotals"></p><p id="craftPlanMaterials"></p>
+  <ol id="craftPlanHistory"></ol>
+  <div class="row"><button id="craftPlanImport" class="gold">匯入本次工藝結果</button><button id="craftPlanLoad">載入並重新規劃</button><button id="craftPlanUndo">復原最近入帳</button></div>
+ </div>
+ <details><summary>以目前裝備與目標建立計畫</summary>
+  <label>計畫名稱 <input id="craftPlanName" maxlength="100" placeholder="預設為基底名稱"></label>
+  <label>底材實付（D） <input id="craftPlanBasePaid" type="number" min="0" step="any" placeholder="未估價"></label>
+  <button id="craftPlanCreate">建立計畫</button>
+ </details>
+ <p id="craftPlanError" class="warn" role="alert"></p>
+ <div class="row"><button class="close">關閉</button></div>
+</dialog>
+<dialog id="craftResult" aria-labelledby="craftResultHeading">
+ <h2 id="craftResultHeading">確認實際工藝結果</h2>
+ <p id="craftResultTitle"></p><p id="craftResultNotice" class="warn"></p><ul id="craftResultDiff"></ul>
+ <label>實際通貨 <select id="craftResultCurrency"></select></label>
+ <div class="row"><label>數量 <input id="craftResultCount" type="number" min="1" step="1" value="1"></label><button id="craftResultAdd">加入通貨</button></div>
+ <ul id="craftResultMaterials"></ul>
+ <label>本次實付（D） <input id="craftResultPaid" type="number" min="0" step="any" placeholder="未估價"></label>
+ <label><input id="craftResultSame" type="checkbox"> 我確認這是同一件裝備的實際結果</label>
+ <p id="craftResultError" class="warn" role="alert"></p>
+ <div class="row"><button class="close">取消</button><button id="craftResultSave" class="gold">確認並入帳</button></div>
+</dialog>
 <dialog id="bookmarkDialog"><h2>裝備書籤 <button class="close" aria-label="關閉書籤">關閉</button></h2><div class="bookmark-layout"><aside><div class="bookmark-folders" id="bookmarkFolders"></div><div class="bookmark-new-folder"><input id="folderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addFolder">＋ 新增資料夾</button></div></aside><section id="bookmarkContents" aria-label="書籤裝備"></section></div><p id="bookmarkError" class="warn" role="alert" hidden></p></dialog>
 <dialog id="saveBookmarkDialog"><h2>加入我的最愛</h2><p id="bookmarkSummary"></p><label>裝備名稱 <input id="bookmarkName" maxlength="120" placeholder="輸入書籤名稱"></label><label>資料夾 <select id="bookmarkFolder"></select></label><label>部位 <select id="bookmarkSlot"></select></label><div class="row"><input id="saveFolderName" maxlength="80" placeholder="角色 ID 或流派名稱" aria-label="新資料夾名稱"><button id="addSaveFolder">＋ 新增資料夾</button></div><p id="saveBookmarkError" class="warn" role="alert" hidden></p><div class="row"><button class="close">取消</button><button class="gold" id="confirmBookmark">儲存書籤</button></div></dialog>
 <dialog id="releaseNotesDialog" aria-labelledby="releaseNotesTitle"><h2 id="releaseNotesTitle">更新內容 <small id="releaseNotesVersion"></small></h2><div id="releaseNotesContents"></div><button class="close gold">關閉</button></dialog>
 <dialog id="config" aria-labelledby="configTitle"><h2 id="configTitle">設定與行情<button id="configClose" type="button" class="close" aria-label="關閉設定與行情" title="關閉">×</button></h2><div id="configBody"><section id="hotkeyBox"><h3>遊戲內匯入快捷鍵 <kbd id="importHotkeyValue">Ctrl+N</kbd></h3><div class="row"><button id="hotkeyRecord" class="gold">錄入快捷鍵</button><button id="hotkeyCheck">檢查占用</button><button id="hotkeyReset">恢復預設</button></div><p id="hotkeyStatus" role="status">遊戲在前景時啟用。按下快捷鍵後只會擷取裝備文字。</p><p>檢查 Windows 全域快捷鍵占用，不包含遊戲內部按鍵綁定。</p></section><section id="updateBox"><h3>程式更新 <small id="appVersion">載入版本…</small></h3><div class="row"><button id="updateCheck">檢查更新</button><button id="updateInstall" class="gold" disabled>下載並安裝</button></div><p id="updateStatus" role="status">正在初始化…</p><div class="row"><button id="assetCache">下載本機圖示與字型</button></div><p id="assetStatus" role="status">首次使用時會自動下載，下載完成的圖片會即時顯示。</p></section><label><input id="guide" type="checkbox" checked> 顯示工藝說明</label><h3>每顆通貨折合崇高石 EX</h3><div id="prices"></div><p class="art-credit">裝備及通貨圖示 © Grinding Gear Games，取自流亡2編年史。圖示下載至本機後可離線顯示。</p><p id="source">手動輸入，空白表示未知。台服當季普通聯盟的 DIV、C 採分時成交，其餘採 24 小時成交。</p></div><div id="configFooter" class="row"><button id="fetch">更新台服行情</button><button id="configDone" class="close gold">完成</button></div></dialog>
-<script src="data.js"></script><script src="bases.js"></script><script src="socketables.js"></script><script src="instills.js"></script><script src="engine.js"></script><script src="socket-crafting.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="recovery.js"></script><script src="artwork.js"></script><script src="currency-info.js"></script><script src="artwork-cache/index.js"></script><script src="icons.js"></script><script src="workshop.js"></script><script src="release-notes.js"></script><script src="planning-client.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="route.js"></script><script src="layout.js"></script><script src="bookmarks.js"></script></body></html>
+<script src="data.js"></script><script src="bases.js"></script><script src="socketables.js"></script><script src="instills.js"></script><script src="engine.js"></script><script src="socket-crafting.js"></script><script src="planner.js"></script><script src="abyss.js"></script><script src="advanced.js"></script><script src="mixed.js"></script><script src="recovery.js"></script><script src="artwork.js"></script><script src="currency-info.js"></script><script src="artwork-cache/index.js"></script><script src="icons.js"></script><script src="workshop.js"></script><script src="release-notes.js"></script><script src="planning-client.js"></script><script src="app.js"></script><script src="guide.js"></script><script src="route.js"></script><script src="layout.js"></script><script src="bookmarks.js"></script><script src="craft-record.js"></script></body></html>
