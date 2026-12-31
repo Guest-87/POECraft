@@ -1,6 +1,6 @@
 // POB 匯出碼：解碼限制、裝備組合、詞綴辨識與未辨識內容。樣本為自行編寫，格式依 PoE2 版 POB 實際匯出內容。
 const fs=require('node:fs'),vm=require('node:vm'),zlib=require('node:zlib'),assert=require('node:assert/strict')
-for(const name of ['data','bases','socketables','instills','engine','socket-crafting','planner','abyss','advanced','mixed','corruption','loadout','uniques','implicits','pob'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
+for(const name of ['data','bases','socketables','instills','engine','socket-crafting','planner','abyss','advanced','mixed','corruption','loadout','mod-extra','uniques','implicits','pob'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
 vm.runInThisContext(fs.readFileSync('web/bookmarks.js','utf8').match(/^const equipmentSlots=.*$/m)[0])
 initPools()
 const xml=fs.readFileSync('tests/fixtures/pob-build.xml','utf8')
@@ -61,6 +61,19 @@ const encode=text=>zlib.deflateSync(Buffer.from(text)).toString('base64').replac
  assert.equal(pobLine('{range:0.5}(9.1-13) Life Regeneration per second').text,'11.1 Life Regeneration per second')
  assert.equal(pobLine('{range:0}+(-3-3)% to X').text,'-3% to X')
  assert(pobLine('+(1-3) to Y').estimated)
+ // 賦予技能被列成 Rune：盾牌保留一個空插槽，腰帶沒有插槽；真正未收錄的鑲嵌物仍要警告並寫出名稱。
+ const worn=(text,slot)=>[{name:'測試',slot,item:pobItem(text).item}],wornOld=(item,slot)=>[{name:'測試',slot,item:repairPobSockets(item)}]
+ const shield='Rarity: UNIQUE\nRedblade Banner\nHeraldric Tower Shield\nItem Level: 81\nSockets: S\nRune: Raise Shield\nImplicits: 1\nGrants Skill: Raise Shield'
+ const belt='Rarity: UNIQUE\nByrnabas\nWide Belt\nItem Level: 81\nSockets: S\nRune: Storm Caster\nImplicits: 1\nGrants Skill: Level 18 Storm Caster'
+ assert.deepEqual(pobItem(shield).item.sockets,[null]);assert.deepEqual(socketSlots(pobItem(belt).item),[])
+ for(const [text,slot] of [[shield,'副手武器／盾牌'],[belt,'腰帶']])assert.deepEqual(loadoutReport(worn(text,slot)).unknown,[])
+ const stale=(text,...names)=>withSocketSlots(pobItem(text).item,names.map(name=>({name,effect:'效果待確認'})))
+ assert.deepEqual(loadoutReport([...wornOld(stale(shield,'Raise Shield'),'副手武器／盾牌'),...wornOld(stale(belt,'Storm Caster'),'腰帶')]).unknown,[])
+ assert.deepEqual(repairPobSockets(stale(shield,'Raise Shield')).sockets,[null]);assert.deepEqual(repairPobSockets(stale(belt,'Storm Caster')).sockets,[])
+ assert.deepEqual(loadoutReport(wornOld(stale(shield,'Mystery Rune'),'副手武器／盾牌')).unknown,['測試：無法辨識鑲嵌物「Mystery Rune」'])
+ const gazeBoots='Rarity: RARE\nVortex League\nSandsworn Sandals\nItem Level: 82\nSockets: S\nRune: Tecrod\'s Gaze\nImplicits: 0'
+ assert.equal(pobItem(gazeBoots).item.sockets[0].name,'特克羅德的邪眼');assert.equal(repairPobSockets(stale(gazeBoots,"Tecrod's Gaze")).sockets[0].id,'Tecrods_Gaze')
+ assert.equal(loadoutReport(worn(gazeBoots,'鞋子'),{level:59}).problems.length,1)
  assert.equal(pobSkill('Grants Skill: Level 18 Chaos Bolt'),'賦予技能：等級 18 '+IMPLICITS.skills['Chaos Bolt'])
  const charm=pobItem('Rarity: NORMAL\nThawing Charm\nItem Level: 60\nImplicits: 1\nUsed when you become Frozen')
  assert.match(charm.item.extra.join(),/冰凍/)
