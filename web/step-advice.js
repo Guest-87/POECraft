@@ -2,6 +2,41 @@
 // 卡詞說明：哪些非目標詞先留著比較有利、擋掉了什麼，以及哪些佔住了目標需要的位置。
 // 與路線規劃使用同一套抽選機率，只用來說明，不會改變搜尋結果。
 const nextExaltChance=(item,g)=>targetChance(directed(item,0),g)
+// 標記由使用者選擇要換掉的詞，血鍛目標也只能這樣取得。
+function directSwap(item,mod,g,f){
+ return forgeMarks(item,mod).map(mark=>{
+  const prepared=forgePreparation(item,[mark])
+  return prepared&&{material:forgeMaterial(item,mark),p:targetChance(forgePool(prepared,mark),g)}
+ }).filter(row=>row?.p>0).sort((a,b)=>b.p-a.p)[0]||null
+}
+// 找不到做法時指出實際原因；規則上可行時傳回 null，由呼叫端說明缺價或搜尋上限。
+function repairBlockReason(item,goals,need=goals.length){
+ if(item.block)return item.block
+ const families=goalFamilies(item),open=goals.filter(g=>!g.instill&&!g.stat&&!matches(item,g)).map(g=>({g,f:families.find(f=>f.key===g.key)}))
+ const reasons=[],fractured=item.mods.find(m=>m.fractured),name=m=>'「'+(m.text||m.key)+'」'
+ for(const {g,f} of open){
+  const title='「'+g.title+'」'
+  if(!f){reasons.push(title+'不在這件裝備的詞池');continue}
+  const same=item.mods.find(m=>m.fractured&&modGroupConflict(m,f))
+  if(same){reasons.push(title+'與破裂詞綴'+name(same)+'同組，不能並存');continue}
+  if(f.blood){
+   if(fractured)reasons.push(title+'只能靠血鍛取得，但裝備已有破裂詞綴'+name(fractured)+'，不能再施加標記')
+   else if(item.level<65)reasons.push(title+'只能靠血鍛取得，需要物品等級 65，這件是 '+item.level)
+   else if(!bloodMarks(item,null,f).length)reasons.push(title+'沒有這個部位可用的血瓶')
+   continue
+  }
+  const tiers=(f.tiers||[]).filter(t=>(!g.tier||t.displayTier<=g.tier)&&(!g.min||(ranges(t)[0]?.[1]??0)>=g.min)),level=Math.min(...tiers.map(t=>t.ilvlReq))
+  if(f.tiers?.length&&!tiers.length)reasons.push(title+'沒有階級能達到指定數值')
+  else if(level>item.level&&Number.isFinite(level))reasons.push(title+'需要物品等級 '+level+'，這件是 '+item.level)
+ }
+ if(goals.length-reasons.length<need)return reasons.join('；')+'。'
+ if(open.filter(x=>x.f?.blood).length>1&&need===goals.length)return '一件裝備只能有一條血鍛詞綴，請只保留一個血鍛目標。'
+ if(need===goals.length)for(const side of ['prefix','suffix']){
+  const wanted=goals.filter(g=>g.side===side&&!g.instill&&!g.stat),fixed=item.mods.filter(m=>m.side===side&&m.fractured&&!wanted.some(g=>matches({mods:[m]},g)))
+  if(wanted.length+fixed.length>Math.max(3,rareCap(item,side)))return sideName[side]+'目標加上不能移除的破裂詞綴超過容量。'
+ }
+ return null
+}
 function keepAdvice(item,goals,need=goals.length){
  const result={keep:[],clear:[]}
  if(item.rarity!==2||item.block||achieved(item,goals,need))return result
@@ -13,7 +48,9 @@ function keepAdvice(item,goals,need=goals.length){
   // 低階的同組詞，或佔滿目標側的詞，目標出現前一定要讓位。
   const same=pending.find(({f})=>modGroupConflict(mod,f)),full=pending.find(({f})=>f.side===mod.side&&count(item,f.side)>=rareCap(item,f.side))
   if(same||full){
-   if(!mod.fractured)result.clear.push({mod,text,goal:(same||full).g.title,reason:same?'同組詞，會擋住「'+same.g.title+'」':'佔住'+sideName[mod.side]+'最後的位置，「'+full.g.title+'」進不來'})
+   const {g,f}=same||full,swap=directSwap(item,mod,g,f)
+   if(!mod.fractured)result.clear.push({mod,text,goal:g.title,reason:(same?'同組詞，會擋住「'+g.title+'」':sideName[mod.side]+'已滿，要讓出一個位置給「'+g.title+'」')+
+    (swap?'。用「'+swap.material+'」可以指定換掉這一條，'+(swap.p*100).toFixed(2)+'% 換成目標':'')})
    continue
   }
   let best=null

@@ -169,20 +169,25 @@ function renderCombatAdvice(plan){
   return
  }
  const keep=combatKeepHtml(item),r=combatAdvice
- if(!r||r.note){
+ if(!r||r.note||r.missing){
+  if(r?.missing){
+   box.innerHTML=missingPriceHtml(r.missing,r.options)+keep
+   bindMissingPrice(box,combatAdvise,()=>r.pending?(combatAdvice=r.pending,renderCombat()):combatAdvise())
+   return
+  }
   box.innerHTML='<div class="card combat-next"><h3>'+(r?'無法計算下一步':'尚未計算下一步')+'</h3><p>'+esc(r?.note||'按「重新計算下一步」。')+'</p></div>'+keep
   return
  }
  const {result}=r,next=result.repair?.action.join(' ＋ ')||'重鑄台',swap=result.verdict==='swap'||result.verdict==='close'&&result.leaning==='swap'
- const headline=swap?'建議賣掉，改買「'+(result.best.label||result.best.item.base)+'」':result.repair?'下一步：'+next:'找不到已報價的補救方法'
+ const headline=swap?'建議賣掉，改買「'+(result.best.label||result.best.item.base)+'」':result.repair?'下一步：'+next:'無法計算下一步'
  const odds=result.repair?.odds,cost=result.repair&&itemListCost(result.repair.action)
  const removal=result.repair?.action.some(name=>/無效石|混沌石/.test(name))&&!swap&&keepAdvice(item,goals,need).keep.length
  const bone=result.repair?.action.some(name=>/顎骨|肋骨|鎖骨|顱骨|脊椎/.test(name))
  box.innerHTML='<div class="card combat-next"><h3 id="combatNext">'+esc(headline)+'</h3>'+
   (result.repair?(swap?'<p>若要繼續補救，下一步是 '+esc(next)+'。</p>':'')+
    '<p>這一步 '+esc(cost==null?'未計價':formatDivineCost(cost))+(odds?'　·　達標 '+pct(odds.done)+'　·　多中一個目標 '+pct(odds.gain)+'　·　失去目標 '+pct(odds.lose):'')+'</p>'+
-   (swap?'':stepNotesHtml(result.repair.action)+(bone?'<p>揭露時優先選目標詞。沒有目標詞時選哪一條，匯入後會說明該留或該洗。</p>':'')+(removal?'<p>這一步可能洗掉正在卡位的詞，平均花費已計入這個風險。</p>':'')):
-   '<p>'+esc(result.repairReason?'補救'+result.repairReason+'。':'請核對物品等級、同組衝突與行情。')+'</p>')+
+   (swap?'':(result.repair.note?'<p>'+esc(result.repair.note)+'</p>':'')+stepNotesHtml(result.repair.action)+(bone?'<p>揭露時優先選目標詞。沒有目標詞時選哪一條，匯入後會說明該留或該洗。</p>':'')+(removal?'<p>這一步可能洗掉正在卡位的詞，平均花費已計入這個風險。</p>':'')):
+   '<p>'+esc(combatFailure(item,result))+'</p>')+
   '<div class="route-overall"><div><small>'+(result.repair&&!result.best&&result.repair.chance<.995?'做到達標或做壞為止，平均會花':'繼續補救平均還要')+'</small><b>'+(result.repair?esc(divineMoney(result.repair.cost)):'無可用方法')+'</b>'+(result.repair?'<small>這件直接做到達標的機率 '+pct(result.repair.chance)+(result.best?'，做壞改買的費用已計入':'')+'</small>':'')+'</div>'+
   '<div><small>賣掉換購平均還要</small><b>'+(result.best?esc(divineMoney(result.swapCost)):'沒有可比較的來源')+'</b>'+(result.best?'<small>買入及續作 '+esc(divineMoney(result.restart))+' − 售價 '+esc(sale.price==null?'未知，以 0 計':divineMoney(sale.price))+'</small>':'<small>查詢市集，或填寫同基底白底價</small>')+'</div></div>'+
   (result.verdict==='close'?'<p>兩者差距在估計誤差內。</p>':'')+
@@ -190,8 +195,14 @@ function renderCombatAdvice(plan){
   '<p>目前裝備估價　'+esc(sale.text)+'</p>'+now+
   (result.finishing?'<p>詞綴達標後再鑲嵌 '+esc(result.finishing.items.join('＋'))+'，已計入。</p>':'')+
   (r.instill?'<p>最後滴注 '+esc(divineMoney(r.instill.cost))+' 已計入。</p>':'')+
-  (result.missing.length?'<details class="planner-notes"><summary>缺價而未納入的通貨 '+result.missing.length+' 種</summary><p>'+esc(result.missing.join('、'))+'</p></details>':'')+
+  missingPriceHtml(result.missing)+
   '<p class="route-hint">平均值為估計，'+esc(weightModelLabel(item))+'。'+(result.repair?.converged===false?'搜尋未完全收斂，實際可能更低。':'')+'</p></div>'+keep
+ bindMissingPrice(box,combatAdvise)
+}
+// 說明真正的原因：規則不允許、操作次數過多，或搜尋上限內找不到。
+function combatFailure(item,result){
+ return repairBlockReason(item,goals,need)||(result.repairReason?'補救'+result.repairReason+'。':
+  unpriced(result.missing).length?'不使用缺價通貨時，找不到能達標的做法。缺價的有 '+unpriced(result.missing).join('、')+'。':'規則上做得到，但在搜尋上限內找不到達標的做法。可先減少目標，做到一部分再加回來。')
 }
 // 手動售價優先，其次採市集掛單估價。
 function combatSale(item){
@@ -217,11 +228,12 @@ async function combatAdvise(){
  const plan=latestCraftPlan(),item=current(),note=text=>{combatAdvice={note:text};renderCombat()}
  combatAdvice=null
  if(plan.sale||!goals.length||achieved(item,goals,need))return renderCombat()
- if(!(prices[6]>0))return note('請先更新台服行情，或在設定輸入神聖石匯率與材料價格。')
+ const ask=(missing,options)=>{combatAdvice={missing,options};renderCombat()}
+ if(!(prices[6]>0))return ask(['神聖石'],{skippable:false,text:'神聖石是換算基準，請更新台服行情，或填入一顆神聖石折合多少崇高石。'})
  if(socketPoolWarning(item))return note(socketPoolWarning(item))
  for(const id of ['combatSale','combatBase'])if(!$(id).validity.valid)return note('請核對售價與白底價。')
  const context=planningContext(),filling=instillGoalPlan(item,goals,need,context.actual),wanted=filling?filling.affixes:goals,count=filling?filling.withNeed:need
- if(filling&&!filling.done&&!filling.recipe)return note('滴注缺少行情：'+filling.missing.join('、'))
+ if(filling&&!filling.done&&!filling.recipe)return ask(filling.missing,{skippable:false,text:'滴注目標一定要用到這些材料，請填入價格。'})
  if(!wanted.length||achieved(item,wanted,count))return note('詞綴已達標，只剩滴注 '+filling.recipe.items.join('＋')+'。')
  const recipe=filling&&(filling.recipe||instillGoalPlan({...create(item.base,item.level),rarity:2},goals,need,context.actual).recipe)
  if(filling&&!recipe)return note('滴注缺少行情，無法計算換購後重新滴注的費用。')
@@ -232,7 +244,9 @@ async function combatAdvise(){
  const result=await runPlanning('next',{...planningPayload(context),goals:wanted,need:count,item,sources,instill,currentSale:sale.price,valuations:valuationQuery(quotes)},'正在計算下一步…')
  // 計算期間換了裝備、目標或分頁時，丟棄舊結果。
  if(!result||!combatStash||combatId!==plan.id||current()!==item)return
- combatAdvice=result.statReason?{note:result.statReason}:{result,instill}
+ const blocked=repairBlockReason(item,goals,need),done=result.statReason?{note:result.statReason}:{result,instill}
+ // 缺價時先讓使用者選擇填價或不使用。規則上做不到的，填價也沒有用，直接說明原因。
+ combatAdvice=!skipUnpriced&&!blocked&&result.missing?.some(name=>unpriced([name]).length)?{missing:result.missing,pending:done}:done
  renderCombat()
 }
 async function combatStep(){

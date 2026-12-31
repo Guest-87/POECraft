@@ -63,6 +63,8 @@
   $('family').value='3'
   $('add').click()
   $('plan').click()
+  // 開啟時的行情更新可能已完成，先固定匯率與預算再檢查換算。
+  for(const id of ['price5','price6']){$(id).value='';$(id).dispatchEvent(new Event('input',{bubbles:true}))}
   $('budgetEnabled').checked=true
   $('budgetEnabled').dispatchEvent(new Event('change'))
   buttons[2].click()

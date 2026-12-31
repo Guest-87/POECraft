@@ -102,6 +102,8 @@ function repairExpand(graph,s){
  graph.expandedCount=(graph.expandedCount||0)+1
 }
 
+// 命中一個目標約等於多少（負對數）機率，數值越大越優先深入接近達標的狀態。
+const REPAIR_GOAL_WEIGHT=6
 // exit 固定時（換購比較、保留原裝備）放棄成本不隨路線改變；未指定時以換底重做的期望總成本求解。
 function exploreRepair(graph,goals,{fee=0,exit=null,limit=1000,batch=30,tolerance=.01,sale=()=>0,progress=null}={}){
  if(!graph?.expand)return null
@@ -110,15 +112,35 @@ function exploreRepair(graph,goals,{fee=0,exit=null,limit=1000,batch=30,toleranc
  const classOf=s=>classes[s]??=repairStateClass(graph.states[s].item,goals)
  const leaf=s=>{for(const key of classOf(s)){const row=known.get(key);if(row)return row}return null}
  const solve=(options,guess)=>fixed?repairValues(graph,exit,options):repairFixedPoint(graph,fee,options,guess)
- // 先依剩餘目標數廣泛展開，建立各類狀態的初步成本，再沿較佳策略細化。
- const seedLimit=Math.ceil(limit/3),queue=searchHeap(true)
- let queued=0
- const enqueue=()=>{for(;queued<graph.states.length;queued++){
-  const {item}=graph.states[queued]
-  queue.push({n:queued,remaining:goals.length-goals.filter(g=>matches(item,g)).length,score:item.mods.length})
+ // 先沿最可能達標的路徑展開，建立各類狀態的初步成本，再沿較佳策略細化。
+ // 只看剩餘目標數時，多個稀有目標會把額度耗在同樣進度的狀態上，找不到任何達標路徑。
+ const seedLimit=Math.ceil(limit/3),queue=searchHeap(),near=searchHeap(true),depth=[0]
+ const enqueue=s=>{
+  const state=graph.states[s],{item}=state
+  if(state.expanded)return
+  if(graph.hopeless?.(item)){state.expanded=true;return}
+  const remaining=goals.length-goals.filter(g=>matches(item,g)).length
+  queue.push({n:s,remaining,score:depth[s]+REPAIR_GOAL_WEIGHT*remaining})
+  near.push({n:s,remaining,score:item.mods.length})
+ }
+ const visit=s=>{
+  repairExpand(graph,s)
+  const from=depth[s]??0
+  for(const a of graph.states[s].actions)for(const [to,p] of a.edges)if(to>=0){
+   // 每步多計一點，機率相同時先試步驟較少的路徑。
+   const next=from-Math.log(p)+.1
+   if(!(depth[to]<=next)){depth[to]=next;enqueue(to)}
+  }
+ }
+ enqueue(0)
+ // 兩種順序輪流：最可能達標的路徑，以及剩餘目標最少的狀態。
+ let turn=0
+ const widen=goal=>{while((graph.expandedCount||0)<goal){
+  const heap=turn++%2&&near.length?near:queue.length?queue:near
+  if(!heap.length)break
+  const {n}=heap.pop()
+  if(!graph.states[n].expanded)visit(n)
  }}
- enqueue()
- const widen=goal=>{while(queue.length&&(graph.expandedCount||0)<goal){repairExpand(graph,queue.pop().n);enqueue()}}
  widen(seedLimit)
  const broaden=()=>{const before=graph.expandedCount;widen(Math.min(limit,before+batch));return graph.expandedCount>before}
  let upper=null,estimate=null,converged=false,guess=1
@@ -154,7 +176,7 @@ function exploreRepair(graph,goals,{fee=0,exit=null,limit=1000,batch=30,toleranc
   if(!leaves.length||upper.value[0]-estimate<=tolerance*Math.abs(upper.value[0])){converged=!graph.truncated;break}
   if(graph.expandedCount>=limit)break
   const size=Math.min(Math.max(batch,Math.ceil(graph.expandedCount/5)),limit-graph.expandedCount)
-  for(const [s] of leaves.slice(0,size))repairExpand(graph,s)
+  for(const [s] of leaves.slice(0,size))visit(s)
  }
  return {upper:upper?.value[0]??null,estimate,chance:upper?.chance[0]??0,operations:upper?.operations[0]??0,action:upper?.choice[0]??null,
   converged,expanded:graph.expandedCount,states:graph.states.length}

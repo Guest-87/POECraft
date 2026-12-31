@@ -227,6 +227,9 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
   if(!lazy)queue.push({n,remaining:need-hitCount(item),score:item.mods.length})
   return n
  }
+ // 血鍛只能靠標記取得，而有破裂詞綴的裝備不能再標記。扣掉做不到的血鍛後仍達不到需要的數量，就不必再展開。
+ const bloodGoals=goals.filter(g=>familyOf(g)?.blood)
+ const hopeless=item=>bloodGoals.length>0&&item.mods.some(m=>m.fractured)&&goals.length-bloodGoals.filter(g=>!matches(item,g)).length<need
  intern(start)
  function targetMod(f,t,hit,g,extra={}){
   const [lo,hi]=ranges(t)[0]||[0,0]
@@ -249,7 +252,8 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
  function expand(n){
   const state=states[n]
   let i=state.item
-  function offer(items,build){
+  if(hopeless(i))return
+  function offer(items,build,note){
    const absent=items.filter(n=>!priceOf(prices,n))
    if(absent.length){absent.forEach(n=>missing.add(n));return}
    const edges=new Map()
@@ -263,7 +267,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
    const total=[...edges.values()].reduce((a,b)=>a+b,0)
    if(!edges.size||Math.abs(total-1)>1e-7) return
    if(edges.size===1&&edges.has(seen.get(stateKey(i))))return
-   state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges],...(cut?{cut}:{})})
+   state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges],...(cut?{cut}:{}),...(note?{note}:{})})
   }
   const failed=i.mods.find(m=>m.failedReveal)
   if(failed){
@@ -364,8 +368,9 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
   for(const mod of i.mods)for(const mark of forgeMarks(i,mod)){
    const prepared=forgePreparation(i,[mark],locked),rows=prepared?forgePool(prepared,mark):[]
    if(!rows.some(r=>goals.some(g=>g.key===r.f.key&&!matches(i,g))))continue
-   offer([forgeMaterial(i,mark)],emit=>rolled(prepared,rows,i.rarity,emit,{fractured:true}))
-   offer([forgeMaterial(i,mark)],emit=>emit(addForgeMark(i,mark,locked),1))
+   const chosen='「'+(mod.text||mod.key)+'」',risk='重鑄後的新詞會永久破裂，之後不能再用標記或破裂石。'
+   offer([forgeMaterial(i,mark)],emit=>rolled(prepared,rows,i.rarity,emit,{fractured:true}),'選擇'+chosen+'施加標記，再到重鑄台重鑄。只有這一條會被換掉，'+risk)
+   offer([forgeMaterial(i,mark)],emit=>emit(addForgeMark(i,mark,locked),1),'選擇'+chosen+'施加標記，先不要重鑄，接著再標記另一條。'+risk)
   }
   const revealed=i.mods.find(m=>m.desecrated)
   if(revealed&&!revealed.fractured)offer(cleanup,emit=>emit({...i,mods:i.mods.filter(m=>m!==revealed)},1))
@@ -408,7 +413,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
    }
   }
  }
- if(lazy)return {states,missing,get truncated(){return truncated},generic:true,stateLimit,expand}
+ if(lazy)return {states,missing,get truncated(){return truncated},generic:true,stateLimit,expand,hopeless}
  while(queue.length)expand(queue.pop().n)
  return {states,missing:[...missing],truncated,generic:true,stateLimit}
 }
@@ -478,6 +483,10 @@ function repairStageUsage(flow,horizon){
 // policy. A failed round includes the rebuild fee only when this policy restarts.
 // sale(to) 為失敗品的淨售價，未提供時維持毛支出。
 function repairRoundCosts(policy,sale=null){
+ // 金額組合過多時，以平均花費的兩萬分之一為單位合併，誤差遠小於估計本身。
+ return roundCosts(policy,sale,1e-6)||roundCosts(policy,sale,Math.max(1e-6,Math.abs(policy.expected||0)/2e4))
+}
+function roundCosts(policy,sale,unit){
  const success=new Map(),failure=new Map()
  const add=(map,key,p)=>map.set(key,(map.get(key)||0)+p)
  let arrivals=new Map([[0,new Map([[0,1]])]]),expanded=0
@@ -487,10 +496,11 @@ function repairRoundCosts(policy,sale=null){
    const action=policy.layers[h][state]?.a
    if(!action||!Number.isFinite(action.cost)||action.cost<0)return null
    for(const [spent,mass] of spending){
-    const cost=spent+action.cost
+    // 相同材料以不同順序相加會有極小誤差，先取整再合併。
+    const cost=Math.round((spent+action.cost)/unit)*unit
     for(const [to,p] of action.edges){
      if(!(p>0)||mass===0)continue
-     if(++expanded>250000||!Number.isFinite(cost))return null
+     if(++expanded>400000||!Number.isFinite(cost))return null
      const weight=mass*p
      if(to===-2)add(success,cost,weight)
      else if(to>=0&&policy.layers[h-1][to]){
