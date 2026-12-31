@@ -128,190 +128,24 @@ function craftActiveLocks(plan,item){
  })
 }
 
-if(typeof document!=='undefined'){
- function craftElement(tag,text){
-  const element=document.createElement(tag)
-  if(text!=null)element.textContent=text
-  return element
- }
- function readCraftPlans(){
-  const stored=localStorage.getItem(CRAFT_RECORD_STORAGE)
-  if(!stored)return []
-  const plans=JSON.parse(stored)
-  if(!Array.isArray(plans)||plans.some(plan=>!plan.id||!Array.isArray(plan.steps)||!Array.isArray(plan.goals)||!plan.start))
-   throw Error('本機實戰紀錄無法讀取')
-  return plans
- }
- function saveCraftPlans(plans){
-  localStorage.setItem(CRAFT_RECORD_STORAGE,JSON.stringify(plans))
- }
- function latestCraftPlan(id){
-  const plan=readCraftPlans().find(entry=>entry.id===id)
-  if(!plan)throw Error('找不到這筆做裝計畫')
-  return plan
- }
- function replaceCraftPlan(before,after){
-  const plans=readCraftPlans(),index=plans.findIndex(plan=>plan.id===before.id)
-  if(index<0||plans[index].revision!==before.revision)throw Error('本機紀錄已更新，請重新開啟計畫')
-  plans[index]=after
-  saveCraftPlans(plans)
- }
- function recordError(id,error){$(id).textContent=error?.message||''}
- function paidInput(id){
-  const field=$(id)
-  if(!field.validity.valid)throw Error('請輸入有效的神聖石金額')
-  return craftRecordedCost(field.value===''?null:field.valueAsNumber)
- }
- function moneyD(value){return value==null?'未填':formatDivineCost(value)}
- function drawCraftDiff(box,diff){
-  const lines=[
-   ...diff.removed.map(text=>'移除 · '+text),...diff.added.map(text=>'新增 · '+text),...diff.properties
-  ]
-  box.replaceChildren(...(lines.length?lines:['未發現已辨識的詞綴或屬性變化']).map(text=>craftElement('li',text)))
- }
- function renderCraftJournal(id){
-  const plans=readCraftPlans(),menu=$('craftPlanList')
-  const plan=plans.find(entry=>entry.id===(id||menu.value))||plans.at(-1)
-  menu.replaceChildren(...plans.map(entry=>new Option(entry.name,entry.id)))
-  if(plan)menu.value=plan.id
-  $('craftPlanDetail').hidden=!plan
-  $('craftPlanEmpty').hidden=!!plan
-  $('craftPlanCreate').disabled=!goals.length||!!current().block
-  const summary=craftProfitSummary(plans)
-  $('craftPlanSummary').textContent=!summary.sold?'':'已售出 '+summary.sold+' 件'+(summary.counted?' · 投入 '+moneyD(summary.invested)+' · 收入 '+moneyD(summary.income)+' · 盈虧 '+moneyD(summary.profit)+
-   (summary.roi==null?'':' · 投報率 '+pct(summary.roi))+' · 實際虧損比例 '+summary.losses+' / '+summary.counted:'')+
-   (summary.counted<summary.sold?' · '+(summary.sold-summary.counted)+' 件投入未填完整，未計入':'')
-  if(!plan)return
-  const item=craftCurrentItem(plan),totals=craftPlanTotals(plan)
-  $('craftPlanItem').textContent=item.base+' · 物等 '+item.level+' · '+rarities[item.rarity]
-  $('craftPlanTotals').textContent='底材實付 '+moneyD(plan.basePaid)+' · 已確認工藝費 '+moneyD(totals.crafting)+
-   ' · '+(totals.exactTotal==null?'已知投入至少 '+moneyD(totals.knownTotal):'累計投入 '+moneyD(totals.exactTotal))+
-   (totals.unknown?' · '+totals.unknown+' 次工藝未填價格':'')
-  $('craftPlanMaterials').textContent=totals.materials.length?'累計通貨 '+totals.materials.map(([name,count])=>name+' × '+count).join('、'):'尚無通貨紀錄'
-  $('craftPlanGoals').replaceChildren(...plan.goals.map(goal=>craftElement('li',(matches(item,goal)?'達標 · ':'未達標 · ')+
-   goal.title+(goal.tier?' T'+goal.tier+' 以上':'')+(goal.min?' ≥ '+goal.min:''))))
-  $('craftPlanNeeded').textContent='至少達成 '+plan.need+' 項'
-  $('craftPlanHistory').replaceChildren(...plan.steps.map((step,index)=>{
-   const row=craftElement('li')
-   const detail=craftElement('details')
-   detail.append(craftElement('summary','第 '+(index+1)+' 次 · '+new Date(step.time).toLocaleString('zh-TW')+' · '+moneyD(step.paid)))
-   detail.append(craftElement('p',step.materials.map(([name,count])=>name+' × '+count).join('、')||'未記錄通貨'))
-   const list=craftElement('ul')
-   drawCraftDiff(list,step.diff);detail.append(list);row.append(detail)
-   return row
-  }))
-  $('craftPlanUndo').disabled=!plan.steps.length||!!plan.sale
-  $('craftPlanImport').disabled=!!plan.sale
-  $('craftPlanSell').disabled=!!plan.sale;$('craftPlanUnsell').disabled=!plan.sale
-  $('craftPlanSalePrice').disabled=!!plan.sale;$('craftPlanSalePrice').value=plan.sale?.price??''
-  const deal=craftPlanProfit(plan)
-  $('craftPlanProfit').textContent='目前回本價 '+(deal.invested==null?'至少 '+moneyD(deal.knownTotal)+'（有未填支出）':moneyD(deal.invested))+
-   (!plan.sale?'':' · '+new Date(plan.sale.time).toLocaleDateString('zh-TW')+' 售出 '+moneyD(deal.income)+
-    (deal.profit==null?' · 盈虧至多 '+moneyD(deal.profitAtMost):' · 盈虧 '+moneyD(deal.profit)+(deal.roi==null?'':' · 投報率 '+pct(deal.roi))))
- }
- function showCraftJournal(id){
-  recordError('craftPlanError')
-  renderCraftJournal(id)
-  if(!$('craftJournal').open)$('craftJournal').showModal()
- }
- function stageCraftResult(plan,item){
-  const before=craftCurrentItem(plan)
-  if(item.base!==before.base||item.level!==before.level)throw Error('基底或物品等級不同，請匯入同一件裝備')
-  if(item.mods.some(mod=>!mod.side||!mod.key))throw Error('結果有未辨識詞綴，請使用進階複製重新匯入')
-  const dialog=$('craftResult'),materials=new Map()
-  $('craftResultCurrency').replaceChildren(...names.map(name=>new Option(name,name)))
-  $('craftResultCount').value='1'
-  $('craftResultPaid').value=''
-  $('craftResultSame').checked=false
-  $('craftResultTitle').textContent=(before.name||before.base)+' → '+(item.name||item.base)
-  $('craftResultNotice').textContent=item.block||''
-  drawCraftDiff($('craftResultDiff'),craftRecordDiff(before,item))
-  recordError('craftResultError')
-  function showMaterials(){
-   $('craftResultMaterials').replaceChildren(...[...materials].map(([name,count])=>{
-    const row=craftElement('li',name+' × '+count+' ')
-    const remove=craftElement('button','移除')
-    remove.onclick=()=>{materials.delete(name);showMaterials()}
-    row.append(remove)
-    return row
-   }))
-  }
-  showMaterials()
-  $('craftResultAdd').onclick=()=>{
-   const name=$('craftResultCurrency').value,count=$('craftResultCount').valueAsNumber
-   const total=(materials.get(name)||0)+count
-   if(!names.includes(name)||!Number.isSafeInteger(count)||count<=0||!Number.isSafeInteger(total))
-    return recordError('craftResultError',Error('通貨數量須為正整數'))
-   materials.set(name,total);showMaterials();recordError('craftResultError')
-  }
-  $('craftResultSave').onclick=()=>{
-   try{
-    if(!$('craftResultSame').checked)throw Error('請確認是同一件實際裝備')
-    const next=addCraftStep(plan,snapshotItem(item),[...materials],paidInput('craftResultPaid'),Date.now())
-    replaceCraftPlan(plan,next)
-    dialog.close()
-    showCraftJournal(plan.id)
-    msg('已記錄第 '+next.steps.length+' 次實際工藝')
-   }catch(error){recordError('craftResultError',error)}
-  }
-  return ()=>dialog.showModal()
- }
- $('craftJournalOpen').onclick=safe(()=>showCraftJournal())
- $('craftPlanList').onchange=safe(()=>showCraftJournal())
- $('craftPlanCreate').onclick=()=>{
-  try{
-   const name=$('craftPlanName').value.trim()||current().base+' · '+new Date().toLocaleDateString('zh-TW')
-   const plan=newCraftPlan({id:crypto.randomUUID(),name,item:snapshotItem(current()),
-    goals:goals.map(goal=>({...goal})),need,locked,paid:paidInput('craftPlanBasePaid'),time:Date.now()})
-   saveCraftPlans([...readCraftPlans(),plan])
-   $('craftPlanName').value='';$('craftPlanBasePaid').value=''
-   showCraftJournal(plan.id)
-  }catch(error){recordError('craftPlanError',error)}
- }
- $('craftPlanImport').onclick=()=>{
-  try{
-   const plan=latestCraftPlan($('craftPlanList').value)
-   $('craftJournal').close()
-   openItemImport(item=>stageCraftResult(plan,item))
-  }catch(error){recordError('craftPlanError',error)}
- }
- $('craftPlanUndo').onclick=()=>{
-  try{
-   const plan=latestCraftPlan($('craftPlanList').value)
-   if(!plan.steps.length)return
-   replaceCraftPlan(plan,undoCraftStep(plan))
-   showCraftJournal(plan.id)
-  }catch(error){recordError('craftPlanError',error)}
- }
- $('craftPlanSell').onclick=()=>{
-  try{
-   const plan=latestCraftPlan($('craftPlanList').value)
-   replaceCraftPlan(plan,sellCraftPlan(plan,paidInput('craftPlanSalePrice'),Date.now()))
-   showCraftJournal(plan.id)
-  }catch(error){recordError('craftPlanError',error)}
- }
- $('craftPlanUnsell').onclick=()=>{
-  try{
-   const plan=latestCraftPlan($('craftPlanList').value)
-   replaceCraftPlan(plan,unsellCraftPlan(plan))
-   showCraftJournal(plan.id)
-  }catch(error){recordError('craftPlanError',error)}
- }
- $('craftPlanLoad').onclick=()=>{
-  try{
-   const plan=latestCraftPlan($('craftPlanList').value),item=snapshotItem(craftCurrentItem(plan))
-   const totals=craftPlanTotals(plan)
-   loadItem(item)
-   goals=plan.goals.map(goal=>({...goal}))
-   need=plan.need
-   locked=craftActiveLocks(plan,current())
-   historyLocks[0]=[...locked]
-   $('originalCost').value=plan.basePaid??''
-   $('priorCost').value=totals.unknown?'':totals.crafting
-   $('craftJournal').close()
-   tab('route')
-   $('calc').click()
-   if(locked.length<plan.locked.length)msg('部分原保留詞綴已變動，請核對目前的保留條件。')
-  }catch(error){recordError('craftPlanError',error)}
- }
+// 目標可在做裝途中調整，不影響已入帳的花費。
+function retargetCraftPlan(plan,goals,need,locked){
+ if(plan.sale)throw Error('這筆計畫已售出，請先取消售出紀錄')
+ if(!goals.length||!Number.isInteger(need)||need<1||need>goals.length)throw Error('請先設定做裝目標')
+ return {...plan,revision:plan.revision+1,goals:goals.map(goal=>({...goal})),need,locked:locked.map(craftModSignature)}
 }
+// 手動售價只適用目前這個狀態，再做一步就失效。白底價沿用到整個計畫。
+function priceCraftPlan(plan,{sale=null,base=null}){
+ return {...plan,revision:plan.revision+1,prices:{sale:craftRecordedCost(sale),base:craftRecordedCost(base),steps:plan.steps.length}}
+}
+function craftPlanPrices(plan){
+ const saved=plan.prices
+ return {base:saved?.base??null,sale:saved?.steps===plan.steps.length?saved.sale??null:null}
+}
+// 每次匯入查一次市集。以目前已達成的目標數為下限，同時找到同狀態的售價與可換購的半成品、成品。
+function craftMarketRequest(item,goals){
+ const hits=goals.filter(goal=>matches(item,goal)).length
+ return {item,goals,scope:'type',rarity:'rare',atLeast:Math.max(1,hits)}
+}
+// 遊戲內的稀有裝備名稱不會因工藝改變，可用來辨認是同一件。
+const sameCraftItem=(before,after)=>!!before.name&&before.name!==before.base&&before.name===after.name

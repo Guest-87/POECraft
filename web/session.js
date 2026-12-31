@@ -14,8 +14,10 @@ function compactHistory(items,locks,steps,limit=SESSION_STEPS){
  return {items:[items[0],...items.slice(extra+1)],locks:[locks[0],...locks.slice(extra+1)],steps:[steps.slice(0,extra+1).flat(),...steps.slice(extra+1)]}
 }
 function sessionSnapshot(){
+ // 實戰分頁開啟時，全域狀態是實戰的裝備；要保存的是模擬中的工作。
+ const {historyItems,historyLocks,log,goals,need,fields,repairEstimateScope,repairEstimates}=combatStash||captureWorkspace()
  const kept=compactHistory(historyItems,historyItems.map((item,n)=>(historyLocks[n]||[]).map(m=>item.mods.indexOf(m)).filter(k=>k>=0)),log.map(entry=>[entry].flat().map(k=>names[k])))
- return {version:1,...kept,goals,need,fields:Object.fromEntries(sessionFields.map(id=>[id,$(id).value])),salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
+ return {version:1,...kept,goals,need,fields,salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
 }
 function saveSession(){
  clearTimeout(sessionTimer);sessionTimer=null
