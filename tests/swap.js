@@ -110,4 +110,33 @@ assert.throws(()=>parseListings(text('+150 最大生命')+'\n'+text('+120 最大
 assert.throws(()=>parseListings(text('不存在的詞綴','1 divine'),null,now),/未辨識/)
 assert.throws(()=>parseListings('不是裝備',null,now),/找不到/)
 assert.equal(listingPriceNote('~price 3 regal'),null)
+// 同一件重複貼上、未填賣家，都不得湊成三位賣家。
+const same=()=>listing(JSON.parse(JSON.stringify(half)),2,'')
+let sample=valueListings([same(),same(),same()],rates,now)
+assert.deepEqual([sample.sellers,sample.duplicate,sample.price],[1,2,null])
+const other=value=>({...half,mods:[mod(prefix,{value,values:[value]})]})
+sample=valueListings([listing(other(1),2,''),listing(other(2),3,''),listing(other(3),4,'')],rates,now)
+assert.deepEqual([sample.sellers,sample.unnamed,sample.price],[1,3,null])
+// 補填賣家後才計入，已知賣家的同一件不再另計未填者。
+sample=valueListings([listing(half,2,''),listing(half,2,'甲'),listing(half,3,'乙'),listing(half,4,'丙')],rates,now)
+assert.deepEqual([sample.sellers,sample.unnamed,sample.duplicate],[3,0,1]);close(sample.price,1600)
+// 同賣家改價後採最新價格。
+sample=valueListings([listing(half,1,'甲',{listedAt:now-2*36e5}),listing(half,5,'甲')],rates,now)
+close(sample.low,4000)
+assert.equal(purchaseCandidates([same(),same()],blank,goals,2,rates,now).skipped.duplicate,1)
+const named=parseListings(text('+150 最大生命','2 divine')+'\n賣家: 小明',null,now)
+assert.deepEqual([named[0].seller,named[0].item.mods.length],['小明',1])
+
+// 操作次數上限：低命中率的方案不列入建議。
+const cheapBase=compareSwap({item:half,goals,need:2,prices:one,sources:[source(3)],maxOperations:.5/p})
+assert.equal(cheapBase.verdict,'noSource');assert(/超過上限/.test(cheapBase.sources[0].reason));close(cheapBase.sources[0].operations,1/p)
+assert(compareSwap({item:half,goals,need:2,prices:one,sources:[source(3)],maxOperations:1.1/p}).repair)
+const tooLong=compareSwap({item:half,goals,need:2,prices:one,sources:[source(4,done,{finished:true})],maxOperations:.5})
+assert.equal(tooLong.reason,'noRepair');assert(/超過上限/.test(tooLong.repairReason))
+close(routeQuantities([{p:.5,items:['蛻變石']},{p:.5,items:['增幅石']}],0).operations,6)
+close(routeQuantities([{p:.5,items:['崇高石'],recovery:1,recoveryItems:['無效石']}],0).operations,3)
+// 換底重做每次都計底材費。
+const renew=compareRoutes(blank,goals,2,[],[1,1,1,1,1,1],50,true,0,(()=>{let s=5;return()=>(s=s*48271%2147483647)/2147483647})(),0,10)
+assert(renew.find(r=>r.name==='換同種基底').cost>10)
+assert(!compareRoutes(blank,goals,2,[],[1,1,1,1,1,1],50,true,0,Math.random,0,null).some(r=>r.name==='換同種基底'))
 console.log('PASS listing prices, seller dedupe, freshness, sample floor, candidate filters and pasted listings')

@@ -76,6 +76,15 @@ function repairAffixes(p){
    }
    if(r&&(!solutions.length||r.swaps<solutions.at(-1).swaps-1e-6))solutions.push(r)
   }
+  // 最低支出的方案若需要過多操作，提高換底代價另找次數較少的方案。
+  const most=context.maxOperations??Infinity
+  if(solutions.length&&solutions.every(r=>r.operations>most))for(const bias of [1,10,100,1000]){
+   const r=graphs.map((graph,index)=>{const r=solveRepair(graph,fee,bias*divine,graph.generic?15:7,sales[index]);return r&&{...r,graph}})
+    .filter(r=>r&&r.operations<=most).sort((a,b)=>a.expected-b.expected)[0]
+   if(r){solutions.push(r);break}
+  }
+  const practical=solutions.filter(r=>r.operations<=most)
+  if(practical.length)solutions.splice(0,solutions.length,...practical)
  }
  // 掛單估價高到可反覆轉售獲利時沒有有限解，改以手動估價重算並標示。
  if(!solutions.length&&graphs.length&&Object.keys(valuations).length)return {...repairAffixes({...p,valuations:{}}),valuationIgnored:true}
@@ -92,7 +101,7 @@ function repairAffixes(p){
 }
 function swapResults(p){
  const {item,goals,need,locked,context,sources,currentSale,valuations,instill}=p
- return compareSwap({item,goals,need,locked,prices:context.actual,sources,currentSale,instill,progress,
+ return compareSwap({item,goals,need,locked,prices:context.actual,sources,currentSale,instill,progress,maxOperations:context.maxOperations,
   sale:other=>valuations[valuationClass(other,goals)]??0})
 }
 onmessage=({data:p})=>{
@@ -115,7 +124,7 @@ onmessage=({data:p})=>{
   else if(p.kind==='repair')result=repairResults(p)
   else if(p.kind==='swap')result=swapResults(p)
   else if(p.kind==='legacy'){
-   result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade)
+   result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade,p.context.rebuildActual)
   }else if(p.kind==='batch'){
    let hits=0
    for(let n=0;n<10000;n++)if(achieved(roll(p.item,p.action,p.options),p.goals,p.need))hits++

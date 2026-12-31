@@ -397,7 +397,7 @@ function advancedPlan(i,goals,need,locked,prices,budget,replaceBase=false,grade=
  let status=routes.length?'ok':missing.length?'unreachable':'done',message=routes.length?'只比較已建模且合法的裝備路線，不宣稱全域最優':missing.length?'目前狀態沒有可達的已建模路線':'目前已達標，沒有合法或必要的後續工藝'
  if(missingPrices.size){status=routes.some(r=>r.expected!=null)?status:'missing-price';message+='；缺價：'+[...missingPrices].join('、')}
  if(Number.isFinite(budget)&&budget>0&&routes.some(r=>r.cost!=null)&&routes.every(r=>(r.cost??Infinity)>budget)){status='over-budget';message+='；所有已知單步成本均超過預算'}
- return {status,routes,missingPrices:[...missingPrices],message,need,version:ADVANCED_DATA_VERSION,limits:['深淵及重鑄分布未經遊戲樣本驗證，另列估計','混合搜尋只比較已建模的錯詞補救與停損策略','基底成本目前為零，允許更換時仍計重做材料']}
+ return {status,routes,missingPrices:[...missingPrices],message,need,version:ADVANCED_DATA_VERSION,limits:['深淵及重鑄分布未經遊戲樣本驗證，另列估計','混合搜尋只比較已建模的錯詞補救與停損策略','換底費用採使用者填寫的金額，未填時只計單輪']}
 }
 
 // 每輪只支付實際走到的步驟。任一步失敗即停，或換底重建同一起點。
@@ -498,16 +498,18 @@ function routeQuantities(path,rebuild){
  const complete=reach===1||Number.isFinite(rebuild)&&rebuild>=0
  const scale=complete?1/reach:1
  const totals=new Map()
+ let operations=0
  const steps=stages.map(({step,attempts,arrivals})=>{
   const usage=new Map(),add=(items,count)=>{if(count>0)for(const name of items||[])usage.set(name,(usage.get(name)||0)+count)}
   attempts*=scale;arrivals*=scale
   add(step.items,attempts)
+  operations+=attempts*(1+(step.reroll?1-step.reroll.firstP:0)+(step.recovery!=null&&step.recoveryItems?.length?1-step.p:0))
   if(step.reroll)add(step.reroll.items||[echo],attempts*(1-step.reroll.firstP))
   if(step.recovery!=null)add(step.recoveryItems,attempts*(1-step.p))
   for(const [name,count] of usage)totals.set(name,(totals.get(name)||0)+count)
   return {attempts,retries:Math.max(0,attempts-arrivals),usage:[...usage]}
  })
- return {steps,totals:[...totals],complete,reach,rebuilds:complete&&Number.isFinite(rebuild)?Math.max(0,(1-reach)/reach):0}
+ return {steps,totals:[...totals],operations,complete,reach,rebuilds:complete&&Number.isFinite(rebuild)?Math.max(0,(1-reach)/reach):0}
 }
 const catalystTypes=[
  ['血肉催化劑','life','生命'],['神經催化劑','mana','魔力'],['甲殼催化劑','defences','護甲／閃避／能量護盾'],

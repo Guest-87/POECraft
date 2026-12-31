@@ -8,7 +8,8 @@ function compareSwap(input){
  const plain=compareSwapWith({...input,sale:()=>0})
  return {...plain,saleIgnored:true}
 }
-function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=null,instill=null,sale=()=>0,limit=800,progress=null}){
+const tooManyOperations=(count,limit)=>'平均需要 '+Math.round(count).toLocaleString('zh-TW')+' 次操作，超過上限 '+limit.toLocaleString('zh-TW')+' 次'
+function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=null,instill=null,sale=()=>0,limit=800,progress=null,maxOperations=Infinity}){
  const inherit=source=>locked.map(m=>source.mods.find(other=>other.key===m.key&&other.value>=m.value)).filter(Boolean)
  const saleFor=graph=>s=>s<0?0:sale(graph.states[s].item)??0
  const rows=[],missing=new Set()
@@ -25,7 +26,9 @@ function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=n
   if(solo?.degenerate)degenerate=true
   for(const name of graph.missing)missing.add(name)
   if(solo?.upper==null||!(solo.chance>0)){rows.push({...source,failed:true});return}
-  rows.push({...source,graph,solo,chance:solo.chance,converged:solo.converged})
+  const operations=solo.operations/solo.chance
+  if(operations>maxOperations){rows.push({...source,failed:true,operations,reason:tooManyOperations(operations,maxOperations)});return}
+  rows.push({...source,graph,solo,operations,chance:solo.chance,converged:solo.converged})
   restart=Math.min(restart,source.price+solo.upper)
  })
  if(degenerate)return {degenerate}
@@ -54,15 +57,18 @@ function compareSwapWith({item,goals,need,locked=[],prices,sources,currentSale=n
  // 滴注在詞綴達標後做一次。目前裝備已滴注時，只有換購需要再付這筆費用。
  const finishing=instill?.cost||0,exit=restart+(instill?.done?finishing:0)
  progress?.('正在計算補救目前裝備…')
- let repair=null
+ let repair=null,repairReason=null
  const graph=genericRepairGraph(item,goals,need,prices,REPAIR_STATE_CAP,locked,true)
  if(graph&&best){
   const search=exploreRepair(graph,goals,{exit,limit:1000,sale:saleFor(graph)})
   for(const name of graph.missing)missing.add(name)
-  if(search?.upper!=null&&search.chance>1e-12)repair={cost:search.upper+(instill?.done?0:finishing),estimate:search.estimate+(instill?.done?0:finishing),chance:search.chance,
+  // 補救失敗後改用最便宜的來源重來，次數一併計入。
+  const operations=search?search.operations+(1-search.chance)*(best.operations||0):0
+  if(operations>maxOperations)repairReason=tooManyOperations(operations,maxOperations)
+  else if(search?.upper!=null&&search.chance>1e-12)repair={cost:search.upper+(instill?.done?0:finishing),estimate:search.estimate+(instill?.done?0:finishing),chance:search.chance,
    converged:search.converged,action:search.action?.items||[],expanded:search.expanded}
  }
- return {repair,best,sources:sourceRows,degenerate,restart:best?restart+finishing:null,missing:[...missing],...swapDecision(repair,best&&{...best,estimate:best.estimate+finishing},restart+finishing,currentSale)}
+ return {repair,repairReason,best,sources:sourceRows,degenerate,restart:best?restart+finishing:null,missing:[...missing],...swapDecision(repair,best&&{...best,estimate:best.estimate+finishing},restart+finishing,currentSale)}
 }
 
 // 只有兩邊的成本區間不重疊時才給明確建議。未知售價以零計算換購成本，屬保守值。
