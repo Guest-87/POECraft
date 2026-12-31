@@ -72,6 +72,8 @@ function tradeGoalFilters(item,goal,index){
  }
  return null
 }
+// 市集把品質不足 20% 的裝備當成 20% 計算物理傷害與防禦。條件加上品質，找到的裝備才符合實際數值。
+const TRADE_FULL_QUALITY=20
 const TRADE_STAT_FILTERS={dps:'dps',pdps:'pdps',edps:'edps',armour:'ar',evasion:'ev',shield:'es'}
 // atLeast 小於目標數時，任意達成該數量即符合。instant 只找可立即購買的掛單。
 function buildTradeQuery({item,goals=[],scope='type',rarity='rare',atLeast=goals.length,minLevel=null,instant=false},index){
@@ -86,7 +88,7 @@ function buildTradeQuery({item,goals=[],scope='type',rarity='rare',atLeast=goals
  const unmapped=[],mapped=[]
  for(const goal of goals){
   const key=TRADE_STAT_FILTERS[goal.stat]
-  if(key&&atLeast>=goals.length){equipment[key]={min:goal.min};continue}
+  if(key&&atLeast>=goals.length){equipment[key]={min:goal.min};if(qualityStat(goal))type.quality={min:TRADE_FULL_QUALITY};continue}
   const rows=tradeGoalFilters(item,goal,index)
   if(rows)mapped.push(rows);else unmapped.push(goal.title)
  }

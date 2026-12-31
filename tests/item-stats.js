@@ -87,3 +87,12 @@ const a=made([[flat,190],[pct,20]]),b=made([[flat,100],[pct,90]])
 assert.deepEqual(Object.values(listingDifference(a,b,goal)).map(set=>[...set]),[[],[],[]])
 assert.deepEqual([...listingDifference(made([[flat,190],[pct,100]]),b,goal).better],['目標護甲'])
 console.log('PASS stat goals in route search and listing comparison')
+
+// 台服市集掛單標示的數值。市集的 DPS 與防禦以至少 20% 品質計算。
+for(const row of JSON.parse(fs.readFileSync('tests/fixtures/trade-stats.json','utf8'))){
+ const sum=addStatLines(new Float64Array(STAT_FIELDS),row.lines.flatMap(statLines)),base=BASE_STATS[row.base]
+ const own=statTotals(base,sum,row.quality),market=statTotals(base,sum,Math.max(20,row.quality)),near=(x,y)=>assert(Math.abs(x-y)<.011,JSON.stringify([row,x,y]))
+ if(row.speed){near(own.speed,row.speed);near(own.pdps,(row.physical[0]+row.physical[1])/2*row.speed);near(market.pdps,row.pdps);near(market.edps,row.edps)}
+ else{near(own.armour,row.armour);near(market.armour,row.market)}
+}
+console.log('PASS weapon and armour values match real market listings')
