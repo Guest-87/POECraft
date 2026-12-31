@@ -64,7 +64,7 @@ close(r.restart,4);assert(r.best.finished);close(r.repair.cost,2+(1-p)*4)
 // 滿詞但只有一項達標，無可用補救時建議換購；沒有來源時不下結論。
 const stuck={...blank,rarity:1,mods:[mod(prefix),mod(wrong)]}
 r=compareSwap({item:stuck,goals,need:2,prices:one,sources:[source(3)]})
-assert.equal(r.verdict,'swap');assert.equal(r.reason,'noRepair')
+assert.equal(r.verdict,'swap');assert.equal(r.reason,'noRepair');assert(/換購/.test(r.repairReason))
 assert.equal(compareSwap({item:half,goals,need:2,prices:one,sources:[]}).verdict,'noSource')
 // 失敗品售價會降低補救成本，也會影響換購後續成本。
 const sold=compareSwap({item:half,goals,need:2,prices:one,sources:[source(3)],sale:i=>i.mods.length===2?1:0})

@@ -345,7 +345,7 @@ mark{background:#6b4d17;color:#ffe9b8;border-radius:2px}
 #toolFind,#priceFind,#bookmarkFind{width:100%;margin:0 0 6px;padding-block:6px}
 .search-select{flex:1 1 0;padding-right:26px;text-overflow:ellipsis;background:#211f1c linear-gradient(45deg,transparent 50%,#b1925a 50%) calc(100% - 15px) 55%/5px 5px no-repeat;background-image:linear-gradient(45deg,transparent 50%,#b1925a 50%),linear-gradient(135deg,#b1925a 50%,transparent 50%);background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%}
 /* 保留原選單供程式讀寫，不佔版面。 */
-.search-select-native,.filters>.search-select-native{position:absolute;width:1px;height:1px;padding:0;margin:0;border:0;opacity:0;pointer-events:none}
+.search-select-native,.filters>.search-select-native{position:absolute;width:1px!important;min-width:0;max-width:1px;height:1px!important;padding:0;margin:0;border:0;opacity:0;pointer-events:none}
 .search-options{position:fixed;inset:auto;margin:0;padding:0;overflow:auto;border:1px solid #8d7041;background:#0d0c0b;color:var(--gold);box-shadow:0 8px 35px #000e}
 .search-options button{display:block;width:100%;text-align:left;padding:6px 12px;font-size:14px;background:#100f0d;border:1px solid transparent;color:#e6d8bc;overflow-wrap:anywhere}
 .search-options button.active,.search-options button:hover:enabled{background:#33291a;border-color:#987745}
