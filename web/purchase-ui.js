@@ -62,7 +62,7 @@ function renderDeal(){
  const known=Object.entries({stale:'過期',unpriced:'缺匯率',unsuitable:'部位或狀態不符',duplicate:'重複或同狀態較貴',limited:'超過比較數量'}).filter(([key])=>skipped[key]).map(([key,label])=>label+' '+skipped[key])
  $('dealResults').innerHTML='<div class="card"><b id="dealVerdict">'+esc(headline)+'</b>'+
   (best?'<p>期望總成本 '+divineMoney(best.total)+(outcome?'　·　售出後期望'+(outcome.profit<0?'虧損 ':'獲利 ')+divineMoney(Math.abs(outcome.profit)):'')+'</p>':'<p>請貼上同部位掛單，或填寫白底價格。</p>')+
-  '<p>成品預估售價　'+esc(sale.text)+'</p><p>'+esc(weightModelLabel(current()))+'</p></div>'+
+  comboText(result.statLabel)+'<p>成品預估售價　'+esc(sale.text)+'</p><p>'+esc(weightModelLabel(current()))+'</p></div>'+
   PURCHASE_KINDS.map(([kind,label])=>{
    const rows=result.rows.filter(row=>row.kind===kind)
    return '<h3>'+label+'</h3>'+(rows.map(row=>dealRow(row,sale,result)).join('')||'<p>'+(kind==='white'?'沒有白底掛單，也未填同基底白底價，價格未知。':'沒有可用掛單，價格未知。')+'</p>')
@@ -88,9 +88,10 @@ $('dealRun').onclick=safe(async()=>{
  const base=optionalDivineInput('swapBasePrice')
  if(base!=null)sources.push({id:'base',kind:'white',item:blank,price:base*prices[6],finished:false})
  if(!sources.length){dealResult={result:{rows:[],best:null,close:[],missing:[]},skipped};return renderDeal()}
- const query={goals:wanted,need:count,prices:context.actual,divine:prices[6],maxOperations:context.maxOperations,sources,instill:plan&&{goal:plan.goal,cost:plan.recipe.cost},valuations:valuationQuery()}
+ const query={item:blank,locked:[],context:{priceMap:context.actual,limit:Infinity,rebuild:base!=null?base*prices[6]:null},goals:wanted,need:count,prices:context.actual,divine:prices[6],maxOperations:context.maxOperations,sources,instill:plan&&{goal:plan.goal,cost:plan.recipe.cost},valuations:valuationQuery()}
  const result=await runPlanning('purchase',{query},'正在比較購買方式…')
  if(!result||plannerMode!=='route'||current()!==item)return
+ if(result.statReason)return note(result.statReason)
  dealResult={result,skipped}
  renderDeal()
 })

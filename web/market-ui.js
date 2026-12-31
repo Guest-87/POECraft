@@ -115,7 +115,7 @@ function renderSwap(){
   '<p>'+(r.best.finished?'成品':r.best.label?'白底':'半成品')+'購買價 '+divineMoney(r.best.price)+'　·　'+(r.repair?(r.exceedsPurchase?'補救費已超過購買價':'補救費未超過購買價'):'')+'</p>'+
   (r.repair&&r.verdict!=='swap'?'<p>目前裝備淨售價高於 '+divineMoney(r.breakEvenSale)+' 時，換購較划算。</p>':'')+
   (prior!=null||original!=null?'<p>既有投入 '+formatDivineCost((prior||0)+(original||0))+' 只供參考，不影響建議。</p>':''):'<p>請貼上同部位掛單，或填寫白底價格。</p>')+'</div>'+
-  '<p>目前裝備估價　'+esc(valuation)+'</p>'+(instill?'<p>'+(instill.done?'目前裝備已完成滴注，換購另計重新滴注 ':'兩邊都已計入最後滴注 ')+divineMoney(instill.cost)+'。</p>':'')+(r.saleIgnored?'<p class="warn">失敗品估價高於重新取得及製作的成本，會形成不合理的轉售獲利。後續失敗品改以 0 計算。</p>':'')+
+  comboText(r.statLabel)+'<p>目前裝備估價　'+esc(valuation)+'</p>'+(instill?'<p>'+(instill.done?'目前裝備已完成滴注，換購另計重新滴注 ':'兩邊都已計入最後滴注 ')+divineMoney(instill.cost)+'。</p>':'')+(r.saleIgnored?'<p class="warn">失敗品估價高於重新取得及製作的成本，會形成不合理的轉售獲利。後續失敗品改以 0 計算。</p>':'')+
   r.sources.map(s=>'<div class="card swap-source"><b>'+esc(sourceName(s))+'</b><p>'+(s.failed?esc(s.reason||'找不到已報價的達標路線'):'購入 '+divineMoney(s.price)+' ＋ 續作 '+divineMoney(s.craft)+' ＝ '+divineMoney(s.total)+(s.finished?'':'　·　單件達標率 '+pct(s.chance)+(s.action?'　·　第一步 '+esc(s.action.join(' ＋ ')||'重鑄台'):'')))+'</p>'+
    '<small>'+esc((s.source||'手動輸入')+(s.seller?' · '+s.seller:'')+(s.listedAt?' · '+marketTime(s.listedAt):'')+(s.converged===false&&!s.failed?' · 搜尋未收斂，估計最低 '+divineMoney(s.estimate):''))+'</small></div>').join('')+
   '<details class="planner-notes"><summary>計算方式與限制</summary><p>成本為期望值，包含續作失敗後再次購入的費用，並假設能以相同價格買到同等裝備。掛價不是成交價。失敗品估價假設每件都能依折算後掛價售出，可調低折算比例檢查結論是否改變。詞池、權重及缺價限制與路線規劃相同。</p>'+
@@ -146,6 +146,7 @@ $('swapRun').onclick=safe(async()=>{
  const scope=item
  const result=await runPlanning('swap',{...planningPayload(context),goals:wanted,need:wantedCount,item,sources,instill,currentSale:sale,valuations:valuationQuery(quotes)},'正在比較補救與換購…')
  if(!result||plannerMode!=='route'||current()!==scope)return
+ if(result.statReason)return note(result.statReason)
  swapResult={result,sale,skipped:found.skipped,instill,valuation:manual!=null?'手動輸入 '+formatDivineCost(manual):valuationText(value)}
  renderSwap()
 })

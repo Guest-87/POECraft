@@ -95,7 +95,7 @@ function openWell(i,side,ancient,items,variant=null){
   $('well').showModal()
 }
 async function showGuide(){
- const result=await buildGuide()
+ const result=await buildGuide(goals,need)
  if(result===false)return false
  collapseGuideBranches()
  return true
@@ -120,7 +120,7 @@ function collapseGuideBranches(){
   if(branch&&body){body.append(node);if(node.matches('button[data-step]')){branch=null;body=null}}
  }
 }
-async function buildGuide(){
+async function buildGuide(goals,need){
  const i=current(),box=$('guideSteps')
  steps=[]
  box.replaceChildren()
@@ -151,6 +151,10 @@ async function buildGuide(){
  const computed=await runPlanning('guide',{...planningPayload(context),done},'正在背景分析工藝…')
  if(!computed||plannerMode!=='steps')return false
  const {advanced,result,known}=computed
+ // DPS 與防禦目標改以選定的詞綴組合逐步分析。
+ if(computed.goals){goals=computed.goals;need=computed.need}
+ if(computed.statReason)say(computed.statReason,true)
+ if(computed.statLabel)add(comboText(computed.statLabel))
  for(const route of advanced.routes)if(route.targetIndex>=0)route.target=i.mods[route.targetIndex]
  const fracture=fractureAnalysis(i)
  note('破裂準備 · 先做好目標詞，再補至四條可破裂詞，建議在褻瀆前破裂。可破裂 '+fracture.eligible.length+' 條，褻瀆 '+i.mods.filter(m=>m.desecrated).length+' 條。'+(fracture.reason||'命中後再做其他詞，失敗無法復原。'))

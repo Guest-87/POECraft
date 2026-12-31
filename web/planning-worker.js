@@ -1,8 +1,44 @@
 'use strict'
-importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js','repair-search.js','market.js','swap.js','purchase.js')
+importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js','repair-search.js','base-stats.js','item-stats.js','market.js','swap.js','purchase.js')
 initPools()
 const progress=message=>postMessage({progress:message})
+const compareExpected=(a,b)=>Number(a.expected==null)-Number(b.expected==null)||(a.expected??a.score)-(b.expected??b.score)
+// DPS 與防禦目標先換成詞綴組合，各組合分開搜尋後合併比較。
 function mixedResults(p){
+ if(!p.goals.some(g=>g.stat))return affixResults(p)
+ const {variants,reason}=statVariants(p.item,p.goals,p.need,p.locked,10)
+ if(!variants.length)return {result:{paths:[],missing:[],truncated:false,expanded:0,reason},known:null}
+ const started=Date.now(),runs=[]
+ for(const v of variants){
+  if(runs.length&&Date.now()-started>20000)break
+  progress('正在比較詞綴組合 '+(runs.length+1)+' / '+variants.length+'…')
+  const run=affixResults({...p,goals:v.goals,need:v.need})
+  for(const part of [run.result,run.known])for(const path of part?.paths||[])path.combo=v.label
+  runs.push(run)
+ }
+ const merge=list=>{
+  const parts=list.filter(Boolean),paths=parts.flatMap(r=>r.paths).sort(compareExpected)
+  return parts.length?{paths,missing:[...new Set(parts.flatMap(r=>r.missing))],truncated:runs.length<variants.length||parts.some(r=>r.truncated),expanded:parts.reduce((sum,r)=>sum+r.expanded,0),...(paths.length?{}:{reason:parts.find(r=>r.reason)?.reason})}:null
+ }
+ return {result:merge(runs.map(r=>r.result)),known:merge(runs.map(r=>r.known))}
+}
+// 其他規劃只採用一組：以製作路線期望成本最低的組合代表。
+function resolveStats(p){
+ if(!p.goals.some(g=>g.stat))return p
+ const {variants,reason}=statVariants(p.item,p.goals,p.need,p.locked,10)
+ if(!variants.length)return {...p,statReason:reason}
+ progress('正在挑選詞綴組合…')
+ const {priceMap,limit,rebuild}=p.context,started=Date.now()
+ let best=null
+ for(const v of variants){
+  if(best&&Date.now()-started>10000)break
+  const path=routeSearch(p.item,v.goals,v.need,p.locked,priceMap,limit,rebuild).paths[0]
+  if(path&&(!best||compareExpected(path,best.path)<0))best={path,v}
+ }
+ const chosen=best?.v||variants[0]
+ return {...p,goals:chosen.goals,need:chosen.need,statLabel:chosen.label}
+}
+function affixResults(p){
  const {item,goals,need,locked,context,divine}=p
  const result=routeSearch(item,goals,need,locked,context.priceMap,context.limit,context.rebuild)
  let known=null
@@ -109,21 +145,30 @@ onmessage=({data:p})=>{
   let result
   if(p.kind==='route')result=mixedResults(p)
   else if(p.kind==='guide'){
+   const picked=p.goals.some(g=>g.stat)
+   if(picked){
+    // 已達標或找不到組合時，只分析其餘詞綴目標。
+    const next=p.done?{...p,statReason:''}:resolveStats(p)
+    if(next.statReason!=null){next.goals=p.goals.filter(g=>!g.stat);next.need=next.goals.length}
+    p=next
+   }
    const {item,locked,context,restart,grade,done}=p,instill=instillGoalPlan(item,p.goals,p.need,context.priceMap)
    const goals=instill?instill.affixes:p.goals,need=instill?Math.max(1,instill.withNeed):p.need
    progress('正在分析合法工藝…')
    const advanced=advancedPlan(item,goals,need,locked,context.priceMap,context.limit,restart,grade,context.rebuild)
    for(const route of advanced.routes)if(route.target)route.targetIndex=item.mods.indexOf(route.target)
-   result={advanced,...(!done?mixedResults(p):{})}
+   const search=done?{}:p.statReason?{result:{paths:[],missing:[],truncated:false,expanded:0,reason:p.statReason},known:null}:mixedResults(p)
+   result={advanced,...search,...(picked?{goals:p.goals,need:p.need,statLabel:p.statLabel,statReason:p.statReason}:{})}
   }else if(p.kind==='budget'){
    result=routeBudgetMetrics(p.path,p.prices,p.divine,p.rebuild,p.canRestart,p.limit)
   }else if(p.kind==='repairBudget'){
    result=repairBudgetMetrics(p.policy,p.divine,p.limit)
    if(p.profit&&!result.reason)result={...result,profit:repairProfit(p.policy,p.divine,p.profit)}
-  }else if(p.kind==='purchase')result=comparePurchases({...p.query,sale:marketValuer(p.query.valuations),progress})
-  else if(p.kind==='repair')result=repairResults(p)
-  else if(p.kind==='swap')result=swapResults(p)
-  else if(p.kind==='legacy'){
+  }else if(['purchase','repair','swap'].includes(p.kind)){
+   const q=resolveStats(p.query||p)
+   if(q.statReason)result={statReason:q.statReason}
+   else result={...(p.kind==='purchase'?comparePurchases({...q,sale:marketValuer(q.valuations),progress}):p.kind==='repair'?repairResults(q):swapResults(q)),statLabel:q.statLabel}
+  }else if(p.kind==='legacy'){
    result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade,p.context.rebuildActual)
   }else if(p.kind==='batch'){
    let hits=0
