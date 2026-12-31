@@ -125,7 +125,7 @@ function tiers(){
  const f=rows()[$('family').value]
  $('tier').disabled=$('min').disabled=$('add').disabled=!f
  $('tier').classList.toggle('wide',!!f?.tiers.some(t=>ranges(t).length>1))
- $('tier').innerHTML='<option value="0">不限階級</option>'+(f?.tiers.map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）</option>').join('')||'')
+ $('tier').innerHTML='<option value="0">不限階級</option>'+orderedTiers(f).map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）'+(t.ilvlReq>current().level?' · 需物等 '+t.ilvlReq:'')+'</option>').join('')
 }
 function modTierLabel(mod,item=current()){
  const prefix=mod.side==='prefix'?'P':mod.side==='suffix'?'S':'T'
@@ -217,13 +217,13 @@ function render(){
   const g=groups.get(key);g.p+=o.p
   if(o.t){
    const t='T'+o.t.displayTier+'　'+tierRange(o.t)+'　需求 '+o.t.ilvlReq
-   g.tiers.set(t,(g.tiers.get(t)||0)+o.p)
+   g.tiers.set(t,{displayTier:o.t.displayTier,p:(g.tiers.get(t)?.p||0)+o.p})
   }
  }
  $('sum').textContent=groups.size?groups.size+' 類 · '+weightModelLabel(i):''
  $('odds').innerHTML=[...groups].sort((a,b)=>b[1].p-a[1].p).map(([key,g])=>
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
-  [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
+  [...g.tiers].sort((a,b)=>tierOrder(a[1],b[1])).map(([t,{p}])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
  $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+esc(goalRuneNote(i,g))+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')

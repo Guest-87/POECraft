@@ -93,7 +93,7 @@ function ordinaryMods(){
   const block=mod.blocks.get(key)
   if(!block.slugs.includes(slug))block.slugs.push(slug)
  }
- const tierRows=family=>family.tiers.map(t=>({tier:t.displayTier,level:t.ilvlReq,ranges:t.fixed?[]:ranges(t)}))
+ const tierRows=family=>orderedTiers(family).map(t=>({tier:t.displayTier,level:t.ilvlReq,ranges:t.fixed?[]:ranges(t)}))
  for(const [slug,entry] of Object.entries(globalThis.EQUIPMENT||{})){
   if(/^Waystones/.test(slug))continue
   for(const source of ['normal','abyss','otherworldly','blood'])for(const family of entry[source]||[])

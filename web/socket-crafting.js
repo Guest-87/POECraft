@@ -368,7 +368,7 @@ function customBaseChoices(item){
  return [...naturalFamilies(item),...socketFamilies(item)].flatMap(family=>{
   const capacity=item.rarity===2?rareCap(item,family.side):item.rarity
   if(count(item,family.side)>=capacity||item.mods.some(mod=>modGroupConflict(mod,family)))return []
-  return family.tiers.filter(tier=>tier.ilvlReq<=item.level&&tier.weight>0).map(tier=>({family,tier}))
+  return orderedTiers(family).filter(tier=>tier.ilvlReq<=item.level&&tier.weight>0).map(tier=>({family,tier}))
  })
 }
 
