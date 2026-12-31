@@ -19,6 +19,7 @@ class CraftWindow : Form {
     UpdatePackage.Release availableUpdate;
     readonly string hotkeyPath;
     ImportHotkey importHotkey;
+    readonly MarketClient market=new MarketClient(UpdatePackage.Current.ToString());
     bool editingHotkey;
     DateTime nextHotkeyAttempt;
     string lastHotkeyError;
@@ -46,7 +47,7 @@ class CraftWindow : Form {
         BackColor=Color.FromArgb(14,18,22);
         Controls.Add(view);
         Shown+=Start;
-        FormClosing+=(o,e)=>{poll.Stop();ReleaseHotkey();};
+        FormClosing+=(o,e)=>{poll.Stop();ReleaseHotkey();market.Dispose();};
     }
     async void Start(object sender,EventArgs args) {
         try {
@@ -66,6 +67,7 @@ class CraftWindow : Form {
                 if(msg=="paste") {try {Send("item",Clipboard.GetText());}catch{Send("error","剪貼簿忙碌，請重試");}}
                 if(msg=="rates") Rates();
                 if(msg=="openMarket") OpenMarket();
+                if(msg.StartsWith("marketQuery\n")) QueryMarket(msg.Substring(12));
                 if(msg=="updateCheck") CheckUpdate();
                 if(msg=="updateInstall") InstallUpdate();
                 if(msg=="assetCache") CacheAssets();
@@ -116,6 +118,7 @@ class CraftWindow : Form {
         try{Process.Start(new ProcessStartInfo("https://pathofexile.tw/trade2"){UseShellExecute=true});}
         catch{Send("error","無法開啟瀏覽器，請自行前往台服官方市集");}
     }
+    async void QueryMarket(string request){Send("marketReply",await market.Handle(request));}
     void SendHotkey(){
         Send("hotkeyValue",importHotkey.Label);
         Send("hotkeyStatus","遊戲在前景時啟用，離開遊戲即解除註冊。");
