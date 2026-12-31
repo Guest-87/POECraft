@@ -352,7 +352,7 @@ $('goals').onclick=e=>{if(e.target.dataset.del!=null)removeGoal(goals[+e.target.
 const manualPrices=new Set()
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
 function tab(mode){
- closeModLookup()
+ closeModLookup();closeRegexPanel()
  if(mode!==plannerMode)cancelPlanning()
  const combat=mode==='combat'
  if(!combat)leaveCombat()

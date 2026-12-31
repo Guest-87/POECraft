@@ -67,6 +67,7 @@ node tests/class-sockets.js
 node tests/rune-planning.js
 node tests/loadout.js
 node tests/pob.js
+node tests/regex.js
 node tests/abyss-liquid.js
 node tests/community-weights.js
 node tests/advanced.js
@@ -108,6 +109,15 @@ node tests/smoke-browser.js
 一般區的排法與編年史相同：每個來源一塊，左邊前綴、右邊後綴。先選部位可看該部位的完整清單。除了基礎詞綴，也收錄褻瀆、精髓、汙染與奉獻寶珠附魔、特殊符文（如索魯德的強權）、符文、靈魂核心、魔偶與命定效果。
 
 開啟「詞綴查詢」分頁，點標籤（可多選，只留同時具有的詞綴）或直接打字搜尋，中英文皆可。點詞綴展開能出現的部位、前綴或後綴、來源，以及各 T 階的數值範圍與物品等級。按「加入目標」可加到路線規劃或實戰紀錄。「傳奇」區列出傳奇裝備上的詞綴，包括「高階冰川親和」這類親和詞綴，並標明來自哪件裝備。換界石詞綴未收錄。傳奇詞綴沒有官方標籤，依文字歸類。
+
+
+### 正則搜尋
+
+「正則搜尋」分頁產生貼進遊戲倉庫搜尋框的字串。選清單（換界石、碑牌、聖物、探險遺物、藥劑與護符、寶石、物品基底、商店條件、物品詞綴數值），勾選詞綴、填數值，選「含任一個」「全部都有」或「一個都沒有」，按「複製」後到遊戲貼上。輸出語言要和遊戲客戶端相同，遊戲搜尋列上限為 250 字。
+
+「存成書籤」可放進資料夾，點書籤就複製。預設書籤收錄 [DevilCat 的碑牌與地圖正則](https://devilcatpoe.com/leagues/tablet-regex-1-0)，每種碑牌一個資料夾，「有價組合」每列一條。價格是 2026-12-30 的紀錄，不會自動更新。刪掉的預設書籤可按「還原預設」補回。
+
+產生器的演算法與清單來自 [exile-appraiser](https://github.com/Hsiung-Shao/exile-appraiser)（MIT）。更新時執行 `node scripts/generate-regex.js <exile-appraiser 資料夾> <esbuild 執行檔>`，再跑 `node tests/regex.js`。程式不會自動把字串貼進遊戲。
 
 ### 價格設定與查市集
 
