@@ -21,11 +21,12 @@ with sync_playwright() as pw:
  def fill(n,text):
   p.locator('#customAugments input').nth(n).click();p.keyboard.type(text);p.keyboard.press('Enter')
  fill(0,'完美肉體');fill(1,'烏特雷');fill(4,'完美沙漠')
- affix=p.locator('#customBaseDialog input[aria-label="搜尋詞綴"]');affix.click();p.keyboard.type('時空術師');p.keyboard.press('Enter');p.click('#addCustomAffix')
- assert p.locator('#customMods li').count()==1
- p.select_option('#customSockets','3');assert p.locator('#customMods li').count()==1
+ chosen=p.locator('#customTable .table-picked [data-drop]')
+ p.locator('#customTable .table-section[data-section="rune:烏特雷的星空"] .table-row [type=checkbox]').first.click();chosen.wait_for()
+ assert chosen.count()==1
+ p.select_option('#customSockets','3');assert chosen.count()==1
  p.locator('#customAugments input').nth(1).click();p.keyboard.type('空插槽');p.keyboard.press('Enter')
- assert p.locator('#customMods li').count()==0
+ assert chosen.count()==0
  p.click('#applyCustomBase')
  assert p.locator('.gear-socket').count()==3 and p.locator('.gear-socket.filled').count()==1
  # 點選其中一格只替換該格，書籤保留完整插槽。
@@ -34,9 +35,9 @@ with sync_playwright() as pw:
  p.click('#saveBookmark');p.click('#confirmBookmark');p.evaluate("loadItem(create('鐵鍛脛甲',82))")
  p.click('#browseBookmarks');p.locator('.bookmark-load').click()
  assert p.locator('.gear-socket').count()==3 and p.locator('.gear-socket.filled').count()==2
- p.click('#openCustomBase');box=p.locator('#customBaseDialog input[aria-label="搜尋基底"]');box.click();p.keyboard.type('赤紅項鍊');p.keyboard.press('Enter')
+ p.click('#openCustomBase');p.click('#customSlotOpen');p.keyboard.type('赤紅項鍊');p.locator('#customPickList .pick-bases button').first.click()
  assert p.is_hidden('#customSocketLabel') and not p.locator('#customAugments label').count()
- p.locator('#customBaseDialog .close').click()
+ p.locator('#customBaseDialog .close').first.click()
  # 部位專屬工藝：每個部位只出現適用的列與通貨。
  view=lambda slug,extra='':p.evaluate('''([slug,extra])=>{
   const base=BASES[slug].find(b=>!create(b,82).block)||BASES[slug][0]

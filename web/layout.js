@@ -109,113 +109,11 @@ function updatePreview(i){
 }
 // 選項少且固定的選單（稀有度、階級、數量、計價通貨）維持一般下拉。
 searchSelect($('family'),$('findGoal'))
-for(const id of ['part','defence','baseQualityType','instillGoal','statGoal','customBaseName','customAffix','socketJewelName','craftPlanList','craftResultCurrency','bookmarkFolder','bookmarkSlot'])searchSelect($(id))
+for(const id of ['part','defence','baseQualityType','instillGoal','statGoal','socketJewelName','craftPlanList','craftResultCurrency','bookmarkFolder','bookmarkSlot'])searchSelect($(id))
 loadItem(create('鐵鍛脛甲',82))
 msg('台服 · 1.0.0')
 
 // Both dialogs use the same bound inputs for single and composite modifiers.
-function affixPicker(select,fields,choices){
- select.replaceChildren(...choices.map(({family,tier},index)=>new Option(
-  sideName[family.side]+' · '+family.title+' · T'+tier.displayTier+' · 物等 '+tier.ilvlReq,String(index))))
- function update(){
-  const choice=select.value===''?null:choices[+select.value]
-  fields.replaceChildren(...(choice?ranges(choice.tier).map(([lo,hi],index)=>{
-   const label=document.createElement('label')
-   label.textContent='數值 '+(index+1)+'（'+lo+'～'+hi+'） '
-   const input=document.createElement('input')
-   Object.assign(input,{type:'number',min:String(lo),max:String(hi),step:'any',value:String(lo),required:true})
-   label.append(input)
-   return label
-  }):[]))
- }
- select.onchange=update
- update()
- return ()=>{
-  if(select.value==='')throw Error('沒有符合條件的詞綴')
-  const {family,tier}=choices[+select.value]
-  return {key:family.key,tierNumber:tier.displayTier,values:[...fields.querySelectorAll('input')].map(input=>input.valueAsNumber)}
- }
-}
-
-$('openCustomBase').onclick=()=>{
- const menu=$('customBaseName')
- menu.replaceChildren(...Object.keys(baseMap).map(base=>new Option(base,base)))
- menu.value=selectedBase||current().base
- $('customLevel').value=$('baseLevel').value
- $('customRarity').value='2'
- let affixes=[],sockets=menu.value===selectedBase&&baseSocketLimit(selectedBase)?Array(+$('baseSockets').value).fill(null):[]
- let read
- function item(){return customBase(menu.value,+$('customLevel').value,+$('customRarity').value,affixes,sockets)}
- function refresh(){
-  try{
-   const preview=item(),choices=customBaseChoices(preview)
-   $('customMods').replaceChildren(...preview.mods.map((mod,index)=>{
-    const entry=document.createElement('li')
-    entry.textContent=mod.text+' '
-    const remove=document.createElement('button')
-    remove.textContent='移除'
-    remove.onclick=()=>{affixes.splice(index,1);refresh()}
-    entry.append(remove)
-    return entry
-   }))
-   read=affixPicker($('customAffix'),$('customValues'),choices)
-   $('addCustomAffix').disabled=!choices.length
-   $('applyCustomBase').disabled=false
-   $('customError').textContent=''
-  }catch(error){
-   $('customError').textContent=error.message
-   $('customMods').replaceChildren()
-   $('customAffix').replaceChildren()
-   $('customValues').replaceChildren()
-   $('addCustomAffix').disabled=$('applyCustomBase').disabled=true
-  }
- }
- // 更換符文後，保留仍然合法的詞綴。
- function keepAffixes(){
-  const kept=[]
-  for(const affix of affixes)try{customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...kept,affix],sockets);kept.push(affix)}catch{}
-  affixes=kept
- }
- function drawSockets(){
-  const available=customAugments(menu.value)
-  $('customSocketLabel').hidden=!baseSocketLimit(menu.value)
-  $('customSockets').replaceChildren(...Array.from({length:MAX_SOCKETS+1},(_,n)=>new Option(String(n),String(n))))
-  $('customSockets').value=String(sockets.length)
-  $('customAugments').replaceChildren(...sockets.map((id,index)=>{
-   const label=document.createElement('label'),select=document.createElement('select')
-   label.textContent='插槽 '+(index+1)+' '
-   select.append(new Option('空插槽',''),...available.map(r=>new Option(r.name+' · '+r.effect.replace(/\n/g,' ／ '),r.id)))
-   select.value=id||''
-   select.onchange=()=>{sockets[index]=select.value||null;keepAffixes();refresh()}
-   label.append(select);searchSelect(select)
-   return label
-  }))
- }
- $('customSockets').onchange=()=>{
-  const size=+$('customSockets').value
-  sockets=Array.from({length:size},(_,n)=>sockets[n]||null);keepAffixes();drawSockets();refresh()
- }
- menu.onchange=()=>{affixes=[];sockets=[];drawSockets();refresh()}
- for(const field of [$('customLevel'),$('customRarity')])field.onchange=()=>{affixes=[];refresh()}
- $('addCustomAffix').onclick=()=>{
-  try{
-   const affix=read()
-   customBase(menu.value,+$('customLevel').value,+$('customRarity').value,[...affixes,affix],sockets)
-   affixes.push(affix)
-   refresh()
-  }catch(error){$('customError').textContent=error.message}
- }
- $('applyCustomBase').onclick=()=>{
-  try{
-   loadItem(item())
-   $('customBaseDialog').close()
-  }catch(error){$('customError').textContent=error.message}
- }
- drawSockets()
- refresh()
- $('customBaseDialog').showModal()
-}
-
 function openJewelSocketDialog(){
  const item=current(),menu=$('socketJewelName')
  const choices=readBookmarks().entries.filter(({item})=>item&&!item.block&&jewelPool(baseMap[item.base])&&item.rarity<=2)

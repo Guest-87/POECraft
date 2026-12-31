@@ -1,6 +1,7 @@
 'use strict'
 // 詞綴查詢分頁：點標籤或打字找詞綴，展開看部位、前後綴、階級與物品等級。資料整理在 mod-index.js。
-const lookupState={kind:'ordinary',target:'route',tags:new Set(),open:new Set(),closed:new Set(),part:{ordinary:'',unique:''}}
+const lookupFilter=newTagFilter()
+const lookupState={kind:'ordinary',target:'route',tags:lookupFilter.include,open:new Set(),closed:new Set(),part:{ordinary:'',unique:''}}
 const lookupKindText={'':'',mutated:'栽培後才有',empower:'荒林強化加成',affinity:'隨機取得'}
 // lookupRows 是整區的列，lookupShown 是目前部位看得到的列。
 let lookupRows=[],lookupShown=[],uniquesLoading=null
@@ -34,7 +35,7 @@ async function showLookupKind(kind){
  lookupState.kind=kind
  for(const button of $('lookupKind').children)button.classList.toggle('active',button.dataset.kind===kind)
  const unique=kind==='unique'
- for(const id of ['lookupSideLabel','lookupSourceLabel','lookupTarget'])$(id).hidden=unique
+ for(const id of ['lookupSideLabel','lookupSourceLabel','lookupLevels','lookupTarget'])$(id).hidden=unique
  if(unique&&!globalThis.UNIQUES){
   lookupRows=[];$('lookupTags').replaceChildren();$('lookupList').innerHTML='<p>正在載入傳奇詞綴…</p>'
   try{await loadUniques()}catch(error){$('lookupList').innerHTML='<p class="warn">'+esc(error.message)+'</p>';return}
@@ -100,23 +101,24 @@ function showLookupPart(){
 function drawLookup(){
  const terms=searchTerms($('lookupFind')),{tags,kind}=lookupState,ordinary=kind==='ordinary'
  const side=ordinary?$('lookupSide').value:'',from=ordinary?$('lookupSource').value:''
- const rows=lookupShown.filter(row=>(!side||row.side===side)&&(!from||row.section===from)&&[...tags].every(tag=>row.tags.includes(tag))&&searchMatches(row.text,terms))
- const counts=new Map(),sections=new Map()
+ const low=ordinary&&$('lookupLow').value!==''?+$('lookupLow').value:0,high=ordinary&&$('lookupHigh').value!==''?+$('lookupHigh').value:Infinity
+ // 物等範圍內至少有一階才列出；鑲嵌物與材料沒有物等，設了範圍就不列。
+ const inLevel=row=>!low&&high===Infinity||!!row.shown?.some(({block})=>block.tiers.some(t=>t.level!=null&&t.level>=low&&t.level<=high))
+ const found=lookupShown.filter(row=>(!side||row.side===side)&&(!from||row.section===from)&&inLevel(row)&&searchMatches(row.text,terms)),rows=found.filter(row=>tagMatches(lookupFilter,row.tags))
+ const sections=new Map()
  for(const row of rows){
-  for(const tag of row.tags)counts.set(tag,(counts.get(tag)||0)+1)
   // 選了標籤時，傳奇區直接列出，不再依主要標籤分組。
   const section=!ordinary&&tags.size?'':row.section
   if(!sections.has(section))sections.set(section,[])
   sections.get(section).push(row)
  }
  // 沒有結果的標籤隱藏；已選的保留，才能取消。
- $('lookupTags').innerHTML=MOD_TAGS.filter(([tag])=>counts.has(tag)||tags.has(tag)).map(([tag,name])=>
-  '<button data-tag="'+tag+'" aria-pressed="'+tags.has(tag)+'" class="'+(tags.has(tag)?'active':'')+'">'+name+'<small>'+(counts.get(tag)||0)+'</small></button>').join('')+
-  (tags.size?'<button data-tag="">清除標籤</button>':'')
+ drawTagFilter($('lookupTags'),lookupFilter,countTags(lookupFilter,found.map(row=>row.tags)))
  $('lookupCount').textContent=rows.length+' 條'
  const list=ordinary?MOD_SECTIONS:[...MOD_TAGS.map(([tag,name])=>[tag,name,'','']),['','符合的詞綴','','']]
  $('lookupList').innerHTML=list.filter(([id])=>sections.has(id)).map(section=>lookupSection(section,sections.get(section[0]),terms)).join('')||'<p>查無符合的詞綴</p>'
  for(const card of $('lookupList').querySelectorAll('.lookup-mod[open]'))fillLookupCard(card)
+ lookupFoldText()
 }
 function lookupColumn(id,side,name,icon,rows,body){
  const key=id+'|'+side
@@ -305,7 +307,7 @@ $('modLookupOpen').onclick=safe(openModLookup)
 $('lookupKind').onclick=safe(event=>{
  const kind=event.target.closest('[data-kind]')?.dataset.kind
  if(!kind||kind===lookupState.kind)return
- lookupState.tags.clear()
+ lookupFilter.include.clear();lookupFilter.exclude.clear()
  return showLookupKind(kind)
 })
 $('lookupTarget').onclick=event=>{
@@ -314,13 +316,16 @@ $('lookupTarget').onclick=event=>{
  lookupState.target=target
  for(const button of $('lookupTarget').querySelectorAll('button'))button.classList.toggle('active',button.dataset.target===target)
 }
-$('lookupTags').onclick=event=>{
- const button=event.target.closest('[data-tag]')
- if(!button)return
- const {tag}=button.dataset,{tags}=lookupState
- if(!tag)tags.clear()
- else if(!tags.delete(tag))tags.add(tag)
- drawLookup();$('lookupList').scrollTop=0
+const refilterLookup=()=>{drawLookup();$('lookupList').scrollTop=0}
+bindTagFilter($('lookupTags'),lookupFilter,refilterLookup)
+$('lookupLow').oninput=$('lookupHigh').oninput=refilterLookup
+const lookupColumns=()=>[...$('lookupList').querySelectorAll('.lookup-col')]
+function lookupFoldText(){const list=lookupColumns();$('lookupFold').textContent=list.length&&list.every(col=>!col.open)?'全部展開':'全部收合'}
+$('lookupFold').onclick=()=>{
+ const list=lookupColumns(),close=list.some(col=>col.open)
+ for(const col of list)lookupState.closed[close?'add':'delete'](col.dataset.col)
+ if(close)lookupState.open.clear()
+ refilterLookup()
 }
 $('lookupPart').onchange=()=>{showLookupPart();$('lookupList').scrollTop=0}
 $('lookupSide').onchange=$('lookupSource').onchange=()=>{drawLookup();$('lookupList').scrollTop=0}
@@ -328,7 +333,7 @@ liveSearch($('lookupFind'),()=>{drawLookup();$('lookupList').scrollTop=0})
 searchSelect($('lookupPart'));searchSelect($('lookupSource'))
 $('lookupList').addEventListener('toggle',event=>{
  const card=event.target
- if(card.dataset?.col)return void lookupState.closed[card.open?'delete':'add'](card.dataset.col)
+ if(card.dataset?.col){lookupState.closed[card.open?'delete':'add'](card.dataset.col);return lookupFoldText()}
  if(!card.dataset?.row)return
  lookupState.open[card.open?'add':'delete'](card.dataset.row)
  if(card.open)fillLookupCard(card)
