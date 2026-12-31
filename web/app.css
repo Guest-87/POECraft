@@ -121,6 +121,7 @@ summary{cursor:pointer;color:var(--gold);padding:8px 5px}
 .route-comparison{display:grid;grid-template-columns:minmax(0,1fr) 25px minmax(0,1fr);gap:8px;align-items:start}
 .route-arrow{align-self:center;text-align:center;color:#ba995c;font-size:20px}
 .route-item{border:1px solid var(--edge);background:#17140f;min-width:0;padding:10px;overflow-wrap:anywhere}
+#routeItem{margin-top:10px}
 .route-item-head{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--edge);padding-bottom:8px}
 .route-item-head .art{width:64px;height:58px;flex:none}
 .route-item-head b,.route-item-head small{display:block}

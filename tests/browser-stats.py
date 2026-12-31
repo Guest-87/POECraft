@@ -46,7 +46,10 @@ with sync_playwright() as pw:
  p.evaluate("(()=>{const f=naturalFamilies(current()).find(f=>f.id==='IncreasedLife');goals.push({key:f.key,title:f.title,side:f.side,min:0,tier:3});need=2;render()})()")
  shot('pseudo')
  p.evaluate("tab('route')")
- p.click('#calc');result=wait('#routeSteps');assert '保證 總元素抗性' in result,result[:500]
+ # 起始裝備在頁面最上方，計算前後都在。
+ top=lambda:p.locator('#routeItem').inner_text().startswith('起始裝備\n金環') and p.locator('#routeItem').bounding_box()['y']<p.locator('#budgetPanel').bounding_box()['y']<p.locator('#calc').bounding_box()['y']<p.locator('#routeSteps').bounding_box()['y']
+ assert top() and p.locator('#routeSteps .route-item').count()==0;shot('top')
+ p.click('#calc');result=wait('#routeSteps');assert top();assert '保證 總元素抗性' in result,result[:500]
  p.evaluate("saveSession()");p.reload()
  assert p.evaluate("goals.map(g=>g.stat||g.key.split('|')[0])")==['elemental','IncreasedLife']
  # 防具目標換成詞綴組合後規劃，並說明成本偏高估。
@@ -64,7 +67,7 @@ with sync_playwright() as pw:
  p.click('#repairRun');result=wait('#repairResults')
  assert '以詞綴組合規劃' in result,result[:400]
  # 步驟模擬使用同一種組合。
- p.evaluate("tab('steps')");p.click('#calc');result=wait('#guideSteps')
+ p.evaluate("tab('steps')");assert p.locator('#routeItem').is_hidden();p.click('#calc');result=wait('#guideSteps')
  assert '以詞綴組合規劃' in result,result[:400]
  # 購買與換購比較。成品以實際總值判斷，不限組合。
  p.evaluate("""()=>{
