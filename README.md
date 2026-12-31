@@ -4,7 +4,7 @@
 
 **[下載 Windows 安裝版](https://github.com/Guest-87/POECraft/releases/latest/download/POECraft-Setup-x64.exe)** ｜ [版本更新與免安裝版](https://github.com/Guest-87/POECraft/releases/latest)
 
-Windows 10／11 x64 · v0.1.0 · 台服繁體中文
+Windows 10／11 x64 · v0.1.1 · 台服繁體中文
 
 ## 做裝模擬
 
@@ -47,7 +47,7 @@ Windows 10／11 x64 · v0.1.0 · 台服繁體中文
 
 ## 開發與建置
 
-目前版本的完整程式與交接紀錄位於[開發分支](https://github.com/Guest-87/POECraft/tree/codex/boots-mixed-review)。從該分支建置需 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，1.0.0 資料）、Python 3、curl 與 Node.js 22 以上。
+完整程式與交接紀錄位於 [`main`](https://github.com/Guest-87/POECraft/tree/main)。建置需 Windows x64 PowerShell、.NET Framework 4.8、pob2（zh-TW，1.0.0 資料）、Python 3、curl 與 Node.js 22 以上。
 
 ```powershell
 .\build.ps1
@@ -82,8 +82,8 @@ node tests/craft-record.js
 
 初次建置會下載並校驗 WebView2 SDK、詞池資料、圖示及字型快取。使用 `-Refresh` 可重新取得資料。每次新增 VERSION 時，同步維護 `web/release-notes.js` 的繁中更新摘要。發布安裝程式及 ZIP 位於 `build/release/`，本機離線包位於 `build/POECraft-win-x64.zip`。
 
-- [開發進度](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/開發同步.md)
-- [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/codex/boots-mixed-review/docs/做裝規劃演算法.md)
+- [開發進度](https://github.com/Guest-87/POECraft/blob/main/docs/開發進度.md) · [開發交接](https://github.com/Guest-87/POECraft/blob/main/docs/開發同步.md)
+- [工藝模擬引擎](https://github.com/Guest-87/POECraft/blob/main/docs/工藝模擬引擎.md) · [做裝規劃演算法](https://github.com/Guest-87/POECraft/blob/main/docs/做裝規劃演算法.md)
 - [問題回報](https://github.com/Guest-87/POECraft/issues)
 
 ### 補救與換購比較
