@@ -9,7 +9,7 @@ const runeList=[
 ].flatMap(([base,text,...values])=>values.map((v,n)=>({name:['低階','','高階','完美'][n]+base+'符文',effect:text.replace('#',v)})))
 const socketNames=['巧匠石',...new Set(globalThis.SOCKETABLES?Object.values(SOCKETABLES.items).map(r=>r.name):runeList.map(r=>r.name))]
 const sections={omen:'預兆',essence:'精髓',liquid:'液態情感',socket:'插槽',quality:'品質'}
-const extraCraftNames=[...qualityMaterials,...finishingOmens,'瓦爾寶珠','腐化之兆','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
+const extraCraftNames=[...qualityMaterials,...finishingOmens,'煉金石',...Object.values(homogenisingOmens),...Object.values(alchemyOmens),'瓦爾寶珠','腐化之兆','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶']
 function craftTiles(i,c){
  const tile=(kind,name,disabled,title)=>'<button data-section="'+kind+'" data-material="'+esc(name)+'" '+(disabled?'disabled':'')+' title="'+esc(title||name)+'" class="'+(c?.kind===kind&&c.name===name?'active':'')+'">'+craftIcon(kind,name)+esc(name)+'</button>'
  const bones=partBones(i).map(name=>{
@@ -27,13 +27,15 @@ function craftTiles(i,c){
  })
  const vaal=corruptionChoices(i)
  const div=finishingChoices(i)
- return [...bones,...blood,tile('finishing','神聖石',!div.some(c=>!c.reason),div[0]?.reason),tile('corruption','瓦爾寶珠',!vaal.some(c=>!c.reason),vaal[0]?.reason||'最後工藝 · 系統抽選結果')].join('')
+ const alchemy=alchemyReason(i)
+ return [tile('alchemy','煉金石',!!alchemy,alchemy),...bones,...blood,tile('finishing','神聖石',!div.some(c=>!c.reason),div[0]?.reason),tile('corruption','瓦爾寶珠',!vaal.some(c=>!c.reason),vaal[0]?.reason||'最後工藝 · 系統抽選結果')].join('')
 }
 const sides=['prefix','suffix']
 let selection=null
 let socketTarget=null
 function clearPick(){selection=null}
 function selectFinishing(){selection={kind:'finishing',mode:'divine',name:'神聖石'};render()}
+function selectAlchemy(){selection=alchemyChoices(current())[0];render()}
 function selectCorruption(){selection={kind:'corruption',name:'瓦爾寶珠'};render()}
 function baseSocketLimit(base){
  const type=baseMap[base]||''
@@ -277,6 +279,19 @@ function omenChoice(i,side,double){
   hint:double?(action===4?'移除兩條':'新增兩條')+'，以下為首抽機率。第二抽依第一抽結果重算。':'',
   run:()=>{const next=roll(i,action,rows);return double?roll(next,action,draw(next)):next}}
 }
+function homogenisingChoice(i){
+ const rows=homogenisingRows(i,action,grade),name=homogenisingOmens[action]
+ return {kind:'omen',homogenising:true,name,items:[name,names[coinIndex(action)]],rows,group:'相同種類',
+  effect:coins[action]+'只新增與現有詞綴共用標籤的詞綴',reason:rows.length?'':'需要已確認標籤的現有詞綴及合法候選',
+  hint:'依共用標籤判定，原有相對權重不變，屬社群解讀。',run:()=>roll(i,action,rows)}
+}
+function alchemyChoices(i){
+ const reason=alchemyReason(i)
+ return [null,...sides].map(side=>({kind:'alchemy',name:'煉金石',side,group:'煉金石預兆',
+  label:side?alchemyOmens[side]:'不使用預兆',items:[...(side?[alchemyOmens[side]]:[]),'煉金石'],reason,
+  effect:side?'先填滿'+sideName[side]+'，再補至四條':'隨機四條詞綴',rows:reason?[]:alchemyRows({...i,rarity:2,mods:[]},side),
+  hint:'原有詞綴不保留。以下為首抽機率，後續依前一抽結果重算。',run:()=>applyAlchemy(i,side)}))
+}
 function whittlingChoice(i){
  const rows=whittlingOutcomes(i,grade),items=['削切之兆',names[coinIndex(5)]]
  return {kind:'omen',whittling:true,name:'削切之兆',effect:'只移除需求等級最低的詞綴，再抽選新詞綴',group:'指定移除規則',
@@ -322,11 +337,13 @@ function choicesFor(kind,i=current()){
   if(selection.rule.mode!=='replace')return []
   return [null,...sides].map(side=>({...essenceChoice(i,selection.rule,side),label:crystalOmens[side]||'不使用預兆',group:'結晶之兆',effect:'移除'+(sideName[side]||'任一詞綴')}))
  }
+ if(kind==='alchemy'||kind==='omen'&&selection?.kind==='alchemy')return alchemyChoices(i)
  if(selection&&selection.kind!=='omen'||!(action>=2))return []
  const {side,double}=selection||{}
  const list=sides.map(s=>omenChoice(i,s,double))
  if(side)list.push({...omenChoice(i,null,double),label:'不限方向',effect:double?'只使用'+(action===4?'大幅廢止之兆':'大幅提升之兆'):'不使用方向預兆'})
  if(action===3&&['catalyst','refined'].includes(qualityMaterial(i)))list.push(...[null,...sides].map(side=>catalystChoice(i,side)))
+ if(homogenisingOmens[action])list.push(homogenisingChoice(i))
  if(action===5)list.push(whittlingChoice(i))
  if(action===3||action===4)list.push({...omenChoice(i,side,!double),label:action===4?'大幅廢止之兆':'大幅提升之兆',group:'可額外搭配',toggle:true,effect:action===4?'無效石移除兩條詞綴':'崇高石新增兩條詞綴'})
  return list
@@ -335,7 +352,8 @@ function workshopPreview(i){
  if(!selection)return null
  const c=selection
  if(c.kind==='blood')return forgeSelection(i,c)
- if(c.kind==='omen')return c.catalysing?catalystChoice(i,c.side):c.whittling?whittlingChoice(i):omenChoice(i,c.side,c.double)
+ if(c.kind==='alchemy')return alchemyChoices(i).find(x=>x.side===c.side)
+ if(c.kind==='omen')return c.homogenising?homogenisingChoice(i):c.catalysing?catalystChoice(i,c.side):c.whittling?whittlingChoice(i):omenChoice(i,c.side,c.double)
  if(c.kind==='essence')return essenceChoice(i,c.rule,c.side)
  if(c.kind==='liquid')return choicesFor('liquid',i).find(x=>c.recipeId?x.recipeId===c.recipeId:x.name===c.name)
  if(c.kind==='finishing')return finishingChoices(i).find(x=>x.mode===c.mode)
@@ -404,12 +422,12 @@ function drawWorkshop(c){
  const i=current(),slot=socketState(i)
  $('tools').insertAdjacentHTML('beforeend',craftTiles(i,c))
  const hints={
-  omen:c?.kind==='corruption'?(c.withOmen?'腐化之兆':'可搭配腐化之兆'):c?.kind==='finishing'?(c.mode==='divine'?'可搭配神聖石預兆':c.items[0]):c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&(c.open||c.putrefaction)?(c.items.length>1?c.items.slice(0,-1).join(' ＋ '):'可選擇深淵預兆'):
+  omen:c?.kind==='alchemy'?(c.side?alchemyOmens[c.side]:'可搭配煉金預兆'):c?.kind==='corruption'?(c.withOmen?'腐化之兆':'可搭配腐化之兆'):c?.kind==='finishing'?(c.mode==='divine'?'可搭配神聖石預兆':c.items[0]):c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&(c.open||c.putrefaction)?(c.items.length>1?c.items.slice(0,-1).join(' ＋ '):'可選擇深淵預兆'):
    c?.kind==='essence'?'依精髓選擇搭配':action>=2?'選擇'+coins[action]+'的預兆':'目前通貨沒有搭配預兆',
   essence:'選擇精髓與保證詞綴',liquid:baseMap[i.base]==='Amulets'||isRavenTouched(i)?'選擇項鍊滴注核心天賦':'選擇珠寶專屬工藝',quality:qualityState(i).amount+'% · 選擇品質工藝',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
   blood:'選擇後綴並重鑄',bone:'選擇肋骨與揭露方向'}
  $('craftRows').innerHTML=Object.entries(sections).map(([k,title])=>{
-  const active=c?.kind===k||k==='omen'&&(c?.kind==='finishing'&&c.mode!=='divine'||c?.kind==='corruption'&&c.withOmen)
+  const active=c?.kind===k||k==='omen'&&(c?.kind==='alchemy'&&c.side||c?.kind==='finishing'&&c.mode!=='divine'||c?.kind==='corruption'&&c.withOmen)
   const value=active?(k==='omen'?c.items.slice(0,-1).join(' ＋ '):k==='blood'?c.effect:c.name):hints[k]
   return '<button data-section="'+k+'" '+(pendingForgeMarks(i).length?'disabled ':'')+'class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k,active?c.items[0]:undefined)+title+'<span>'+esc(value)+'</span>⌄</button>'
  }).join('')
@@ -432,7 +450,7 @@ function drawWorkshop(c){
   $('odds').innerHTML='<p>'+esc(c.reason||c.effect)+'</p>'
  }else if(c.kind==='essence'||c.kind==='liquid'){
   $('odds').insertAdjacentHTML('afterbegin','<h3>保證新增　'+esc(c.effect)+'</h3>')
- }else if(c.kind==='bone'||c.double)$('sum').textContent='首抽 · 估計機率'
+ }else if(c.kind==='bone'||c.kind==='alchemy'||c.double)$('sum').textContent='首抽 · 估計機率'
  filterMods()
 }
 function showPicks(button){
@@ -467,8 +485,8 @@ function showPicks(button){
     h.textContent=group
     list.append(h)
    }
-   const selected=c.kind==='corruption'?!!selection?.withOmen===!!c.withOmen:c.kind==='finishing'?selection?.mode===c.mode:c.toggle?selection?.double:c.label==='不限方向'?false:selection&&selection.kind===c.kind&&selection.side===c.side&&selection.name===c.name&&(kind==='omen'||selection.effect===c.effect)
-   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+esc(name)+'<small>'+esc(c.effect)+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double&&!c.whittling&&!c.catalysing?null:c,kind,c.toggle?c.label:c.kind==='corruption'&&c.withOmen?'腐化之兆':c.recipeId?c.items[0]:c.name)
+   const selected=c.kind==='corruption'?!!selection?.withOmen===!!c.withOmen:c.kind==='alchemy'?selection?.side===c.side:c.kind==='finishing'?selection?.mode===c.mode:c.toggle?selection?.double:c.label==='不限方向'?false:selection&&selection.kind===c.kind&&selection.side===c.side&&selection.name===c.name&&(kind==='omen'||selection.effect===c.effect)
+   const b=add((c.toggle?(selected?'☑　':'☐　'):'')+esc(name)+'<small>'+esc(c.effect)+(c.items?.some(n=>retiredOmens.has(n))?' · 已停止掉落':'')+'</small>',()=>c.kind==='omen'&&!c.side&&!c.double&&!c.whittling&&!c.catalysing&&!c.homogenising?null:c,kind,c.toggle||c.kind==='alchemy'&&c.side?c.label:c.kind==='corruption'&&c.withOmen?'腐化之兆':c.recipeId?c.items[0]:c.name)
    b.disabled=!!c.reason
    if(c.reason)b.insertAdjacentHTML('beforeend','<em>'+esc(c.reason)+'</em>')
    b.classList.toggle('active',!!selected)

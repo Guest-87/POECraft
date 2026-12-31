@@ -104,6 +104,14 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    const p=branches.reduce((sum,b)=>sum+b.p,0)
    push(branches[0].item,kind==='divine'?['神聖石']:['聖化之兆','神聖石'],p,kind==='divine'?'重骰數值直到達標':'聖化（不可逆）',true,kind==='divine'&&p<1?0:null)
   }
+  // 1.0 已停掉落的均勻預兆，只在已有價格時比較。
+  for(const a of [2,3])if(actions(i).includes(a)&&priceOf(prices,homogenisingOmens[a]))for(let k=0;k<grades.length;k++){
+   const rows=homogenisingRows(i,a,k)
+   for(const g of goals.filter(g=>!matches(i,g))){
+    const f=rows.find(r=>r.f.key===g.key)?.f,p=targetChance(rows,g)
+    if(f&&p)push({...i,rarity:2,mods:[...i.mods,{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier}]},[homogenisingOmens[a],grades[k]+coins[a]],p,g.title+' · 相同種類',true)
+   }
+  }
   for(const prep of catalystPreparations(i,goals))push(prep.next,prep.items,1,prep.label,true)
   if(qualityState(i).amount&&qualityState(i).tag)for(let k=0;k<grades.length;k++)for(const side of [null,'prefix','suffix']){
    const rows=catalystRows(i,k,side)

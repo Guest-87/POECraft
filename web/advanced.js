@@ -505,6 +505,11 @@ const catalystTypes=[
 ].map(([name,tag,label])=>({name,tag,label}))
 const qualityInfusers={'護甲片':'瓦爾護甲鍛造師的灌注器','磨刀石':'瓦爾鐵匠的灌注器','奧術蝕刻師':'瓦爾奧術師的灌注器',catalyst:'瓦爾催化灌注器'}
 const qualityMaterials=[...Object.values(qualityInfusers),'護甲片','磨刀石','奧術蝕刻師','玻璃彈珠',...catalystTypes.flatMap(c=>[c.name,'精製'+c.name])]
+// 1.0 已停止掉落，身上既有的仍可使用。重組之兆已移除，不收錄。
+// https://poe2source.com/learn/poe2/crafting/omens
+const homogenisingOmens={2:'均勻加冕之兆',3:'均勻喜悅之兆'}
+const alchemyOmens={prefix:'左旋煉金之兆',suffix:'右旋煉金之兆'}
+const retiredOmens=new Set(['左旋加冕之兆','右旋加冕之兆','大幅廢止之兆','腐化之兆',...Object.values(homogenisingOmens),...Object.values(alchemyOmens)])
 const finishingOmens=['祝福之兆','聖化之兆','催化喜悅之兆']
 function qualityMaterial(i){
  const slug=baseMap[i.base]||''
@@ -562,6 +567,37 @@ function catalystRows(i,grade=0,side=null){
  // Community 20% and 40% benchmarks; interpolation is a documented estimate.
  const multiplier=1+.2*Math.min(q.amount,20)+.125*Math.max(0,q.amount-20)
  return normalize(rows.map(o=>({...o,p:o.p*(o.t.tags.includes(q.tag)?multiplier:1)})))
+}
+function modTags(i,mod){
+ if(mod.abyssMark||mod.forgemark)return null
+ const f=allFamilies(i).find(f=>f.key===mod.key),tiers=f?.tiers.filter(t=>!mod.tier||t.displayTier===mod.tier)||[]
+ const tags=tiers.length?tiers[0].tags:mod.essence&&essenceRule(i,mod.essence)?.tags
+ return Array.isArray(tags)?tags:null
+}
+// 「相同種類」依社群共用標籤的解讀：候選至少有一個標籤與現有詞綴相同，相對權重不變。
+function homogenisingRows(i,action,grade=0){
+ if(!homogenisingOmens[action]||!i.mods.length)return []
+ const known=i.mods.map(m=>modTags(i,m))
+ if(known.some(tags=>!tags))return []
+ const tags=new Set(known.flat()),rows=outcomes(i,action,grade)
+ if(rows.some(o=>!Array.isArray(o.t.tags)))return []
+ const legal=rows.filter(o=>o.t.tags.some(tag=>tags.has(tag)))
+ return legal.length?normalize(legal):[]
+}
+// 煉金石捨棄原詞綴，逐條抽滿四條；預兆先填滿指定方向。
+function alchemyReason(i){
+ return i.block||(i.rarity>1||magicOnly(baseMap[i.base])?'需要可成為稀有的普通或魔法裝備':i.mods.some(m=>m.fractured||m.forgemark)?'破裂或標記詞綴的處理待核對':totalRareCap(i)<4?'此部位的詞綴數量待核對':'')
+}
+function alchemyRows(i,side,added=0){
+ const rows=outcomes(i,3)
+ return side&&added<4&&count(i,side)<rareCap(i,side)?normalize(rows.filter(o=>o.f.side===side)):rows
+}
+function applyAlchemy(i,side=null,rng=Math.random){
+ const reason=alchemyReason(i)
+ if(reason)throw Error(reason)
+ let next={...i,rarity:2,mods:[]}
+ for(let n=0;n<4;n++)next=roll(next,3,alchemyRows(next,side,n),rng)
+ return next
 }
 function catalystValue(i,mod){
  const q=qualityState(i)
