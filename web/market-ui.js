@@ -1,6 +1,19 @@
 'use strict'
-// 貼上掛單的本機來源。日後若加入其他取得方式，只需呼叫 addListings。
+// 本機掛單清單。貼上的掛單與市集查詢結果都由 addListings 加入。
 const MARKET_STORAGE='poecraft.market-listings.v1'
+// 市集查詢的共用入口，用法見 market-query.js。每次查詢都必須由使用者的操作觸發。
+const marketReplies=new Map()
+let marketRequest=0
+const marketQuery=createMarketQuery({store:localStorage,send:bridge?request=>new Promise(resolve=>{
+ const id=++marketRequest
+ marketReplies.set(id,resolve)
+ bridge.postMessage('marketQuery\n'+JSON.stringify({...request,id}))
+}):null})
+function receiveMarketReply(text){
+ const reply=JSON.parse(text),resolve=marketReplies.get(reply.id)
+ marketReplies.delete(reply.id)
+ resolve?.(reply)
+}
 function readListings(){
  const raw=localStorage.getItem(MARKET_STORAGE)
  if(!raw)return []
@@ -18,7 +31,8 @@ function addListings(rows){
 }
 // 滴注另計費用，掛單只比對詞綴目標。
 const affixGoals=()=>goals.filter(g=>!g.instill)
-const marketRates=()=>({'神聖石':prices[6],'混沌石':prices[5]})
+// 市集掛單可能用其他通貨標價，有行情的都能換算。
+const marketRates=()=>Object.fromEntries(Object.values(TRADE_CURRENCIES).map(name=>[name,prices[names.indexOf(name)]]).filter(([,price])=>price>0))
 function discountInput(){
  const input=$('swapDiscount')
  return input.validity.valid&&input.value!==''?+input.value/100:null
