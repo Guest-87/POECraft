@@ -1,7 +1,7 @@
 'use strict'
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const file of ['data','bases','socketables','engine','planner','abyss','advanced','workshop','artwork','currency-info'])vm.runInThisContext(fs.readFileSync('web/'+file+'.js','utf8'))
+for(const file of ['data','bases','socketables','engine','planner','abyss','advanced','corruption','workshop','artwork','currency-info'])vm.runInThisContext(fs.readFileSync('web/'+file+'.js','utf8'))
 initPools()
 const craftNames=[...new Set([...coins,...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c)),'神聖石',...materials,...advancedMaterials,...socketNames,...extraCraftNames])]
 const specifiedOmens=['左旋提升之兆','右旋提升之兆','催化喜悅之兆','削切之兆','左旋抺除之兆','右旋抺除之兆','左旋廢止之兆','右旋廢止之兆','左旋結晶之兆','右旋結晶之兆','大幅提升之兆','祝福之兆','聖化之兆']

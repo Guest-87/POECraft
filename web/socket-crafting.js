@@ -1,5 +1,7 @@
 'use strict'
 
+// 職業詞綴的 id 即互斥群組，key 保留原名稱，已存的目標不受影響。
+const chronomancyGroups={ChronomancyDuration:'SkillEffectDuration',ChronomancyCooldown:'CooldownRecovery',ChronomancySprint:'MovementVelocityWhileSprinting',ChronomancyCharges:'ChargeChanceToNotConsume',ChronomancyDebuffExpiry:'DebuffTime'}
 // 台服 1.0 PoE2DB Uhtreds_Sidereus，僅收錄效果範圍與物等。
 const chronomancyEnglish={
  ChronomancyDuration:'{0}% increased Skill Effect Duration',
@@ -19,24 +21,93 @@ const chronomancyFamilies=[
  ['ChronomancyCharges','suffix','消耗但不移除能量球','技能有{0}%的機率不會移除能量球，但依然會視為將其消耗',[[45,[7,10]],[78,[11,15]]]],
  ['ChronomancyDebuffExpiry','suffix','減益效果加快失效','你身上的減益效果加快{0}%失效',[[45,[50,69]],[78,[70,89]]]]
 ].map(([id,side,title,template,rows])=>({
- id,side,title:'時空術師 · '+title,key:'chronomancy|'+id,socketCraft:true,
+ id:chronomancyGroups[id]||id,side,title:'時空術師 · '+title,key:'chronomancy|'+id,socketCraft:true,
  tiers:rows.map(([ilvlReq,...valueRange],index)=>({
   ilvlReq,displayTier:rows.length-index,valueRange,weight:1,template,englishTemplate:chronomancyEnglish[id],
   statText:template.replace(/\{(\d+)\}/g,(_,n)=>'('+valueRange[n].join('～')+')')
  }))
 }))
 
-// 台服 1.0 各職業特殊符文頁的詞綴表（2026-10 至 12 月存檔）。頁面沒有權重，也沒有英文匯入文字。
+// 台服 1.0 各職業特殊符文頁的詞綴表（2026-10 至 12 月存檔）。頁面沒有權重。
 // https://poe2db.tw/tw/Kolrs_Hunt https://poe2db.tw/tw/Katlas_Gloom https://poe2db.tw/tw/Thruds_Might
 // https://poe2db.tw/tw/Voranas_Carnage https://poe2db.tw/tw/Medveds_Tending
-function classFamilies(prefix,label,rows){
- return rows.map(([id,side,template,tiers])=>({
-  id,side,title:label+' · '+template.replace(/\{\d+\}/g,'#'),key:prefix+'|'+id,socketCraft:true,
+// 英文文字與互斥群組取自 1.0 遊戲資料 mods.json 的 groups。同組詞綴不能並存，包括基底原有詞綴。
+// https://github.com/repoe-fork/poe2/blob/master/data/mods.json
+const classModifierData={
+ MarksmanProjectileDamage:['ProjectileDamage','{0}% increased Projectile Damage'],
+ MarksmanMarkEffect:['CurseEffectiveness','{0}% increased Effect of your Mark Skills'],
+ MarksmanProjectileSpeed:['ProjectileSpeed','{0}% increased Projectile Speed'],
+ CriticalStrikeChanceIncrease:['CriticalStrikeChanceIncrease','{0}% increased Critical Hit Chance'],
+ MarksmanPierce:['ChanceToPierce','+{0}% Surpassing chance to Pierce a target'],
+ MarksmanExtraProjectile:['AdditionalProjectileChance','+{0}% Surpassing chance to fire an additional Projectile'],
+ MarksmanTerrainChain:['ChainFromTerrain','Projectiles have {0}% chance to Chain an additional time from terrain'],
+ MarksmanFork:['ForkingProjectiles','Projectiles have {0}% chance for an additional Projectile when Forking'],
+ MarksmanMarkDuration:['MarkDuration','Mark Skills have {0}% increased Skill Effect Duration'],
+ MarksmanMarkCastSpeed:['MarkUseSpeed','Mark Skills have {0}% increased Use Speed'],
+ MarksmanMarkLevel:['IncreaseSocketedGemLevel','+{0} to Level of all Mark Skills'],
+ MarksmanProjectileLevel:['IncreaseSocketedGemLevel','+{0} to Level of all Projectile Skills'],
+ DecayIgnite:['IgniteEffect','{0}% increased Ignite Magnitude'],
+ DecayBleed:['BleedingDamage','{0}% increased Magnitude of Bleeding you inflict'],
+ DecayPoison:['PoisonEffect','{0}% increased Magnitude of Poison you inflict'],
+ DecayAilment:['AilmentEffect','{0}% increased Magnitude of Ailments you inflict'],
+ DecayFasterDamage:['FasterAilmentDamage','Damaging Ailments deal damage {0}% faster'],
+ DecayAilmentDuration:['DamagingAilmentDuration','{0}% increased Duration of Damaging Ailments on Enemies'],
+ DecayLeechFast:['LifeLeech','Leech {0}% of Physical Attack Damage as Life\nLeech Life {1}% faster'],
+ DecayLeechSlow:['LifeLeech','Leech {0}% of Physical Attack Damage as Life\nLeech Life {1}% slower'],
+ DecayLeechAmount:['LifeLeechAmount','{0}% increased amount of Life Leeched'],
+ DecayWither:['WitheredEffect','{0}% increased Withered Magnitude'],
+ DecayCurse:['CurseEffectiveness','{0}% increased Curse Magnitudes'],
+ DecayExposure:['ExposureEffect','{0}% increased Exposure Effect'],
+ DecayCurseDuration:['BaseCurseDuration','{0}% increased Curse Duration'],
+ DecayCurseActivation:['CurseDelay','{0}% faster Curse Activation'],
+ BerserkingMaximumRage:['MaximumRage','+{0} to Maximum Rage'],
+ BerserkingWarcryDamage:['WarcryDamage','{0}% increased Damage with Warcries'],
+ BerserkingWarcryPower:['WarcryPower','{0}% increased total Power counted by Warcries'],
+ BerserkingArmourBreak:['ArmourBreakEffect','{0}% increased effect of Fully Broken Armour'],
+ BerserkingGlory:['GloryGeneration','{0}% increased Glory generation'],
+ BerserkingRageUse:['RageCost','{0}% increased Rage Cost Efficiency'],
+ BerserkingRageLoss:['RageLossDelay','Inherent Rage loss starts {0} seconds later'],
+ BerserkingRageWhenHit:['GainRage','Gain {0} Rage when Hit by an Enemy'],
+ BerserkingWarcrySpeed:['WarcrySpeed','{0}% increased Warcry Speed'],
+ BerserkingWarcryCooldown:['WarcryCooldownSpeed','{0}% increased Warcry Cooldown Recovery Rate'],
+ BerserkingWarcryArea:['AreaOfEffect','Warcry Skills have {0}% increased Area of Effect'],
+ BerserkingWarcryLife:['WarcryLifeRecovery','Recover {0}% of maximum Life when you use a Warcry'],
+ BerserkingArmourBreakDuration:['ArmourBreakDuration','{0}% increased Armour Break Duration'],
+ BerserkingCombo:['AdditionalComboChance','{0}% chance to build an additional Combo on Hit'],
+ SoulLife:['MaximumLifeIncreasePercent','{0}% increased maximum Life'],
+ SoulMana:['MaximumManaIncreasePercent','{0}% increased maximum Mana'],
+ SoulSpirit:['MaximumSpiritIncreasePercent','{0}% increased Spirit'],
+ SoulLifeAndMana:['IncreasedLife','+{0} to maximum Life\n+{1} to maximum Mana'],
+ SoulAilmentDuration:['ReducedAilmentDuration','{0}% reduced Duration of Ailments on You'],
+ SoulCriticalTaken:['ReducedCriticalStrikeDamageTaken','Hits against you have {0}% reduced Critical Damage Bonus'],
+ SoulFireChaos:['FireAndChaosDamageResistance','+{0}% to Fire and Chaos Resistances'],
+ SoulColdChaos:['ColdAndChaosDamageResistance','+{0}% to Cold and Chaos Resistances'],
+ SoulLightningChaos:['LightningAndChaosDamageResistance','+{0}% to Lightning and Chaos Resistances'],
+ DestructionPhysical:['PhysicalModifierEffect','{0}% increased Explicit Physical Modifier magnitudes'],
+ DestructionFire:['ElementalModifierEffect','{0}% increased Explicit Fire Modifier magnitudes'],
+ DestructionLightning:['ElementalModifierEffect','{0}% increased Explicit Lightning Modifier magnitudes'],
+ DestructionCold:['ElementalModifierEffect','{0}% increased Explicit Cold Modifier magnitudes'],
+ DestructionElemental:['ElementalModifierEffect','{0}% increased Explicit Elemental Damage Modifier magnitudes'],
+ DestructionChaos:['ChaosModifierEffect','{0}% increased Explicit Chaos Modifier magnitudes'],
+ DestructionMana:['ManaModifierEffect','{0}% increased Explicit Mana Modifier magnitudes'],
+ DestructionSpeed:['SpeedModifierEffect','{0}% increased Explicit Speed Modifier magnitudes'],
+ DestructionCritical:['CriticalModifierEffect','{0}% increased Explicit Critical Modifier magnitudes'],
+}
+const soulEnglish={Body_Armours_str:'Armour',Body_Armours_dex:'Evasion Rating',Body_Armours_int:'Energy Shield',Body_Armours_str_dex:'Armour and Evasion',Body_Armours_str_int:'Armour and Energy Shield',Body_Armours_dex_int:'Evasion and Energy Shield'}
+function classModifier(id){
+ const [name,slug]=id.split('|')
+ if(slug)return ['BaseLocalDefencesAndLife','{0}% increased '+soulEnglish[slug]+'\n+{1} to '+(name==='SoulDefenceSpirit'?'Spirit':'maximum Mana'),slug]
+ return classModifierData[id]
+}
+// weightless：遊戲資料的出現權重為 0，只供匯入辨識，不會抽到。
+function classFamilies(prefix,label,rows,weightless=()=>false){
+ return rows.map(([id,side,template,tiers])=>{const [group,english,slug]=classModifier(id);return {
+  id:group,slug,side,title:label+' · '+template.replace(/\{\d+\}/g,'#'),key:prefix+'|'+id,socketCraft:true,
   tiers:tiers.map(([ilvlReq,...valueRange],index)=>({
-   ilvlReq,displayTier:tiers.length-index,valueRange,weight:1,template,
+   ilvlReq,displayTier:tiers.length-index,valueRange,weight:weightless(id)?0:1,template,englishTemplate:id==='BerserkingRageLoss'&&valueRange[0][1]===1?'Inherent Rage loss starts {0} second later':english,
    statText:template.replace(/\{(\d+)\}/g,(_,n)=>valueRange[n][0]===valueRange[n][1]?valueRange[n][0]:'('+valueRange[n].join('～')+')')
   }))
- }))
+ }})
 }
 const marksmanFamilies=classFamilies('marksman','射手',[
  ['MarksmanProjectileDamage','prefix','增加{0}%投射物傷害',[[45,[11,20]],[65,[21,30]],[75,[31,40]]]],
@@ -68,12 +139,16 @@ const decayFamilies=classFamilies('decay','衰敗',[
  ['DecayCurseDuration','suffix','增加{0}%詛咒持續時間',[[75,[50,99]]]],
  ['DecayCurseActivation','suffix','詛咒啟動速度加快{0}%',[[75,[20,30]]]]
 ])
-const destructionFamilies=classFamilies('destruction','毀滅',[
+// 速度與暴擊前綴目前不會出現；魔力後綴不會出現在下列物理武器。
+const destructionWithoutMana=/^(?:Claws|Daggers|One_Hand_|Two_Hand_|Spears|Flails|Quarterstaves|Crossbows|Talismans)/
+const destructionRows=[
  ...[['Physical','物理',10,15],['Fire','火焰',15,20],['Lightning','閃電',15,20],['Cold','冰冷',15,20],['Elemental','元素傷害',15,20],['Chaos','混沌',15,20],['Mana','魔力',25,30]]
   .map(([id,name,lo,hi])=>['Destruction'+id,'suffix','增加{0}%變動'+name+'詞綴的大小',[[65,[lo,hi]]]]),
  ['DestructionSpeed','prefix','增加{0}%變動速度詞綴的大小',[[65,[25,30]]]],
  ['DestructionCritical','prefix','增加{0}%變動暴擊詞綴的大小',[[65,[20,30]]]]
-])
+]
+const destructionFamilies=classFamilies('destruction','毀滅',destructionRows,id=>/Speed|Critical/.test(id))
+const martialDestructionFamilies=classFamilies('destruction','毀滅',destructionRows,id=>/Speed|Critical|Mana/.test(id))
 const berserkingFamilies=classFamilies('berserking','狂戰',[
  ['BerserkingMaximumRage','prefix','+{0}層最大盛怒',[[45,[4,7]],[75,[8,12]]]],
  ['BerserkingWarcryDamage','prefix','增加{0}%戰吼傷害',[[45,[20,34]],[65,[35,49]],[75,[50,75]]]],
@@ -110,7 +185,7 @@ const classSocketPools=[
  {socket:'Uhtreds_Sidereus',label:'時空術師',english:'Chronomancy',slot:/^Boots(?:_|$)/,families:chronomancyFamilies},
  {socket:'Kolrs_Hunt',label:'射手',english:'Marksman',slot:/^Gloves(?:_|$)/,families:marksmanFamilies},
  {socket:'Katlas_Gloom',label:'衰敗',english:'Decay',slot:/^Gloves(?:_|$)/,families:decayFamilies},
- {socket:'Thruds_Might',label:'毀滅',english:'Destruction',slot:weaponSlug,families:destructionFamilies},
+ {socket:'Thruds_Might',label:'毀滅',english:'Destruction',slot:weaponSlug,families:destructionFamilies,familiesFor:slug=>destructionWithoutMana.test(slug)?martialDestructionFamilies:destructionFamilies},
  {socket:'Voranas_Carnage',label:'狂戰',english:'Berserking',slot:/^Helmets(?:_|$)/,families:berserkingFamilies},
  {socket:'Medveds_Tending',label:'靈魂',english:'Soul',slot:/^Body_Armours(?:_|$)/,families:soulFamilies}
 ]
@@ -120,7 +195,7 @@ function classPoolsFor(item){
 }
 function socketFamilies(item){
  const slug=baseMap[item.base]
- return classPoolsFor(item).flatMap(p=>p.families).filter(f=>!f.id.includes('|')||f.id.endsWith('|'+slug))
+ return classPoolsFor(item).flatMap(p=>p.familiesFor?.(slug)||p.families).filter(f=>!f.slug||f.slug===slug)
 }
 const socketPoolLabel=item=>classPoolsFor(item).map(p=>p.label).join('、')
 function importedClassPools(item,lines){

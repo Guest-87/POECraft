@@ -158,6 +158,8 @@ function normalizeModText(text){
   .replace(/\s/g,'').toLowerCase()
   .replace(/^grenadeskillsfireanadditionalprojectile$/m,'grenadeskillsfire1additionalprojectiles')
   .replace(/^grenadeskillshave\+1cooldownuse$/m,'grenadeskillshave+1cooldownuses')
+  .replace(/^attackschainanadditionaltime$/m,'attackschain1additionaltimes')
+  .replace(/^skillswhichthrowtrapshave\+1cooldownuse$/m,'skillswhichthrowtrapshave+1cooldownuses')
 }
 const regexEscape=text=>text.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')
 function templateMatcher(template){
@@ -282,6 +284,8 @@ function importCandidates(item,source,meta=''){
   if(flags.desecrated&&!f.abyss&&!rule&&[...candidates.values()].some(c=>
    c.f.abyss&&c.f.id===f.id&&c.f.name===f.name&&c.f.side===f.side&&
    c.tiers.some(other=>other.displayTier===t.displayTier&&JSON.stringify(ranges(other))===JSON.stringify(ranges(t)))))return
+  // 職業詞綴與同組的原有詞綴文字相同時，效果相同，採用原有詞綴。
+  if(f.socketCraft&&!rule&&[...candidates.values()].some(c=>c.f.key!==f.key&&c.f.id===f.id&&c.f.side===f.side&&!c.f.socketCraft))return
   const key=f.key+(rule?'|crafted':'')
   const existing=candidates.get(key)
   if(existing){existing.tiers.push(t);return}
@@ -420,6 +424,10 @@ function fractureStatusLine(line){
 function grantedSkillLine(line){
  return /^(?:賦予技能\s*[:：]?\s*等級\s*\d+\s+\S|Grants? Skill\s*:\s*Level\s+\d+\s+\S)/i.test(line.normalize('NFKC'))
 }
+const corruptedStatus=/^(?:已(?:[二兩]次)?[汙污]染|(?:Twice )?Corrupted)$/i
+const frozenStatus=/^(?:未鑑定|Unidentified|已鏡像|Mirrored)$/i
+const specialStatus=new RegExp(corruptedStatus.source+'|'+frozenStatus.source+'|^(?:已聖化|Sanctified)$','i')
+const englishBaseText=text=>text.replace(/['’]/g,'').toLowerCase()
 function parse(raw){
  if(raw.length>32000)throw Error('裝備文字過長')
  const lines=raw.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\\$/,'').trim()).filter(Boolean)
@@ -431,7 +439,7 @@ function parse(raw){
  if(ri<0||li<=ri+1||headerEnd<=ri+1||(!compact&&li<=sep))throw Error('無法辨識裝備，請確認稀有度、基底及物品等級')
  const head=lines.slice(ri+1,headerEnd).filter(line=>!importedProperty(line)),last=head.at(-1)
  if(!last)throw Error('無法辨識裝備基底')
- const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>last.toLowerCase().includes(name.toLowerCase()))
+ const english=Object.keys(ENGLISH_BASES).sort((a,b)=>b.length-a.length).find(name=>englishBaseText(last).includes(englishBaseText(name)))
  if(head.some(n=>/^(不朽恨意|Undying Hate)$/i.test(n))){
   const item=create('不朽恨意',Number(lines[li].split(/[:：]/)[1]))
   for(const line of lines.slice(li+1).filter(line=>!line.startsWith('{')&&!/^-{4,}$/.test(line))){
@@ -442,7 +450,7 @@ function parse(raw){
    }
    item.extra.push(line)
   }
-  if(item.historic.length>4||lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)))item.historicBlocked=true
+  if(item.historic.length>4||lines.some(line=>specialStatus.test(line)))item.historicBlocked=true
   return item
  }
  const base=baseMap[last]?last:(english?ENGLISH_BASES[english]:Object.keys(baseMap).sort((a,b)=>b.length-a.length).find(x=>last.includes(x))||last)
@@ -453,15 +461,17 @@ function parse(raw){
   const property=importedProperty(line)
   if(property)item.extra.push(property)
  }
- item.name=head.length===1&&english&&last.toLowerCase()===english.toLowerCase()?base:head[0]
+ item.name=head.length===1&&english&&englishBaseText(last)===englishBaseText(english)?base:head[0]
  const r=lines[ri].split(/[:：]/)[1].trim()
  item.rarity=[/普通|一般|normal/i,/魔法|magic/i,/稀有|rare/i,/傳奇|unique/i].findIndex(p=>p.test(r))
  const rows=POOLS[baseMap[base]]||[]
  if(!rows.length||item.rarity<0||item.rarity>2||/符鍛|符煉|runeforged|runemastered/i.test(last)&&!(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[base]))item.block=waystoneBase(base)?waystoneNotice:'此基底或稀有度目前只供檢視'
- item.corrupted=lines.some(line=>/^(?:已[汙污]染|Corrupted)$/i.test(line))
+ item.corrupted=lines.some(line=>corruptedStatus.test(line))
+ if(lines.some(line=>/^(?:已[二兩]次[汙污]染|Twice Corrupted)$/i.test(line)))item.twiceCorrupted=true
+ if(lines.some(line=>frozenStatus.test(line)))item.frozen=true
  item.sanctified=lines.some(line=>/^(?:已聖化|聖化|Sanctified)$/i.test(line))
  if(item.sanctified)item.block='已聖化 · 一般工藝已停止'
- if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
+ if(lines.some(line=>specialStatus.test(line)))item.block='特殊狀態裝備只供檢視'
  if(typeof importedClassPools==='function')item.importingPools=importedClassPools(item,lines)
  if(typeof importedAldur==='function')item.importingAldur=importedAldur(item,lines)
  let meta='',group=[],ungrouped=[],implicitCount=0
@@ -494,18 +504,13 @@ function parse(raw){
   if(/^\{(?:rune|符文)\}\s*\S/i.test(line)){flush();item.extra.push(line);continue}
   if(line.startsWith('{')){flush();meta=line;continue}
   if(item.corrupted&&(/corruption enchant|汙染附魔|污染附魔/i.test(meta)||/\((?:enchant|附魔)\)\s*$/i.test(line))){
-   const source=line.replace(/\s*\((?:enchant|附魔)\)\s*$/i,'')
-   const recognized=(globalThis.EQUIPMENT?.[baseMap[base]]?.corruptions||[]).flatMap(row=>{
-    if(row.level>item.level)return []
-    const values=templateMatcher(row.template)(source)||(row.englishTemplate&&templateMatcher(row.englishTemplate)(source))
-    if(!values||values.length!==row.ranges.length||!values.every((v,n)=>v>=row.ranges[n][0]&&v<=row.ranges[n][1]))return []
-    return [{id:row.id,values,text:row.template.replace(/\{(\d+)\}/g,(_,n)=>String(values[+n]))}]
-   })
-   if(recognized.length===1&&!item.corruptionEnchant){flush();item.corruptionEnchant=recognized[0];continue}
+   const enchant=(item.corruptionEnchants||[]).length<2&&typeof importedEnchant==='function'?importedEnchant(item,line):null
+   if(enchant){flush();item.corruptionEnchants=[...(item.corruptionEnchants||[]),enchant];continue}
+   item.unknownEnchant=true
   }
   if((!/前綴|後綴|prefix|suffix/i.test(meta)&&/implicit|固定|基礎詞綴|附魔|enchant|插槽|需求|品質|rune/i.test(meta))||
      /\((?:implicit|enchant|rune|固定(?:詞綴)?|附魔|符文)\)\s*$/i.test(line.normalize('NFKC'))||
-     /^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)){
+     specialStatus.test(line)){
    flush();if(/implicit|固定|基礎詞綴/i.test(meta)||/\((?:implicit|固定(?:詞綴)?)\)\s*$/i.test(line))recordImplicit(item,line);else item.extra.push(/rune|符文/i.test(meta)&&!/\((?:rune|符文)\)\s*$/i.test(line)?'{rune}'+line:line);continue
   }
   if(meta)group.push(line)

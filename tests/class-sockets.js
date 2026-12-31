@@ -16,8 +16,8 @@ for(const [slug,id,label,size] of [['Gloves_str','Kolrs_Hunt','射手',28],['Glo
  for(const f of families)for(const t of f.tiers){assert.equal(ranges(t).length,(t.template.match(/\{\d\}/g)||[]).length,f.id);assert(ranges(t).every(([a,b])=>a<=b))}
 }
 assert.equal(socketPoolLabel(socketed('Gloves_str','Kolrs_Hunt','Katlas_Gloom')),'射手、衰敗')
-assert.equal(socketFamilies(socketed('Body_Armours_dex_int','Medveds_Tending')).filter(f=>f.id.startsWith('SoulDefence')).every(f=>f.title.includes('閃避和能量護盾')),true)
-const gloves=socketed('Gloves_str','Kolrs_Hunt'),pierce=marksmanFamilies.find(f=>f.id==='MarksmanPierce')
+assert.equal(socketFamilies(socketed('Body_Armours_dex_int','Medveds_Tending')).filter(f=>f.key.includes('SoulDefence')).every(f=>f.title.includes('閃避和能量護盾')),true)
+const gloves=socketed('Gloves_str','Kolrs_Hunt'),pierce=marksmanFamilies.find(f=>f.key.endsWith('MarksmanPierce'))
 const plan=mixedSearch(gloves,[{key:pierce.key,title:pierce.title,side:'suffix',min:51,tier:1}],1,[],{'崇高石':1},Infinity,2)
 near(plan.paths[0].p,1/pool(gloves,3).length)
 const imported=parse('稀有度: 稀有\n'+gloves.base+'\n--------\n插槽: S\n物品等級: 82\n--------\n可以骰出射手詞綴 (rune)\n--------\n{ 後綴詞綴 }\n有60%機率穿透一個敵人')
