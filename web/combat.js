@@ -116,7 +116,7 @@ function renderCombat(){
  menu.value=plan?.id||''
  $('combatDraft').hidden=!!plan;$('craftPlanDetail').hidden=!plan;$('combatNew').disabled=!plan
  $('targets').inert=!!plan?.sale
- $('combatItem').innerHTML=routeItemCard(item,plan?plan.name:'準備開始的裝備')+(item.block?'<p class="warn">'+esc(item.block)+'</p>':'')
+ $('combatItem').innerHTML=gearView(item,plan?plan.name:'準備開始的裝備')
  $('combatStage').textContent=!plan?'尚未開始':plan.sale?'已售出':'已做 '+plan.steps.length+' 步'
  $('craftPlanCreate').disabled=!goals.length||!!item.block
  const summary=craftProfitSummary(plans)

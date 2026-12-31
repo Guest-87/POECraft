@@ -38,6 +38,7 @@ with sync_playwright() as pw:
  p.click('#combat')
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),'分頁不得出現水平捲軸'
  assert p.locator('#planner').is_hidden() and p.locator('#targets').is_visible() and '33%' in p.inner_text('#combatItem')
+ assert p.locator('#combatItem .gear-view h3').count()==2 and p.locator('#combatItem button').count()==0
  assert p.locator('#craftPlanCreate').is_disabled()
  p.click('#combatImport');p.fill('#importText',text('+20% 火焰抗性\n+20% 冰冷抗性'));p.click('#importConfirm')
  assert '20%' in p.inner_text('#combatItem') and '33%' not in p.inner_text('#combatItem')
