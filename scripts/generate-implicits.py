@@ -12,6 +12,35 @@ source = importlib.import_module("fetch-equipment")
 uniques = importlib.import_module("generate-uniques")
 generator = importlib.import_module("generate-equipment")
 
+GEM = r'<a class="gem[^"]*"[^>]*href="(?:/%s/)?([^"]+)"[^>]*>([^<]+)</a>'
+# 傳奇總表只列一種版本。https://poe2db.tw/tw/Byrnabas 有冰冷版本，並說明「+1 風暴技能上限」。
+VARIANTS = {"Cannot be Chilled": "不能被冰緩", "Storm Skills have +{0} to Limit": "風暴技能上限+{0}"}
+
+
+def unique_skills(locale):
+    page = source.fetch("Unique_item", locale)
+    return [found for row in re.findall(r'class="grantsSkill"/>(.*?)</div>', page, re.S) for found in re.findall(GEM % locale, row)]
+
+
+def bloodmark_skills():
+    """Bloodmark modifiers only name the skill, so its own page gives the Taiwanese name."""
+    names = set()
+    for path in source.CACHE.glob("*.us.html"):
+        page = path.read_text(encoding="utf-8")
+        if "new ModsView(" not in page:
+            continue
+        for row in json.JSONDecoder().raw_decode(page.split("new ModsView(", 1)[1])[0].get("bloodmark", []):
+            if "GrantedSkill" in row.get("ModFamilyList", []):
+                names |= set(re.findall(r"Trigger ((?:[A-Z][a-z]+|of|the)(?: (?:[A-Z][a-z]+|of|the))*)", source.text(row["str"])))
+    result = {}
+    for name in sorted(names):
+        title = re.search(r"<title>([^<]*?) - ", source.fetch(name.replace(" ", "_")))
+        if title and re.search(r"[\u4e00-\u9fff]", title[1]):
+            result[name] = html.unescape(title[1]).strip()
+        else:
+            print("No Taiwanese name:", name)
+    return result
+
 
 def cards(slug, locale):
     page = source.fetch(slug, locale)
@@ -22,7 +51,7 @@ def cards(slug, locale):
         for match in re.finditer(r'<div class="(?:poe2 )?implicitMod"', card):
             markup = uniques.balanced(card, match.start())
             if "grantsSkill" in markup:
-                skills += re.findall(r'<a class="gem_[^"]*"[^>]*href="(?:/%s/)?([^"]+)"[^>]*>([^<]+)</a>' % locale, markup)
+                skills += re.findall(GEM % locale, markup)
                 continue
             template, bounds = generator.stat({"str": markup})
             template = re.sub(r"\[[^\]|]+\|([^\]]+)\]", r"\1", template)
@@ -63,8 +92,14 @@ def main():
                     mods.setdefault(english, mod[1])
                 else:
                     unpaired += 1
+    for (a, name), (b, english) in zip(unique_skills("tw"), unique_skills("us"), strict=True):
+        if a == b:
+            skills.setdefault(html.unescape(english).strip(), html.unescape(name).strip())
+    skills.update(bloodmark_skills())
+    for english, name in VARIANTS.items():
+        mods.setdefault(english, name)
     path = source.ROOT / "web" / "implicits.js"
-    path.write_text("// 由 scripts/generate-implicits.py 產生。來源 https://poe2db.tw/tw/ 各部位基底頁面。\nglobalThis.IMPLICITS="
+    path.write_text("// 由 scripts/generate-implicits.py 產生。來源 https://poe2db.tw/tw/ 各部位基底、傳奇與技能頁面。\nglobalThis.IMPLICITS="
                     + json.dumps(dict(mods=mods, skills=skills), ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(len(mods), "implicits,", len(skills), "skills,", unpaired, "unpaired,", path.stat().st_size, "bytes")
 
