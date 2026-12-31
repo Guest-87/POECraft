@@ -69,6 +69,10 @@ if ($Refresh -or !(Test-Path web/uniques.js)) {
     if ($Refresh) { python scripts/generate-uniques.py --refresh } else { python scripts/generate-uniques.py }
     if ($LASTEXITCODE) { throw 'Unique modifier generation failed' }
 }
+if ($Refresh -or !(Test-Path web/mod-extra.js)) {
+    if ($Refresh) { python scripts/generate-mod-extra.py --refresh } else { python scripts/generate-mod-extra.py }
+    if ($LASTEXITCODE) { throw 'Lookup modifier generation failed' }
+}
 if ($Refresh -or !(Test-Path web/currency-info.js)) {
     python scripts/generate-currency-info.py
     if ($LASTEXITCODE) { throw 'Currency description generation failed' }

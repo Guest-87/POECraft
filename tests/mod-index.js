@@ -1,7 +1,7 @@
 // 詞綴查詢的資料：部位、階級、來源、標籤與傳奇詞綴。
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const name of ['live-search','data','bases','socketables','instills','engine','socket-crafting','planner','abyss','advanced','mixed','step-advice','recovery','corruption','abyss-odds','workshop','mod-index','uniques'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
+for(const name of ['live-search','data','bases','socketables','instills','engine','socket-crafting','planner','abyss','advanced','mixed','step-advice','recovery','corruption','abyss-odds','workshop','mod-extra','mod-index','uniques'])vm.runInThisContext(fs.readFileSync('web/'+name+'.js','utf8'))
 initPools()
 const mods=ordinaryMods(),uniques=uniqueMods(),find=(list,title)=>list.find(mod=>mod.title===title)
 const cold=find(mods,'+#%冰冷抗性'),normal=cold.blocks.find(b=>b.source==='normal')
@@ -15,6 +15,24 @@ for(const [slug,entry] of Object.entries(EQUIPMENT))if(!/^Waystones/.test(slug))
 assert(mods.some(mod=>mod.blocks.some(b=>b.source==='rune'&&b.via)))
 for(const mod of [...mods,...uniques]){assert(mod.tags.length&&mod.tags.every(tag=>MOD_TAG_NAMES[tag]),mod.title);assert(!/\{\d+\}|local jewel/.test(mod.title),mod.title)}
 assert.equal(new Set(mods.map(m=>m.id)).size,mods.length);assert.equal(new Set(uniques.map(m=>m.id)).size,uniques.length)
+// 編年史「爪」頁面的分區、階級數與最高物品等級（使用者 2026-12-31 截圖）。
+const claws=section=>['prefix','suffix'].map(side=>mods.flatMap(mod=>mod.blocks.filter(b=>modSection(b)===section&&b.side===side&&b.slugs.includes('Claws'))))
+assert.deepEqual(claws('normal').map(rows=>[rows.length,rows.reduce((n,b)=>n+b.tiers.length,0),Math.max(...rows.map(b=>b.tiers[0].level))]),[[8,70,82],[13,74,81]])
+const thrud=claws('rune:索魯德的強權')
+assert.deepEqual(thrud.map(rows=>rows.length),[2,7]);assert.equal(thrud[1].filter(b=>b.group==='ElementalModifierEffect').length,4)
+// 比重未知時不填，不能寫成 0。
+assert(normal.weights.Rings.every(w=>w>0));assert(mods.every(mod=>mod.blocks.every(b=>b.source==='normal'||b.source==='rune'||!Object.keys(b.weights).length)))
+assert(mods.some(mod=>mod.blocks.some(b=>b.source==='normal'&&b.slugs.includes('Ruby')&&!b.weights.Ruby)))
+for(const mod of mods)for(const b of mod.blocks)for(const t of b.tiers)assert.equal(t.ranges.length,b.tiers[0].ranges.length,mod.title)
+// 每個分區都有內容，且鑲嵌物的每個部位效果都查得到。
+const augments=augmentMods(),sections=new Set([...mods.flatMap(mod=>mod.blocks.map(modSection)),...augments.map(mod=>mod.section)])
+assert.deepEqual([...sections].filter(id=>!MOD_SECTION_NAMES[id]),[]);assert.deepEqual(MOD_SECTIONS.filter(([id])=>!sections.has(id)),[])
+for(const [slug,rules] of Object.entries(SOCKETABLES.pools))for(const [id,rule] of Object.entries(rules))for(const [text,bonded] of [[rule.effect,false],[rule.bonded,true]])if(text)
+ assert(augments.some(mod=>mod.id.endsWith('|'+id)&&(mod.section==='bonded')===bonded&&mod.effects.some(row=>row.text===text&&row.slugs.includes(slug))),slug+' '+id)
+assert(augments.every(mod=>mod.tags.length&&mod.effects.every(row=>row.english)))
+const upgraded=find(mods,'+#%混沌抗性').blocks.find(b=>b.source==='upgrade'&&b.slugs.includes('Rings'))
+assert.deepEqual(upgraded.tiers[0].ranges,[[31,47]])
+console.log('PASS '+augments.length+' augment entries, sections and weights')
 console.log('PASS '+mods.length+' ordinary modifiers with slots, tiers and sources')
 const glacial=find(uniques,'高階冰川親和')
 assert.equal(glacial.items[0].item.name,'蒼白君主的號令');assert.deepEqual(glacial.tags,['cold']);assert.equal(glacial.lines.length,7)
