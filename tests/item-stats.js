@@ -32,9 +32,30 @@ for(const [slug,entry] of Object.entries(equipmentCatalog)){
 // 鑲嵌符文計入；缺少基礎資料時為未知，不以零代替。
 const bow=create('短弓',82),rune=Object.entries(SOCKETABLES.pools[baseMap['短弓']]).find(([,r])=>/^增加\d+%物理傷害$/.test(r.effect.replace(/\s/g,'')))
 if(rune)assert(itemStats(withSocketSlots(bow,[{...SOCKETABLES.items[rune[0]],...rune[1]}])).pdps>itemStats(bow).pdps)
-assert.equal(itemStats({...bow,base:'不存在的基底'}),null);assert.equal(matches({...bow,base:'不存在的基底'},statGoal('dps',1)),false)
+assert.equal(itemStat({...bow,base:'不存在的基底'},'dps'),null);assert.equal(matches({...bow,base:'不存在的基底'},statGoal('dps',1)),false)
 assert.equal(matches(bow,statGoal('pdps',13)),true);assert.equal(matches(bow,statGoal('pdps',13.2)),false)
 console.log('PASS weapon and defence totals, local affix recognition, runes and missing bases')
+
+// 偽屬性：複合詞、單詞、固定詞綴與符文相加，命定、最大抗性、百分比、召喚物與條件式文字不計。
+const fieldsOf=line=>statLine(line).map(([field,value,sign])=>[field,sign*value])
+assert.deepEqual(fieldsOf('+27(20-30)%火焰抗性'),[[18,27]]);assert.deepEqual(fieldsOf('+13% to Cold and Chaos Resistances'),[[19,13],[21,13]])
+assert.deepEqual(fieldsOf('-20%全元素抗性'),[[18,-20],[19,-20],[20,-20]]);assert.deepEqual(fieldsOf('+13點力量與智慧'),[[24,13],[26,13]])
+assert.deepEqual(fieldsOf('+5 to all Attributes'),[[24,5],[25,5],[26,5]]);assert.deepEqual(fieldsOf('30% increased Movement Speed'),[[28,30]])
+for(const line of ['命定: +20最大生命 (符文)','+2%最大火焰抗性','-10%最大全元素抗性','增加5%最大生命','召喚物+20%混沌抗性','每1力量+1護甲值','衝刺時增加8%移動速度','裝備的頭盔上每有8點護甲，+1最大生命','此武器的攻擊穿透25%的元素抗性','增加10%力量'])assert.deepEqual(statLine(line),[],line)
+// 台服市集的實際掛單：以相同數值的偽屬性條件找到，計算結果須一致。
+for(const {base,lines,totals} of JSON.parse(fs.readFileSync('tests/fixtures/trade-pseudo.json','utf8'))){
+ const found=itemStats({...create(base,82),extra:lines})
+ for(const [stat,value] of Object.entries(totals))assert.equal(found[stat],value,stat+' '+base+' '+lines.join('、'))
+}
+// 催化後的數值才是遊戲與市集顯示的數值。
+const ring=parse(text('戒指','金環','+120 最大生命\n+45% 火焰抗性')),gilded=setQuality(ring,20,'life')
+assert.deepEqual([itemStat(ring,'life'),itemStat(gilded,'life'),itemStat(gilded,'fire')],[120,144,45])
+// 只列出部位支援的項目；裝備上已有的數值也算支援。
+const offered=base=>pseudoChoices(create(base,82))
+assert(['elemental','life','mana','allAttributes'].every(k=>offered('金環').includes(k))&&!offered('金環').includes('movement'))
+assert(offered('鐵鍛脛甲').includes('movement')&&!offered('鐵鍛脛甲').includes('allAttributes')&&!offered('鐵鍛脛甲').includes('dexterity'))
+assert.deepEqual(offered('短弓'),['dexterity','attributes']);assert(pseudoChoices({...create('短弓',82),extra:['+20最大生命 (符文)']}).includes('life'))
+console.log('PASS pseudo stats match real market listings and are offered only where supported')
 
 // 目標換成詞綴組合：以各階最低數值重算，每一組都必須達標。
 const lowest=(item,goals)=>({...item,rarity:2,mods:goals.filter(g=>!g.stat&&!g.instill).map(g=>{
@@ -52,7 +73,7 @@ for(const [base,stat,min] of [['短弓','dps',120],['短弓','edps',60],['鐵鍛
   assert(made.every(mods=>matches({...item,rarity:2,mods},goal)),v.label)
  }
 }
-for(const [base,stat,min] of [['短弓','dps',120],['短弓','pdps',60],['短弓','edps',150],['鐵鍛脛甲','armour',250],['鐵鍛脛甲','defence',350]]){
+for(const [base,stat,min] of [['短弓','dps',120],['短弓','pdps',60],['短弓','edps',150],['鐵鍛脛甲','armour',250],['鐵鍛脛甲','defence',350],['鐵鍛脛甲','elemental',70],['金環','allElemental',12],['金環','resistCount',3],[BASES.Wands[0],'mana',150],[BASES.Body_Armours_str[0],'life',200]]){
  const item=create(base,82),goal=statGoal(stat,min),{variants}=statVariants(item,[goal],1)
  assert(variants.length>1,base+stat)
  for(const v of variants){
@@ -73,6 +94,14 @@ assert(r.variants[0].goals.some(g=>g.key===flat.key&&g.tier===1))
 assert.match(statVariants(create('鐵鍛脛甲',82),[statGoal('armour',5000)],1).reason,/最低保證/)
 assert.match(statVariants(boots,[...extra,statGoal('armour',150)],2).reason,/全部/)
 assert.match(statVariants({...boots,base:'不存在的基底'},[statGoal('armour',150)],1).reason,/缺少基礎數值/)
+// 單詞與複合詞的搭配都要列出，並可和單條詞綴目標合用。
+const plate=create(BASES.Body_Armours_str[0],82),ids=v=>v.goals.map(g=>g.key.split('|')[0])
+r=statVariants(plate,[statGoal('life',200)],1)
+assert(r.variants.some(v=>ids(v).length===1)&&r.variants.some(v=>ids(v).includes('IncreasedLife')&&ids(v).includes('BaseLocalDefencesAndLife')))
+const single=naturalFamilies(plate).find(f=>f.id==='IncreasedLife'),both=[{key:single.key,title:single.title,side:'prefix',min:0,tier:3},statGoal('life',200)]
+r=statVariants(plate,both,2)
+assert(r.variants.length&&r.variants.every(v=>v.goals.includes(both[0])&&v.goals.length>1))
+assert.match(statVariants(boots,[statGoal('elemental',90),statGoal('life',150),statGoal('armour',200)],3).reason,/位置不足/)
 console.log('PASS stat goals expand to guaranteed affix combinations within slots')
 
 // 組合可直接交給製作路線；期望成本與單獨搜尋該組合相同。

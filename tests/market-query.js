@@ -36,6 +36,11 @@ const speedId=base=>{const item=create(base,82);return tradeGoalFilters(item,goa
 same([speedId(BASES.Spears[0]),speedId(BASES.Gloves_dex[0])],['explicit.stat_210067635','explicit.stat_681332047'])
 const fire=goal(greaves,'FireResistance',{tier:1})
 same(buildTradeQuery({item:greaves,goals:[life,fire]},index).unmapped,[fire.title])
+// 偽屬性直接採用市集條件，不附加品質；任選數量時也能使用。
+built=buildTradeQuery({item:greaves,goals:[life,statGoal('life',150),statGoal('elemental',80)]},index)
+assert.equal(built.query.query.filters.type_filters.filters.quality,undefined)
+same([built.unmapped,built.query.query.stats],[[],[{type:'and',filters:[{id:'explicit.stat_3299347043',value:{min:100}},{id:'pseudo.pseudo_total_life',value:{min:150}},{id:'pseudo.pseudo_total_elemental_resistance',value:{min:80}}]}]])
+same(buildTradeQuery({item:greaves,goals:[life,statGoal('mana',90)],atLeast:1},index).query.query.stats[0].filters[1],{id:'pseudo.pseudo_total_mana',value:{min:90}})
 same(buildTradeQuery({item:greaves,goals:[statGoal('armour',500)]},index).query.query.filters.equipment_filters.filters.ar,{min:500})
 for(const slug of Object.keys(POOLS))if(slug!=='Historic_Jewels'&&!/Waystones|Tablet|Relic/.test(slug))assert(tradeCategory(slug),slug+' has no market category')
 console.log('PASS same base, same type, goals, hybrid, negative, count and defence filters')

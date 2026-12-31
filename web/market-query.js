@@ -87,6 +87,8 @@ function buildTradeQuery({item,goals=[],scope='type',rarity='rare',atLeast=goals
  if(scope==='type'){type.category={option:category};Object.assign(equipment,tradeDefences(slug)||{})}
  const unmapped=[],mapped=[]
  for(const goal of goals){
+  // 偽屬性的算法與市集相同，直接採用市集條件。
+  if(typeof PSEUDO!=='undefined'&&PSEUDO[goal.stat]){mapped.push([{id:PSEUDO[goal.stat].id,value:{min:goal.min}}]);continue}
   const key=TRADE_STAT_FILTERS[goal.stat]
   if(key&&atLeast>=goals.length){equipment[key]={min:goal.min};if(qualityStat(goal))type.quality={min:TRADE_FULL_QUALITY};continue}
   const rows=tradeGoalFilters(item,goal,index)
