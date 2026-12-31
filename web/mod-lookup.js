@@ -34,7 +34,7 @@ async function showLookupKind(kind){
  lookupState.kind=kind
  for(const button of $('lookupKind').children)button.classList.toggle('active',button.dataset.kind===kind)
  const unique=kind==='unique'
- for(const id of ['lookupSideLabel','lookupSourceLabel','lookupTarget','lookupLegend'])$(id).hidden=unique
+ for(const id of ['lookupSideLabel','lookupSourceLabel','lookupTarget'])$(id).hidden=unique
  if(unique&&!globalThis.UNIQUES){
   lookupRows=[];$('lookupTags').replaceChildren();$('lookupList').innerHTML='<p>正在載入傳奇詞綴…</p>'
   try{await loadUniques()}catch(error){$('lookupList').innerHTML='<p class="warn">'+esc(error.message)+'</p>';return}
@@ -42,7 +42,7 @@ async function showLookupKind(kind){
  }
  lookupRows=unique?uniqueRows():ordinaryRows()
  fillPartMenu(unique)
- $('lookupNote').textContent=unique?'收錄傳奇裝備上的詞綴，不含基底本身的固定詞綴。標籤依詞綴文字歸類。':'數值為最高階的範圍。沒選部位時，數字涵蓋所有部位，部位之間不同就以範圍表示，點詞綴可看各部位的每一階。比重「—」表示沒有公開資料。換界石詞綴未收錄。'
+ $('lookupNote').textContent=unique?'收錄傳奇裝備上的詞綴，不含基底本身的固定詞綴。標籤依詞綴文字歸類。':'數值為最高階的範圍。沒選部位時，數字涵蓋所有部位，部位之間不同就以範圍表示，點詞綴可看各部位的每一階。換界石詞綴未收錄。'
  if(!unique)$('lookupSource').replaceChildren(new Option('全部來源',''),...MOD_SECTIONS.filter(([id])=>lookupRows.some(row=>row.section===id)).map(([id,name])=>new Option(name,id)))
  showLookupPart()
 }
@@ -118,16 +118,16 @@ function drawLookup(){
  $('lookupList').innerHTML=list.filter(([id])=>sections.has(id)).map(section=>lookupSection(section,sections.get(section[0]),terms)).join('')||'<p>查無符合的詞綴</p>'
  for(const card of $('lookupList').querySelectorAll('.lookup-mod[open]'))fillLookupCard(card)
 }
-function lookupColumn(id,side,name,icon,rows,body,total=''){
+function lookupColumn(id,side,name,icon,rows,body){
  const key=id+'|'+side
- return '<details class="lookup-col '+(side||'both')+'" data-col="'+esc(key)+'"'+(lookupState.closed.has(key)?'':' open')+'><summary>'+(icon?artImage(icon):'')+'<span>'+esc(name)+'</span><small>'+rows.length+' 條</small></summary>'+body+total+'</details>'
+ return '<details class="lookup-col '+(side||'both')+'" data-col="'+esc(key)+'"'+(lookupState.closed.has(key)?'':' open')+'><summary>'+(icon?artImage(icon):'')+'<span>'+esc(name)+'</span><small>'+rows.length+' 條</small></summary>'+body+'</details>'
 }
 function lookupSection([id,name,icon,note],rows,terms){
  const hint=note?'<p class="lookup-hint">'+esc(note)+'</p>':''
  let columns
  if(rows[0].side==='prefix'||rows[0].side==='suffix')columns=['prefix','suffix'].map(side=>{
   const own=rows.filter(row=>row.side===side)
-  return own.length?lookupColumn(id,side,name+' '+MOD_SIDES[side],icon,own,affixRows(own,terms),lookupTotal(own)):''
+  return own.length?lookupColumn(id,side,name+' '+MOD_SIDES[side],icon,own,affixRows(own,terms)):''
  }).join('')
  else{
   // 不分前後綴的來源平分成左右兩欄，由上往下讀。
@@ -151,43 +151,9 @@ function affixRows(rows,terms){
   const set=[...groups.values()].find(set=>set.has(row)),rest=set?rows.filter(other=>set.has(other)&&!done.has(other)):[row]
   for(const member of rest)done.add(member)
   if(rest.length<2)return lookupCard(row,terms)
-  return '<div class="lookup-exclusive">'+lookupSumLine('互斥',rest)+rest.map(member=>lookupCard(member,terms)).join('')+'</div>'
+  return '<div class="lookup-exclusive">'+'<div class="lookup-line">互斥</div>'+rest.map(member=>lookupCard(member,terms)).join('')+'</div>'
  }).join('')
 }
-// 每個部位各算一次階級數、最高階物品等級與比重合計，再合併成範圍。
-function lookupStats(row){
- if(row.stats)return row.stats
- const slugs=new Map()
- for(const {block,slugs:own} of row.shown)for(const slug of own){
-  const stat=slugs.get(slug)||{tiers:0,level:0,weight:0},weights=block.weights[slug]
-  stat.tiers+=block.tiers.length
-  stat.level=Math.max(stat.level,...block.tiers.map(t=>t.level||0))
-  stat.weight=weights&&stat.weight!=null?stat.weight+weights.reduce((a,b)=>a+b,0):null
-  slugs.set(slug,stat)
- }
- return row.stats=slugs
-}
-function lookupSum(rows){
- const slugs=new Map()
- for(const row of rows)for(const [slug,stat] of lookupStats(row)){
-  const sum=slugs.get(slug)
-  slugs.set(slug,!sum?{...stat}:{tiers:sum.tiers+stat.tiers,level:Math.max(sum.level,stat.level),weight:sum.weight==null||stat.weight==null?null:sum.weight+stat.weight})
- }
- return slugs
-}
-const spanText=values=>{const lo=Math.min(...values),hi=Math.max(...values);return lo===hi?String(num(lo)):num(lo)+'–'+num(hi)}
-function lookupBadges(slugs){
- const stats=[...slugs.values()],levels=stats.map(s=>s.level).filter(Boolean),weights=stats.map(s=>s.weight).filter(w=>w!=null)
- const badge=(kind,text,title)=>'<b class="lookup-num '+kind+'" title="'+title+'">'+text+'</b>'
- return '<em class="lookup-nums">'+badge('tier',spanText(stats.map(s=>s.tiers)),'階級數')+(levels.length?badge('level',spanText(levels),'最高階需要的物品等級'):'')+
-  badge('weight',weights.length?spanText(weights):'—',weights.length?'比重（各階合計'+(weights.length<stats.length?'，部分部位沒有資料':'')+'）':'比重沒有公開資料')+'</em>'
-}
-// 加總只對單一部位有意義，涵蓋多個部位時不列數字。
-function lookupSumLine(name,rows,type=''){
- const sum=lookupSum(rows)
- return '<div class="lookup-line '+type+'"><span>'+name+'</span>'+(sum.size===1?lookupBadges(sum):'')+'</div>'
-}
-const lookupTotal=rows=>lookupSum(rows).size===1?lookupSumLine('合計',rows,'lookup-total'):''
 const lookupPills=tags=>tags.filter(tag=>tag!=='other').map(tag=>'<i class="lookup-pill" data-tag="'+tag+'">'+MOD_TAG_NAMES[tag]+'</i>').join('')
 // 各部位最高階的數值範圍，依 # 的順序填入。
 function topValues(row){
@@ -206,12 +172,10 @@ function lookupCard(row,terms){
   const part=$('lookupPart').value
   body='<span class="lookup-name">'+artImage(mod.title)+searchHighlight(mod.title,terms)+'</span>'+effects.map(effect=>'<span class="lookup-effect">'+(part&&effects.length===1?'':'<small>'+esc(slotSummary(effect.slugs))+'</small> ')+searchHighlight(effect.text,terms)+'</span>').join('')
   if(terms.length&&!searchMatches(modSearchText([mod.title,...effects.map(e=>e.text)].join('\n')),terms))english=[mod.english,...effects.map(e=>e.english)]
-  side='<em class="lookup-nums"><b class="lookup-num level" title="需求等級">'+mod.level+'</b></em>'
  }else{
   body=lookupTitle(row,terms)+(mod.lines?'<small>'+mod.lines.map(line=>searchHighlight(line,terms)).join(' · ')+'</small>':'')
   if(mod.english&&terms.length&&!searchMatches(modSearchText([mod.title,...(mod.lines||[])].join('\n')),terms))english=[...mod.english.split('\n'),...(mod.englishLines||[])]
-  if(row.shown)side=lookupBadges(lookupStats(row))
-  else{const items=new Set(mod.items.map(x=>x.item));side='<em>'+esc(items.size===1?mod.items[0].item.name:items.size+' 件傳奇')+'</em>'}
+  if(row.items){const items=new Set(mod.items.map(x=>x.item));side='<em>'+esc(items.size===1?mod.items[0].item.name:items.size+' 件傳奇')+'</em>'}
  }
  if(english)english='<small>'+english.filter((line,n)=>line&&(!n||terms.some(term=>searchMatches(line,[term])))).map(line=>searchHighlight(line,terms)).join('\n')+'</small>'
  return '<details class="lookup-mod" data-row="'+esc(row.key)+'"'+(lookupState.open.has(row.key)?' open':'')+'><summary><span>'+body+' '+lookupPills(row.tags)+english+(mod.untranslated?'<small>台服資料站尚無譯名，待核對</small>':'')+'</span>'+side+'</summary></details>'
@@ -268,7 +232,7 @@ function slotNames(slugs){
  return names
 }
 function ordinaryBlock(mod,block,slugs){
- const named=!!block.tiers[0].name,weights=slugs.map(slug=>block.weights[slug]).filter(Boolean)
+ const named=!!block.tiers[0].name
  const canAdd=canTarget(block)
  const level=t=>t.level==null?'—':t.level
  const bases=new Map(slugs.map(slug=>[slug,basesFor(mod,block,slug)]))
@@ -279,8 +243,8 @@ function ordinaryBlock(mod,block,slugs){
  return '<div class="lookup-block" data-block="'+mod.blocks.indexOf(block)+'"><span class="lookup-badge '+block.side+'">'+MOD_SIDES[block.side]+'</span><span class="lookup-badge">'+esc(MOD_SECTION_NAMES[modSection(block)])+'</span>'+
   (block.note?' <small class="warn">'+esc(block.note)+'</small>':'')+
   '<p>'+slotNames(slugs).map(esc).join('、')+'</p>'+(limits.length?'<p class="warn">部分基底才有：'+limits.map(esc).join('；')+'</p>':'')+
-  '<table><thead><tr><th>'+(named?'材料':'階級')+'</th><th>數值範圍</th>'+(named?'':'<th>物品等級</th>')+(weights.length?'<th>比重</th>':'')+(canAdd?'<th></th>':'')+'</tr></thead><tbody>'+block.tiers.map((t,n)=>
-   '<tr><td>'+(named?esc(t.name):t.tier?'T'+t.tier:'—')+'</td><td>'+(t.ranges.length?t.ranges.map(modRange).join(' / '):'固定效果')+'</td>'+(named?'':'<td>'+level(t)+'</td>')+(weights.length?'<td>'+spanText(weights.map(list=>list[n]))+'</td>':'')+
+  '<table><thead><tr><th>'+(named?'材料':'階級')+'</th><th>數值範圍</th>'+(named?'':'<th>物品等級</th>')+(canAdd?'<th></th>':'')+'</tr></thead><tbody>'+block.tiers.map((t,n)=>
+   '<tr><td>'+(named?esc(t.name):t.tier?'T'+t.tier:'—')+'</td><td>'+(t.ranges.length?t.ranges.map(modRange).join(' / '):'固定效果')+'</td>'+(named?'':'<td>'+level(t)+'</td>')+
    (canAdd?'<td><button data-add="'+n+'">＋ 加入目標</button></td>':'')+'</tr>').join('')+'</tbody></table>'+
   (canAdd?'<div class="lookup-add"><span>裝備</span><select data-base aria-label="加入目標的裝備"><option value="">目前裝備</option>'+slugs.map(slug=>
    '<optgroup label="新建 '+esc(slugTitle(slug))+'">'+bases.get(slug).able.map(base=>'<option>'+esc(base)+'</option>').join('')+'</optgroup>').join('')+'</select><small>選其他基底會建立物等 82 的新裝備，並取代目前裝備。</small></div>':'')+'</div>'
