@@ -65,6 +65,7 @@ class CraftWindow : Form {
                 string msg=e.TryGetWebMessageAsString();
                 if(msg=="paste") {try {Send("item",Clipboard.GetText());}catch{Send("error","剪貼簿忙碌，請重試");}}
                 if(msg=="rates") Rates();
+                if(msg=="openMarket") OpenMarket();
                 if(msg=="updateCheck") CheckUpdate();
                 if(msg=="updateInstall") InstallUpdate();
                 if(msg=="assetCache") CacheAssets();
@@ -109,6 +110,11 @@ class CraftWindow : Form {
     }
     void Send(string type,string value){
         if(!IsDisposed && view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsString(type+"\n"+value);
+    }
+    // 只以預設瀏覽器開啟固定的台服官方市集首頁，不接受網頁傳入的網址。
+    void OpenMarket(){
+        try{Process.Start(new ProcessStartInfo("https://pathofexile.tw/trade2"){UseShellExecute=true});}
+        catch{Send("error","無法開啟瀏覽器，請自行前往台服官方市集");}
     }
     void SendHotkey(){
         Send("hotkeyValue",importHotkey.Label);

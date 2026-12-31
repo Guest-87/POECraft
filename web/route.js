@@ -189,7 +189,7 @@ function salvageSummary(r){
   '<p><b>期望追加淨成本 '+divineMoney(r.expected)+'</b>　估價覆蓋率 '+pct(r.coverage)+'</p>'+
   '<p>原底購入 '+(original==null?'未填':formatDivineCost(original))+'　·　已投入 '+(prior==null?'未填':formatDivineCost(prior))+
   (total==null?'':'　·　含既有投入總成本 '+formatDivineCost(total))+'</p>'+
-  '<p>只扣除出售終止分支的手動估價；補救中的失誤不出售。未填殘值的分支暫不扣回。</p></div>'
+  '<p>只扣除出售終止分支的手動估價或掛單估價；補救中的失誤不出售。未填殘值的分支暫不扣回。</p></div>'
 }
 // Compare a contingent policy separately from the existing linear route cards.
 async function showRepair(event){
@@ -204,9 +204,9 @@ async function showRepair(event){
  const scope=JSON.stringify([base,goals,need])
  if(scope!==repairEstimateScope){repairEstimateScope=scope;repairEstimates.clear()}
  const salvage=Object.fromEntries([...repairEstimates].map(([key,v])=>[key,v.price*prices[6]]))
- const computed=await runPlanning('repair',{...planningPayload(context),explicit:!!event,salvage},'正在背景比較錯詞補救與殘值…')
+ const computed=await runPlanning('repair',{...planningPayload(context),explicit:!!event,salvage,valuations:valuationPrices(currentValuations())},'正在背景比較錯詞補救與殘值…')
  if(!computed||plannerMode!=='route')return
- const {solutions,hasGraphs,missing}=computed
+ const {solutions,hasGraphs,missing,valuationIgnored}=computed
  if(!hasGraphs)return note('沒有尚待達成且可試算的目標。')
  if(!solutions.length){
   note('未找到可達標的已報價方案。請核對等級、同組衝突及行情。缺價材料　'+missing.join('、'))
@@ -237,7 +237,7 @@ async function showRepair(event){
   box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><p>'+esc(weightModelLabel(base))+'</p><div class="route-choices">'+variants+'</div>'+
    '<div class="card"><button id="calculateRepairBudget">計算補救方案的達標預算</button><p id="repairBudgetResult" aria-live="polite"></p></div>'+
    (context.enabled?'<p>方案按不限預算的策略求解，再估算這個策略在所設預算內的達標率。</p>':'')+
-   '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+salvageSummary(r)+(r.instill?'<p>詞綴達標後再滴注 '+esc(r.instill.name)+'（'+esc(r.instill.items.join('、'))+'，'+divineMoney(r.instill.cost)+'），已計入期望支出。</p>':'')+salePanel+
+   '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+(valuationIgnored?'<p class="warn">掛單估價高於重做成本，會形成不合理的轉售獲利，本次未採用。</p>':'')+salvageSummary(r)+(r.instill?'<p>詞綴達標後再滴注 '+esc(r.instill.name)+'（'+esc(r.instill.items.join('、'))+'，'+divineMoney(r.instill.cost)+'），已計入期望支出。</p>':'')+salePanel+
    '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
    '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+
    '<p>此步'+(keep?'停止率':'換底率')+' '+pct(stop)+'。灰色結果為終點，依標示完成或停損。</p>'+previous+'</div>'+
@@ -248,6 +248,7 @@ async function showRepair(event){
    '<details class="planner-notes"><summary>'+(keep?'單輪平均用量與搜尋限制':'達標前平均用量與搜尋限制')+'</summary>'+routeUsageList(r.usage)+
    '<p>每輪最多 '+r.horizon+' 步，未達標即'+(keep?'停止':'換底')+'。'+(graph.generic?'一般通貨、方向預兆、保證精髓、破裂、逐條標記及一次重鑄、深淵精髓與褻瀆重骰的候選失敗分支皆納入有限策略比較；褻瀆未命中可重骰或清除。超限及未知分布仍待驗證。':'只搜尋至三條一般詞綴，第四條須湊齊兩個一般目標；血鍛最後進行，未中即換底。含基本與進階通貨、方向預兆及單次指定方向褻瀆。')+'</p>'+
    '<p>本方案排序時每次換底額外計入 '+divineMoney(r.penalty)+'，顯示支出已扣除此偏好權重。工藝次數按每步一次，未計更換基底。</p>'+
+   (graph.search?'<p>已展開 '+graph.search.expanded+' 個狀態。'+(graph.search.converged?'搜尋已收斂，未展開狀態對成本的影響估計在 1% 內。':'搜尋未收斂，再擴大搜尋可能找到更低成本。')+'</p>':'')+
    (graph.truncated?'<p>部分補救狀態達到 '+(graph.stateLimit||15000)+' 個搜尋上限，按'+(keep?'停止':'換底')+'估算。</p>':'')+(graph.missing.length?'<p>缺價未納入　'+esc(graph.missing.join('、'))+'</p>':'')+'</details>'+(routeCandidates.length?'<h3>固定步驟方案</h3>':'')
   if(saleRows.length){$('salvageSearch').value=saleQuery;updateSaleOptions()}
   showRepairBudgetResult(budgetResults.get(selected))
@@ -287,7 +288,7 @@ async function showRepair(event){
   const filtered=saleRows.map((row,n)=>({row,n})).filter(({row})=>row.label.toLowerCase().includes(query))
   const pages=Math.max(1,Math.ceil(filtered.length/pageSize))
   salePage=Math.min(salePage,pages-1)
-  $('salvageOutcome').innerHTML='<option value="">選擇失敗結果…</option>'+filtered.slice(salePage*pageSize,(salePage+1)*pageSize).map(({row:t,n})=>'<option value="'+n+'">'+esc(t.label)+' · 預期出售 '+formatQuantity(t.count)+' 次'+(repairEstimates.has(t.key)?' · '+formatDivineCost(repairEstimates.get(t.key).price):' · 未估價')+'</option>').join('')
+  $('salvageOutcome').innerHTML='<option value="">選擇失敗結果…</option>'+filtered.slice(salePage*pageSize,(salePage+1)*pageSize).map(({row:t,n})=>'<option value="'+n+'">'+esc(t.label)+' · 預期出售 '+formatQuantity(t.count)+' 次'+(repairEstimates.has(t.key)?' · '+formatDivineCost(repairEstimates.get(t.key).price):t.estimate!=null?' · 掛單估價 '+divineMoney(t.estimate):' · 未估價')+'</option>').join('')
   $('salvagePage').textContent=(salePage+1)+' / '+pages+' 頁 · '+filtered.length+' 項'
   $('salvagePrev').disabled=salePage===0
   $('salvageNext').disabled=salePage>=pages-1

@@ -1,5 +1,5 @@
 'use strict'
-importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js')
+importScripts('data.js','bases.js','socketables.js','engine.js','socket-crafting.js','planner.js','abyss.js','advanced.js','mixed.js','recovery.js','repair-search.js','market.js','swap.js')
 initPools()
 const progress=message=>postMessage({progress:message})
 function mixedResults(p){
@@ -12,6 +12,17 @@ function mixedResults(p){
  }
  return {result,known}
 }
+// 手動估價優先，其餘依掛單估價的分類套用。
+function graphSalvage(graph,goals,manual,valuations){
+ const result={...manual}
+ if(valuations&&Object.keys(valuations).length)graph.states.forEach((state,s)=>{
+  const price=state.item?valuations[valuationClass(state.item,goals)]:null
+  if(price==null)return
+  const key=repairSalvageKey(graph,s)
+  if(!Object.hasOwn(manual,key))result[key]=price
+ })
+ return result
+}
 function repairResults(p){
  const plan=instillGoalPlan(p.item,p.goals,p.need,p.context.actual)
  if(!plan)return repairAffixes(p)
@@ -23,31 +34,66 @@ function repairResults(p){
  return {...result,solutions:result.solutions.map(r=>addInstillCost(r,plan))}
 }
 function repairAffixes(p){
- const {item,goals,need,locked,context,divine,explicit,salvage}=p
- const keep=!context.canRestart
+ const {item,goals,need,locked,context,divine,explicit,salvage={},valuations={}}=p
+ const keep=!context.canRestart,fee=context.rebuildActual
  progress('正在建立補救狀態…')
  const specialized=!keep&&need===3&&repairGraph(item,goals,context.actual)
- const generic=(!specialized||explicit)?genericRepairGraph(item,goals,need,context.actual,1200,locked):null
- const graphs=[specialized,generic].filter(Boolean),solutions=[]
- progress('正在比較補救及換底成本…')
- if(keep){const r=solveKeepRepair(generic);if(r)solutions.push({...r,graph:generic})}
- else for(const bias of [0,0.01,0.1]){
-  const candidates=graphs.map(graph=>{
-   const r=solveRepair(graph,context.rebuildActual,bias*divine,graph.generic?9:7,salvage)
-   return r&&{...r,graph}
-  }).filter(Boolean).sort((a,b)=>(a.expected+a.penalty*a.swaps)-(b.expected+b.penalty*b.swaps))
-  const r=candidates[0]
-  if(r&&(!solutions.length||r.swaps<solutions.at(-1).swaps-1e-6))solutions.push(r)
+ const graphs=[specialized].filter(Boolean),solutions=[]
+ let search=null
+ if(!specialized||explicit){
+  const graph=genericRepairGraph(item,goals,need,context.actual,REPAIR_STATE_CAP,locked,true)
+  if(graph){
+   const hasSale=Object.keys(salvage).length||Object.keys(valuations).length
+   const sale=!hasSale?()=>0:s=>salvage[repairSalvageKey(graph,s)]??(s<0?0:valuations[valuationClass(graph.states[s].item,goals)]??0)
+   search=exploreRepair(graph,goals,{fee,sale,...(keep?{exit:1000*divine}:{}),
+    progress:(done,limit)=>progress('正在搜尋補救策略… 已展開 '+done+' / 最多 '+limit+' 個狀態')})
+   const {upper,estimate,converged,expanded}=search
+   graphs.push({states:graph.states,generic:true,stateLimit:REPAIR_STATE_CAP,missing:[...graph.missing],truncated:graph.truncated,
+    search:{upper,estimate,converged,expanded}})
+   // 未收斂時保留原本的廣度搜尋一併比較，結果不會差於舊方法。
+   if(!search.converged&&!specialized){
+    progress('正在以廣度搜尋複核…')
+    graphs.push(genericRepairGraph(item,goals,need,context.actual,1200,locked))
+   }
+  }
  }
+ progress('正在比較補救及換底成本…')
+ if(keep){
+  const best=graphs.flatMap(graph=>[9,15].map(h=>{const r=solveKeepRepair(graph,h);return r&&{...r,graph}})).filter(Boolean)
+   .sort((a,b)=>Math.abs(a.p-b.p)>1e-4?b.p-a.p:a.expected-b.expected)[0]
+  if(best)solutions.push(best)
+ }else{
+  const sales=graphs.map(graph=>graphSalvage(graph,goals,salvage,valuations))
+  for(const bias of [0,0.01,0.1]){
+   const run=(graph,index,horizon)=>{const r=solveRepair(graph,fee,bias*divine,horizon,sales[index]);return r&&{...r,graph}}
+   const total=r=>r.expected+r.penalty*r.swaps
+   const candidates=graphs.map((graph,index)=>run(graph,index,graph.generic?9:7)).filter(Boolean).sort((a,b)=>total(a)-total(b))
+   let r=candidates[0]
+   // 每輪步數不足以反映較長的補救時，改採較長上限。
+   if(r?.graph.generic){
+    const longer=run(r.graph,graphs.indexOf(r.graph),15)
+    if(longer&&total(longer)<total(r)*.999)r=longer
+   }
+   if(r&&(!solutions.length||r.swaps<solutions.at(-1).swaps-1e-6))solutions.push(r)
+  }
+ }
+ // 掛單估價高到可反覆轉售獲利時沒有有限解，改以手動估價重算並標示。
+ if(!solutions.length&&graphs.length&&Object.keys(valuations).length)return {...repairAffixes({...p,valuations:{}}),valuationIgnored:true}
  // Only return decisions actually reachable in the chosen finite policy.
  const compact=solutions.map(r=>{
   const layers=Array.from({length:r.horizon+1},()=>[])
   for(const {h,s} of r.flow)layers[h][s]=r.layers[h][s]
-  const graph={...r.graph,states:r.graph.states.map(state=>({label:state.label}))}
+  const shown=new Set([0,...r.flow.flatMap(({s,a})=>[s,...a.edges.map(([to])=>to)])])
+  const graph={...r.graph,states:r.graph.states.map((state,s)=>shown.has(s)?{label:state.label}:null)}
   const {flow,...rest}=r
   return {...rest,layers,graph,stages:repairStageUsage(flow,r.horizon)}
  })
  return {solutions:compact,hasGraphs:graphs.length>0,missing:[...new Set(graphs.flatMap(g=>g.missing))]}
+}
+function swapResults(p){
+ const {item,goals,need,locked,context,sources,currentSale,valuations,instill}=p
+ return compareSwap({item,goals,need,locked,prices:context.actual,sources,currentSale,instill,progress,
+  sale:other=>valuations[valuationClass(other,goals)]??0})
 }
 onmessage=({data:p})=>{
  try{
@@ -64,6 +110,7 @@ onmessage=({data:p})=>{
    result=routeBudgetMetrics(p.path,p.prices,p.divine,p.rebuild,p.canRestart,p.limit)
   }else if(p.kind==='repairBudget')result=repairBudgetMetrics(p.policy,p.divine,p.limit)
   else if(p.kind==='repair')result=repairResults(p)
+  else if(p.kind==='swap')result=swapResults(p)
   else if(p.kind==='legacy'){
    result=compareRoutes(p.item,p.goals,p.need,p.locked,p.table,p.context.limit,p.restart,p.preference,Math.random,p.grade)
   }else if(p.kind==='batch'){
