@@ -13,6 +13,9 @@ global.rareCap=()=>3
 global.bloodVialFaction={}
 global.directed=()=>[]
 global.targetChance=()=>0
+global.isFixed=m=>!!(m.fractured||m.kept)
+global.keptMods=i=>i.mods.filter(m=>m.kept)
+global.nothingLeft=(i,reason)=>reason
 vm.runInThisContext(fs.readFileSync('web/advanced.js','utf8'))
 
 const mod=(key,side,value=1,extra={})=>({id:key,key,side,value,text:key,...extra})

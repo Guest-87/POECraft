@@ -58,7 +58,7 @@ let selection=null
 let socketTarget=null
 function clearPick(){selection=null}
 function selectFinishing(){selection={kind:'finishing',mode:'divine',name:'神聖石'};render()}
-function selectAlchemy(){selection=alchemyChoices(current())[0];render()}
+function selectAlchemy(){selection=alchemyChoices(simItem())[0];render()}
 function selectCorruption(){selection={kind:'corruption',name:'瓦爾寶珠'};render()}
 function selectDirect(kind,name){selection={kind,name,mode:null};render()}
 function emptySocketCount(i){
@@ -114,13 +114,13 @@ function corruptionPreview(i,withOmen){
 }
 function finishingChoices(i){
  return [['divine','重骰所有已確認數值',['神聖石']],['blessed','只重骰固定詞綴',['祝福之兆','神聖石']],['sanctify','聖化 · 目前數值乘 78%～122%',['聖化之兆','神聖石']]].map(([mode,effect,items])=>{
-  const a=numericAnalysis(i,mode,locked),reason=a.reason||(mode==='blessed'&&!a.implicit.length?'沒有已確認的固定詞綴範圍':'')
+  const a=numericAnalysis(i,mode),reason=a.reason||(mode==='blessed'&&!a.implicit.length?'沒有已確認的固定詞綴範圍':'')
   const maximum=mode==='blessed'&&!reason?implicitMaximumChance(i):null
   const expected=maximum?usageDivineCost(items.map(name=>[name,1/maximum]),0,0):null
   const cost=maximum?'；全固定詞最高值機率 '+pct(maximum)+'，平均 '+formatQuantity(1/maximum)+' 次'+(expected!=null?'，期望 '+num(expected)+' D':''):''
   const details=[...(a.mutable||[]).map(s=>s.template+' ['+s.bounds.map(b=>b.join('～')).join(' / ')+']'),...(a.implicit||[]).map(s=>s.template+' ['+s.bounds.map(b=>b.join('～')).join(' / ')+']')]
   return {kind:'finishing',name:'神聖石',label:items.join(' ＋ '),effect,items,mode,group:'神聖石及預兆',reason,
-   hint:mode==='sanctify'?'倍率及數值捨入為估計；聖化後結束一般工藝。':details.join('；')+cost,run:()=>applyNumeric(i,mode,locked)}
+   hint:mode==='sanctify'?'倍率及數值捨入為估計；聖化後結束一般工藝。':details.join('；')+cost,run:()=>applyNumeric(i,mode)}
  })
 }
 function qualityChoices(i){
@@ -152,7 +152,7 @@ function drawQualityAssumptions(c){
  if(c.infuser)$('qualityCorrupt').onchange=e=>{if(e.target.value&&e.target.validity.valid){qualityAssumptions.corrupt=+e.target.value/100;render()}}
 }
 function drawSanctifyOdds(i){
- const hit=goals.length?sanctifyOdds(i,goals,need,locked):null
+ const hit=goals.length?sanctifyOdds(i,goals,need):null
  $('odds').insertAdjacentHTML('beforeend','<p>'+(hit?'聖化後達標機率 '+(hit.high-hit.low<1e-12?pct(hit.low):pct(hit.low)+'～'+pct(hit.high)+'（四捨五入與進位兩種說法）')+(hit.samples?'（抽樣 '+hit.samples+' 次）':''):'新增目標詞綴可試算聖化達標機率。')+'</p><p>倍率 0.78 至 1.22，每條詞綴各抽一次，以 45 個等距值等機率估計。品質請先補滿，聖化後無法再改。</p>')
 }
 function catalystChoice(i,side){
@@ -162,7 +162,7 @@ function catalystChoice(i,side){
 }
 // 兩側皆滿時從新增側移除，為玩家回報。其餘合法組合的相對機率未公布。
 function liquidOdds(i,rule){
- const a=liquidAnalysis(i,rule,null,locked)
+ const a=liquidAnalysis(i,rule)
  if(!a.legal)return {rows:[],variants:[]}
  const removed=new Map(),added=new Map()
  for(const b of a.branches){
@@ -172,15 +172,15 @@ function liquidOdds(i,rule){
  return {rows:[...removed].map(([m,p])=>({remove:i.mods.indexOf(m),p})),variants:[...added].map(([text,p])=>({text,p}))}
 }
 function essenceChoice(i,r,side){
- const a=essenceAnalysis(i,r.id,side,locked),replace=r.mode==='replace'
+ const a=essenceAnalysis(i,r.id,side),replace=r.mode==='replace'
  const effect=r.text||((a.f?.title||labels[r.family]||'未收錄')+' '+[...new Set(r.range)].join('～')+(/Resistance|Percent|Velocity|Rarity/.test(r.family)?'%':''))
  const items=[...(side?[crystalOmens[side]]:[]),r.name]
  return {kind:'essence',name:r.name,effect,items,side,rule:r,group:replace?'稀有 · 移除一條並保證新增':'魔法 → 稀有 · 保證新增',
-  reason:a.reason||(a.risk?'可能移除保留詞綴':''),
+  reason:a.reason||'',
   hint:a.variants?(replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再':'升級為稀有並')+'加入力量、敏捷或智慧其中一種。抽選比例未公布，以等機率估計。':abyssEssence(r)?'加入深淵領主印記；印記方向與揭露階級提升依經驗估計。':fractureEssence(r)?'移除一條詞綴並加入破裂工藝詞綴（+20% 最大品質）。':replace?'先隨機移除一條'+(sideName[side]||'詞綴')+'，再加入保證詞綴。':'升級為稀有並加入保證詞綴。',
   rows:(a.removals||[]).map(m=>({remove:i.mods.indexOf(m),p:1/a.removals.length})),
   ...(a.variants?{variants:a.variants.map(v=>({text:essenceText(v.rule,v.rule.text),p:1/a.variants.length}))}:{}),
-  run:()=>applyEssence(i,r.id,side,locked)}
+  run:()=>applyEssence(i,r.id,side)}
 }
 function rollHistoric(i,rng=Math.random){
  const existing=i.historic||[]
@@ -203,7 +203,7 @@ function boneChoices(i){
   const items=side?[omen(side,'死靈術'),name]:[name]
   return {kind:'bone',name,side,items,group:'褻瀆',effect:side?'只揭露'+sideName[side]:'不限方向（未使用預兆）',
    hint:(i.mods.length===totalRareCap(i)?'滿詞褻瀆將先移除一條隨機可移除詞綴，方向預兆的替換分布為估計。':'列出首抽機率。')+'揭露後選一條，可用深淵迴響之兆重骰一次。',rows,
-   reason:i.block||(i.rarity!==2?'需要稀有裝備':broken&&i.level>64?'物品等級超過 64':ancient&&i.level<40?'物品等級不足 40':!supported?'此部位褻瀆規則待驗證':i.mods.some(m=>m.desecrated)?'已有褻瀆詞綴':branches.some(b=>locked.includes(b.removed))?'可能移除保留詞綴':!rows.length||branches.some(b=>!b.rows.length)?'沒有可用位置或候選':''),
+   reason:i.block||(i.rarity!==2?'需要稀有裝備':broken&&i.level>64?'物品等級超過 64':ancient&&i.level<40?'物品等級不足 40':!supported?'此部位褻瀆規則待驗證':i.mods.some(m=>m.desecrated)?'已有褻瀆詞綴':!branches.length&&i.mods.length===totalRareCap(i)?nothingLeft(i,'沒有可用位置或候選'):!rows.length||branches.some(b=>!b.rows.length)?'沒有可用位置或候選':''),
    open:()=>openWell(i,side,ancient,[...items],variant)}
  }))
  for(const name of partBones(i)){
@@ -216,31 +216,31 @@ function boneChoices(i){
    const label=(variant==='otherworldly'?'異界詞綴情境':variant)+(side?' ＋ '+sideName[side]:'')
    choices.push({kind:'bone',name,side,variant,omenOnly:variant!=='otherworldly',items,label,group:'深淵專屬詞綴',
     effect:label,rows:branches.flatMap(b=>b.rows.map(r=>({...r,p:r.p*b.p}))),
-    reason:!branches.length||branches.some(b=>!b.rows.length||locked.includes(b.removed))?'無安全合法的候選':'',
+    reason:!branches.length||branches.some(b=>!b.rows.length)?'無安全合法的候選':'',
     hint:variant==='otherworldly'?'畸變鎖骨的異界詞出現率未知，僅比較指定異界結果情境。':'指定族群保證效果；同族群三選一的抽樣機率為估計。',
     open:()=>openWell(i,side,ancient,[...items],variant)})
   }
-  const counts=Math.min(6,totalRareCap(i))
+  const counts=putrefactionLimit(i)
   const effect='腐敗之兆 · 擲出 1～'+counts+' 條褻瀆詞綴'
   choices.push({kind:'bone',name,omenOnly:true,putrefaction:true,items:['腐敗之兆',name],label:effect,group:'腐敗之兆',effect,
-   reason:!valid||locked.length||i.mods.some(m=>m.fractured)?'裝備不適用或含保留／破裂詞綴':typeof socketPoolWarning==='function'?socketPoolWarning(i):'',
-   hint:'取代所有詞綴並汙染。官方只說明最多六條，條數分布未知。',
-   open:()=>openPutrefaction(i,abyssAssumptions.putrefactionCount||1+Math.floor(Math.random()*counts),['腐敗之兆',name])})
+   reason:!valid||i.mods.some(m=>m.fractured)?'裝備不適用或含破裂詞綴':!counts?nothingLeft(i,''):typeof socketPoolWarning==='function'?socketPoolWarning(i):'',
+   hint:'取代保留以外的所有詞綴並汙染。官方只說明最多六條，條數分布未知。',
+   open:()=>openPutrefaction(i,Math.min(counts,abyssAssumptions.putrefactionCount||1+Math.floor(Math.random()*counts)),['腐敗之兆',name])})
 
  }
  const m=i.mods.find(m=>m.desecrated)
  if(m)choices.push({kind:'bone',group:'移除褻瀆',name:cleanup.join(' ＋ '),items:cleanup,effect:'移除 '+m.text,
-  reason:i.block||(m.fractured||locked.includes(m)?'破裂或保留中':''),run:()=>({...i,mods:i.mods.filter(x=>x!==m)})})
+  reason:i.block||(m.fractured?'詞綴已破裂':m.kept?'此詞綴已保留':''),run:()=>({...i,mods:i.mods.filter(x=>x!==m)})})
  return choices
 }
 function bloodChoices(i){
  const pending=pendingForgeMarks(i)
  return i.mods.filter(mod=>!mod.forgemark).flatMap(mod=>forgeMarks(i,mod).map(mark=>{
-  const name=forgeMaterial(i,mark),base=forgePreparation(i,[...pending,mark],locked)
+  const name=forgeMaterial(i,mark),base=forgePreparation(i,[...pending,mark])
   const rows=base&&forgeFeasible(base,[...pending,mark])?forgePool(base,mark):[]
   return {kind:'blood',name,mark,modIndex:i.mods.indexOf(mod),effect:mod.text,items:[name],rows,
-   reason:i.block||(locked.includes(mod)?'此詞綴已保留':!rows.length?'此詞綴或物品等級無法使用此標記':''),
-   hint:'點選裝備詞綴後使用通貨，再點重鑄台揭露所有已標記詞綴。',run:()=>addForgeMark(i,mark,locked)}
+   reason:i.block||(mod.kept?'此詞綴已保留':!rows.length?'此詞綴或物品等級無法使用此標記':''),
+   hint:'點選裝備詞綴後使用通貨，再點重鑄台揭露所有已標記詞綴。',run:()=>addForgeMark(i,mark)}
  }))
 }
 function forgeSelection(i,c){
@@ -252,7 +252,7 @@ function forgeSelection(i,c){
 function selectForgeMaterial(name){selection={kind:'blood',name};render()}
 function selectForgeAffix(index){
  if(selection?.kind!=='blood')return
- const chosen=bloodChoices(current()).find(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
+ const chosen=bloodChoices(simItem()).find(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
  if(!chosen)return
  selection={kind:'blood',name:selection.name,modIndex:index};render()
 }
@@ -262,7 +262,7 @@ function omenChoice(i,side,double){
  const items=[...(side?[omen(side,type)]:[]),...(double?[doubleName]:[]),names[coinIndex(action)]]
  const draw=item=>normalize(outcomes(item,action,grade).filter(o=>!side||(action>=4?item.mods[o.remove]:o.f).side===side))
  const rows=draw(i)
- const reason=!rows.length?'沒有符合的詞綴':rows.some(o=>locked.includes(i.mods[o.remove]))?'可能移除保留詞綴':
+ const reason=!rows.length?(action>=4?nothingLeft(i,'沒有符合的詞綴'):'沒有符合的詞綴'):
   double&&action===4&&rows.length<2?'至少需要兩條符合方向且可移除的詞綴':
   double&&action!==4&&(side?count(i,side)>rareCap(i,side)-2:i.mods.length>totalRareCap(i)-2)?'至少需要兩個符合方向的空位':''
  return {kind:'omen',side,double,items,name:items[0],rows,reason,group:'選擇一種方向',
@@ -280,13 +280,13 @@ function alchemyChoices(i){
  const reason=alchemyReason(i)
  return [null,...sides].map(side=>({kind:'alchemy',name:'煉金石',side,group:'煉金石預兆',
   label:side?alchemyOmens[side]:'不使用預兆',items:[...(side?[alchemyOmens[side]]:[]),'煉金石'],reason,
-  effect:side?'先填滿'+sideName[side]+'，再補至四條':'隨機四條詞綴',rows:reason?[]:alchemyRows({...i,rarity:2,mods:[]},side),
-  hint:'原有詞綴不保留。以下為首抽機率，後續依前一抽結果重算。',run:()=>applyAlchemy(i,side)}))
+  effect:side?'先填滿'+sideName[side]+'，再補至四條':'隨機四條詞綴',rows:reason?[]:alchemyRows({...i,rarity:2,mods:keptMods(i)},side),
+  hint:(keptMods(i).length?'只留下保留的詞綴，再補至四條。':'原有詞綴不保留。')+'以下為首抽機率，後續依前一抽結果重算。',run:()=>applyAlchemy(i,side)}))
 }
 function whittlingChoice(i){
  const rows=whittlingOutcomes(i,grade),items=['削切之兆',names[coinIndex(5)]]
  return {kind:'omen',whittling:true,name:'削切之兆',effect:'只移除需求等級最低的詞綴，再抽選新詞綴',group:'指定移除規則',
-  items,rows,reason:!rows.length?'需要所有可移除詞綴的確定需求等級':rows.some(o=>locked.includes(i.mods[o.remove]))?'可能移除保留詞綴':'',run:()=>roll(i,5,rows)}
+  items,rows,reason:!rows.length?i.mods.length&&i.mods.every(isFixed)?nothingLeft(i,'沒有可移除的詞綴'):'需要所有可移除詞綴的確定需求等級':'',run:()=>roll(i,5,rows)}
 }
 function instillChoices(i){
  const amulet=baseMap[i.base]==='Amulets'
@@ -303,7 +303,7 @@ function instillChoices(i){
   run:()=>applyInstill(i,recipe.name)
  }))
 }
-function choicesFor(kind,i=current()){
+function choicesFor(kind,i=simItem()){
  if(kind==='finishing')return finishingChoices(i)
  if(kind==='quality')return qualityChoices(i)
  if(kind==='corruption')return corruptionChoices(i)
@@ -357,7 +357,7 @@ function workshopPreview(i){
  return (c.kind==='bone'?boneChoices(i):choicesFor(c.kind,i)).find(x=>x.name===c.name&&x.effect===c.effect&&x.side===c.side&&(!['finishing','quality'].includes(c.kind)||x.label===c.label))
 }
 function usePick(){
- const c=workshopPreview(current())
+ const c=workshopPreview(simItem())
  if(!c||c.reason)throw Error(c?.reason||'請重新選擇工藝')
  if(c.open)return c.open()
  if(c.kind==='blood')return commitStep(c.run(),c.items,'已施加標記', {kind:'blood',name:c.name})
@@ -388,7 +388,7 @@ function drawAbyssAssumptions(c,i){
  if(c.historic)box.innerHTML='<h3>摧毀率假設（%）</h3>'+[0,1,2,3].slice(done).map(k=>percentInput('destroy'+k,'第 '+(k+1)+' 次',abyssAssumptions.destroy[k])).join('')+
   '<label>不朽恨意單價（D） <input type="number" min="0" step="any" id="historicJewel" value="'+esc(historicInputs.jewel)+'" placeholder="未知"></label><div id="historicOdds" role="status"></div><h3>想要的詞綴</h3>'+
   historicPool.filter(([t])=>!i.historic?.some(m=>m.template===t)).map(([t,lo,hi])=>'<label class="corruption-result"><input type="checkbox" value="'+esc(t)+'" '+(historicTargets.has(t)?'checked':'')+'> '+esc(t.replace('{0}',lo+'～'+hi))+'</label>').join('')
- else if(c.putrefaction)box.innerHTML='<label>褻瀆詞綴條數 <select id="putrefactionCount"><option value="">未知（等機率暫估）</option>'+Array.from({length:Math.min(6,totalRareCap(i))},(_,k)=>'<option '+(abyssAssumptions.putrefactionCount===k+1?'selected':'')+'>'+(k+1)+'</option>').join('')+'</select></label><button id="putrefactionRun">依條數試算目標命中率</button><div id="putrefactionOdds" role="status"></div>'
+ else if(c.putrefaction)box.innerHTML='<label>褻瀆詞綴條數 <select id="putrefactionCount"><option value="">未知（等機率暫估）</option>'+Array.from({length:putrefactionLimit(i)},(_,k)=>'<option '+(abyssAssumptions.putrefactionCount===k+1?'selected':'')+'>'+(k+1)+'</option>').join('')+'</select></label><button id="putrefactionRun">依條數試算目標命中率</button><div id="putrefactionOdds" role="status"></div>'
  else box.innerHTML=percentInput('otherworldly','異界詞綴出現率假設（%）',abyssAssumptions.otherworldly)
  $('odds').prepend(box)
  const refreshHistoric=()=>{
@@ -434,7 +434,7 @@ function corruptionCostHtml(i){
  }).join('')
 }
 function drawCorruptionOdds(c){
- const i=current(),box=$('odds')
+ const i=simItem(),box=$('odds')
  if(!c.outcomes.length){box.innerHTML='<p>'+esc(c.reason)+'</p>';return}
  const results=new Map()
  for(const o of c.outcomes)for(const {effect} of corruptionParts(o))results.set(effect,(results.get(effect)||0)+o.p)
@@ -455,7 +455,7 @@ function drawCorruptionOdds(c){
  refresh()
 }
 function drawWorkshop(c){
- const i=current(),slot=socketState(i),fits=partCrafts(i)
+ const i=simItem(),slot=socketState(i),fits=partCrafts(i)
  if(!fits.rare)for(const n of rareCoins)$('tools').querySelector('[data-action="'+n+'"]')?.remove()
  $('tools').insertAdjacentHTML('beforeend',craftTiles(i,c))
  const hints={

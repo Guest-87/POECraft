@@ -547,6 +547,11 @@ function parse(raw){
  checkImportedMods(item)
  return inferItemTiers(item)
 }
+// 做裝模擬的「保留」：詞綴照常占位並阻擋同組，但任何工藝都不會選中它。
+// kept 只由 simItem() 暫時加上，規劃與實戰的裝備沒有這個標記；它也不算破裂，不觸發破裂限制。
+const isFixed=m=>!!(m.fractured||m.kept)
+const keptMods=i=>i.mods.filter(m=>m.kept)
+const nothingLeft=(i,reason)=>i.mods.some(m=>m.kept)?'除了保留的詞綴，沒有可以變動的詞綴':reason
 const count=(item,s)=>item.mods.filter(m=>m.side===s).length
 function actions(i){
  if(i.block||i.mods.some(m=>m.forgemark))return []
@@ -591,7 +596,7 @@ function outcomes(i,a,grade=0){
  const floor=floorFor(a,grade)
  if(!actions(i).includes(a))return []
  if(a<=3)return pool(i,a<2?1:rareCap(i),floor)
- const removable=i.mods.map((m,n)=>({m,n})).filter(x=>!x.m.fractured)
+ const removable=i.mods.map((m,n)=>({m,n})).filter(x=>!isFixed(x.m))
  return removable.flatMap(({m,n})=>{
   if(a===4)return [{remove:n,p:1/removable.length}]
   const copy={...i,mods:i.mods.filter(x=>x!==m)}
@@ -601,7 +606,7 @@ function outcomes(i,a,grade=0){
 // Omen of Whittling uses modifier required level, not the displayed tier.
 function whittlingOutcomes(i,grade=0){
  if(!actions(i).includes(5))return []
- const removable=i.mods.map((mod,index)=>({mod,index})).filter(x=>!x.mod.fractured)
+ const removable=i.mods.map((mod,index)=>({mod,index})).filter(x=>!isFixed(x.mod))
  const levels=removable.map(({mod})=>{
   if(mod.crafted||mod.blood||mod.forgemark)return null
   const family=(mod.desecrated&&typeof allFamilies==='function'?allFamilies(i):naturalFamilies(i)).find(f=>f.key===mod.key)

@@ -19,6 +19,9 @@ const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
 let historyItems=[],historyLocks=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
 let plannerMode='sim'
 const current=()=>historyItems.at(-1)
+// 模擬用的裝備：保留的詞綴帶 kept 標記。路線規劃與實戰一律用 current()，照遊戲規則計算。
+const simItem=()=>locked.length?{...current(),mods:current().mods.map(m=>locked.includes(m)?{...m,kept:true}:m)}:current()
+const keepNote='「保留」只用在做裝模擬，這裡的機率與花費仍依遊戲規則計算。'
 const rate=()=>prices[units[unit].price]
 const money=v=>v===0?'0 '+units[unit].symbol:Number.isFinite(v)&&rate()>0?num(v/rate())+' '+units[unit].symbol:'未計價'
 const divineMoney=v=>v===0?'0 D':Number.isFinite(v)&&prices[6]>0?num(v/prices[6])+' D':null
@@ -51,7 +54,7 @@ function planningContext(){
  const priced=enabled||skipUnpriced||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)&&!extraCraftNames.includes(name)&&!(ESSENCE_RULES.some(r=>r.slug&&r.name===name)&&!legacyEssenceRules.some(r=>r.name===name))).every(name=>priceOf(actual,name))
  const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
  const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
- const input=$('rebuild'),canRestart=restart&&!locked.length
+ const input=$('rebuild'),canRestart=restart
  // 未填底材價時不當成 0 元，避免推薦大量更換底材的路線。白底可沿用「白底價」。
  const base=current().rarity===0?optionalDivineInput('swapBasePrice'):null
  const rebuildD=canRestart?(input.value!==''?(input.validity.valid?+input.value:null):base):null
@@ -175,7 +178,7 @@ function render(){
  $('rebuild').dataset.step=log.length
  $('rebuild').placeholder=current().rarity===0?'同白底價':'未填'
  invalidate()
- const i=current(),valid=actions(i).filter(a=>a!==4||!grade)
+ const i=current(),sim=simItem(),valid=actions(i).filter(a=>a!==4||!grade)
  if(!valid.includes(action))action=valid[0]
  const cap=side=>i.rarity===2?rareCap(i,side):i.rarity===1?1:0
  const sockets=socketSlots(i)||[]
@@ -192,10 +195,10 @@ function render(){
   html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap(side)&&side?' / '+cap(side):'')+'</small></h3>'
   for(const m of mods){
    const detail=m.tierSource==='inferred'?'依物品等級與詞綴數值推估':m.tierCandidates?.length?'多個階級符合此數值，需進階複製確認':''
-   const index=i.mods.indexOf(m),mark=m.forgemark,selectable=selection?.kind==='blood'&&bloodChoices(i).some(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
+   const index=i.mods.indexOf(m),mark=m.forgemark,selectable=selection?.kind==='blood'&&bloodChoices(sim).some(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
    const boosted=catalystValue(i,m)
    const text=mark?(mark.grade===4?'鮮血標記':'熔爐標記 · '+forgeMaterial(i,{mod:m,...mark}))+'（'+sideName[side]+'）':m.text
-   html+='<div class="line '+side+(mark?' marked':'')+(selectable?' mark-selectable':'')+(selectable&&selection.modIndex===index?' mark-selected':'')+'"><em title="'+esc(detail)+'">'+esc(mark?(mark.grade===4?'B?':'F?'):modTierLabel(m))+'</em>'+(selectable?'<button class="mark-affix" data-mark="'+index+'" aria-pressed="'+(selection.modIndex===index)+'">'+esc(text)+'</button>':'<span>'+esc(text)+(boosted!==m.value?' <small>（品質後 '+esc(boosted)+'）</small>':'')+'</span>')+(mark?'':'<button data-lock="'+index+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button>')+'</div>'
+   html+='<div class="line '+side+(mark?' marked':locked.includes(m)?' kept':'')+(selectable?' mark-selectable':'')+(selectable&&selection.modIndex===index?' mark-selected':'')+'"><em title="'+esc(detail)+'">'+esc(mark?(mark.grade===4?'B?':'F?'):modTierLabel(m))+'</em>'+(selectable?'<button class="mark-affix" data-mark="'+index+'" aria-pressed="'+(selection.modIndex===index)+'">'+esc(text)+'</button>':'<span>'+esc(text)+(boosted!==m.value?' <small>（品質後 '+esc(boosted)+'）</small>':'')+'</span>')+(mark||m.abyssMark?'':'<button data-lock="'+index+'" class="'+(locked.includes(m)?'active':'')+'" aria-pressed="'+locked.includes(m)+'" title="'+(locked.includes(m)?'點一下取消保留':'模擬時任何工藝都不會動到這條詞綴')+'">'+(locked.includes(m)?'已保留':'保留')+'</button>')+'</div>'
   }
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }
@@ -212,11 +215,11 @@ function render(){
  $('undo').disabled=$('reset').disabled=!log.length
  $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')||'重鑄台').join(' → '):''
  $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+orbIcon(n,grade)+(n===4?'':grades[grade])+c+'</button>').join('')
- $('hint').textContent=($('guide').checked?hints[action]||'':'')+(action>=4?' 可能失去原有詞綴。':'')
- if(grade&&action!=null&&$('guide').checked)$('hint').textContent+=' 詞綴等級下限 '+floorFor(action,grade)+'，不足時保留該類最高可用階級。'
  $('pickPanel').hidePopover()
- const preview=workshopPreview(i)
- options=preview?(preview.rows||[]):outcomes(i,action,grade)
+ const preview=workshopPreview(sim)
+ options=preview?(preview.rows||[]):outcomes(sim,action,grade)
+ $('hint').textContent=($('guide').checked?hints[action]||'':'')+(action<4?'':!options.length?' '+nothingLeft(sim,'沒有可用的結果')+'。':locked.length?' 保留的詞綴不會變動。':' 可能失去原有詞綴。')
+ if(grade&&action!=null&&$('guide').checked)$('hint').textContent+=' 詞綴等級下限 '+floorFor(action,grade)+'，不足時保留該類最高可用階級。'
  const groups=new Map()
  for(const o of options){
   const key=o.f?.title||'移除 '+i.mods[o.remove].text
@@ -247,7 +250,7 @@ $('gear').onclick=safe(e=>{
  const socket=e.target.closest('[data-socket-target]')
  if(socket){socketTarget=+socket.dataset.socketTarget;clearPick();render();const button=$('craftRows').querySelector('[data-section="socket"]');if(button)showPicks(button);return}
  if(e.target.closest('#previewJewelSocket'))return openJewelSocketDialog()
- if(e.target.closest('#reforgeBench'))return commitStep(reforgePending(current(),locked),[],'已重鑄所有標記')
+ if(e.target.closest('#reforgeBench'))return commitStep(reforgePending(simItem()),[],'已重鑄所有標記')
  const mark=e.target.closest('[data-mark]')
  if(mark)return selectForgeAffix(+mark.dataset.mark)
  const m=current().mods[e.target.dataset.lock]
@@ -257,8 +260,7 @@ $('tools').onclick=e=>{const special=e.target.closest('button[data-material]');i
 $('apply').onclick=safe(()=>{
  if(selection)return usePick()
  if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')
- if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')
- commitStep(roll(current(),action,options),[names[coinIndex(action)]])
+ commitStep(roll(simItem(),action,options),[names[coinIndex(action)]])
 })
 function rewind(n){
  socketTarget=null
@@ -272,12 +274,12 @@ $('batch').onclick=safe(async()=>{
  if(!goals.length)throw Error('請先在右側新增目標')
  if(goals.some(g=>g.instill||(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly)))throw Error('特殊工藝目標請使用路線規劃')
  $('batchResult').textContent='正在背景試算 10,000 次…'
- const task=runPlanning('batch',{...planningPayload(),action,options},'正在背景批次試算…')
+ const task=runPlanning('batch',{...planningPayload(),item:simItem(),action,options},'正在背景批次試算…')
  if(plannerJob?.kind==='batch')$('batch').textContent='取消試算'
  const result=await task
  if(!result)return
  const {hits}=result
- $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'
+ $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'+(locked.length?'已依保留計算，保留的 '+locked.length+' 條詞綴不會變動。':'')
 })
 // 增減目標的唯一入口。互相衝突的目標仍可並存（例如只要達成其中一項），原因由 goalConflict 說明。
 function addGoal(goal){

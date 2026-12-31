@@ -80,7 +80,7 @@ function forgePreparation(i,marks,locked=[]){
  if(new Set(marks.map(x=>x.mod)).size!==marks.length||marks.filter(x=>x.grade===4).length>1||pendingForgeMarks(i).some(p=>!marks.some(m=>m.mod===p.mod&&m.grade===p.grade&&m.vial===p.vial)))return null
  for(const mark of marks){
   const {mod,grade}=mark
-  if(!i.mods.includes(mod)||locked.includes(mod)||mod.desecrated||mod.crafted||!mod.key||!mod.side||!forgeMaterial(i,mark))return null
+  if(!i.mods.includes(mod)||mod.kept||locked.includes(mod)||mod.desecrated||mod.crafted||!mod.key||!mod.side||!forgeMaterial(i,mark))return null
   if(grade===0&&i.level>64&&!jewelPool(baseMap[i.base])||grade===1&&i.level<35||grade===2&&i.level<50)return null
   if(grade===3&&(i.level>35||!mod.tier||mod.tier<=1))return null
   if(grade===4&&(i.level<65||mod.side!=='suffix'||!bloodFamilies(i).length))return null
@@ -177,7 +177,7 @@ function essenceTargets(i){
  }
  return essenceTargetCache.get(slug)
 }
-function removableMods(i,side){return i.mods.filter(m=>!m.fractured&&(!side||m.side===side))}
+function removableMods(i,side){return i.mods.filter(m=>!isFixed(m)&&(!side||m.side===side))}
 function abyssEssenceAnalysis(i,rule,omenSide,locked){
  if(i.block||pendingForgeMarks(i).length||i.rarity!==2||i.mods.some(m=>m.crafted||m.desecrated))return {legal:false,reason:'需要尚無工藝或褻瀆詞綴的稀有物品',rule}
  const removed=removableMods(i,omenSide),branches=[]
@@ -190,7 +190,7 @@ function abyssEssenceAnalysis(i,rule,omenSide,locked){
   }
  }
  const mass=branches.reduce((sum,b)=>sum+b.p,0)
- if(!mass)return {legal:false,reason:'無合法可移除詞綴或印記位置',rule}
+ if(!mass)return {legal:false,reason:nothingLeft(i,'無合法可移除詞綴或印記位置'),rule}
  for(const b of branches)b.p/=mass
  const risk=branches.filter(b=>locked.includes(b.removed)).reduce((sum,b)=>sum+b.p,0)
  return {legal:true,rule,removals:removed,branches,risk,success:1,empirical:true}
@@ -222,7 +222,7 @@ function essenceAnalysis(i,id,omenSide=null,locked=[],single=false){
  if(i.rarity!==2)return {legal:false,reason:'此精髓只能對稀有物品使用',rule,f}
  if(omenSide&&!Object.hasOwn(crystalOmens,omenSide))return {legal:false,reason:'結晶之兆方向無效',rule,f}
  const removals=removableMods(i,omenSide)
- if(!removals.length)return {legal:false,reason:omenSide?'指定方向沒有可移除詞綴':'沒有可移除詞綴',rule,f}
+ if(!removals.length)return {legal:false,reason:nothingLeft(i,omenSide?'指定方向沒有可移除詞綴':'沒有可移除詞綴'),rule,f}
  const openAfter=count(i,f.side)-Number(removals.every(m=>m.side===f.side))<rareCap(i,f.side)
  if(!openAfter)return {legal:false,reason:'部分移除結果無法為保證詞綴騰出位置',rule,f,removals}
  const threatened=removals.filter(m=>locked.includes(m))
@@ -247,7 +247,7 @@ function liquidAnalysis(i,rule,omenSide=null,locked=[]){
    branches.push({removed:mod,rule:variant,next:{...item,mods:[...remaining,crafted]},p:0})
   }
  }
- if(!branches.length)return {legal:false,reason:'無合法移除與新增組合',rule}
+ if(!branches.length)return {legal:false,reason:nothingLeft(i,'無合法移除與新增組合'),rule}
  for(const branch of branches)branch.p=1/branches.length
  const risk=branches.reduce((sum,b)=>sum+(locked.includes(b.removed)?b.p:0),0)
  return {legal:true,rule,f:essenceFamily(i,rule),branches,removals:[...new Set(branches.map(b=>b.removed))],risk,success:1,empirical:true}
@@ -305,9 +305,10 @@ function fractureAnalysis(i,target=null,locked=[]){
  if(i.block)return {legal:false,reason:i.block,eligible:[]}
  if(i.rarity!==2)return {legal:false,reason:'破裂石只能用於稀有物品',eligible:[]}
  if(i.mods.some(m=>m.fractured))return {legal:false,reason:'物品已有破裂詞綴，不能再次使用破裂石',eligible:[]}
- const eligible=i.mods.filter(fractureEligible)
+ const possible=i.mods.filter(fractureEligible),eligible=possible.filter(m=>!m.kept)
  if(i.mods.some(m=>m.crafted&&!m.desecrated&&m.fracturable==null))return {legal:false,reason:'工藝詞綴破裂資格待核對',eligible}
- if(eligible.length<4)return {legal:false,reason:'至少需要四條可破裂詞綴',eligible}
+ if(possible.length<4)return {legal:false,reason:'至少需要四條可破裂詞綴',eligible}
+ if(!eligible.length)return {legal:false,reason:nothingLeft(i,''),eligible}
  const wanted=typeof target==='string'?eligible.filter(m=>m.key===target):target&&eligible.includes(target)?[target]:[]
  const protectedFailure=eligible.filter(m=>locked.includes(m)&&!wanted.includes(m))
  return {legal:true,eligible,wanted,p:wanted.length/eligible.length,
@@ -622,8 +623,8 @@ function alchemyRows(i,side,added=0){
 function applyAlchemy(i,side=null,rng=Math.random){
  const reason=alchemyReason(i)
  if(reason)throw Error(reason)
- let next={...i,rarity:2,mods:[]}
- for(let n=0;n<4;n++)next=roll(next,3,alchemyRows(next,side,n),rng)
+ let next={...i,rarity:2,mods:keptMods(i)}
+ for(let n=next.mods.length;n<4;n++)next=roll(next,3,alchemyRows(next,side,n),rng)
  return next
 }
 function catalystValue(i,mod){
@@ -639,7 +640,7 @@ function valuePrecision(bounds){
  return 10**Math.max(0,...bounds.flat().map(v=>(String(v).split('.')[1]||'').length))
 }
 function numericSpec(i,m){
- if(m.fractured)return {m,fixed:true}
+ if(isFixed(m))return {m,fixed:true}
  if(m.forgemark||m.abyssMark)return null
  if(m.crafted){
   const rule=essenceRulesFor(i).find(r=>r.id===m.essence)
@@ -663,7 +664,7 @@ function numericAnalysis(i,kind='divine',locked=[]){
  if(mutable.some(s=>locked.includes(s.m)))return {reason:'保留詞綴的數值可能改變'}
  const implicit=i.implicitRolls||[]
  if(kind==='sanctify'&&mutable.some(s=>(s.m.values||[s.m.value]).length!==s.bounds.length))return {reason:'部分詞綴完整數值待核對'}
- if(!mutable.length&&!implicit.length)return {reason:'沒有已知可變動數值'}
+ if(!mutable.length&&!implicit.length)return {reason:nothingLeft(i,'沒有已知可變動數值')}
  return {reason:'',mutable,implicit}
 }
 function sampledValues(bounds,rng){

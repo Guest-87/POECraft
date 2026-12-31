@@ -157,9 +157,9 @@ $('swapRun').onclick=safe(async()=>{
  const quotes={},ownClass=valuationClass(item,affixGoals())
  // 手動售價代表使用者對這類裝備的判斷，補救後仍屬同類的失敗品也採用相同售價。
  if(manual!=null&&ownClass)quotes[ownClass]=sale
- const found=purchaseCandidates(readListings(),item,wanted,wantedCount,marketRates(),Date.now(),4,locked)
+ const found=purchaseCandidates(readListings(),item,wanted,wantedCount,marketRates(),Date.now(),4)
  const base=optionalDivineInput('swapBasePrice'),sources=found.rows
- if(base!=null&&!locked.length)sources.push({id:'base',label:'白底重做 · '+item.base,item:create(item.base,item.level),price:base*prices[6],finished:false})
+ if(base!=null)sources.push({id:'base',label:'白底重做 · '+item.base,item:create(item.base,item.level),price:base*prices[6],finished:false})
  const scope=item
  const result=await runPlanning('swap',{...planningPayload(context),goals:wanted,need:wantedCount,item,sources,instill,currentSale:sale,valuations:valuationQuery(quotes)},'正在比較繼續修與買半成品…')
  if(!result||plannerMode!=='route'||current()!==scope)return

@@ -79,3 +79,25 @@ function stepNotes(items,label=''){
  if(label.startsWith('卡同組詞：'))notes.push({text:'有出現這條就先選它並留著，之後不會再洗到同一組，目標的機率會提高。'})
  return notes
 }
+// 這一步可能移除哪些已達成的目標。依遊戲規則計算，破裂的詞綴不會被移除。
+function targetRisks(item,items,goals){
+ const wanted=goals.filter(g=>!g.stat&&!g.finish&&!g.instill&&matches(item,g))
+ if(!wanted.length||item.block)return []
+ const sideOf=kind=>['prefix','suffix'].find(side=>items.includes(omen(side,kind)))||null
+ const even=mods=>mods.map(mod=>({mod,p:1/mods.length}))
+ const chaos=grades.findIndex(g=>items.includes(g+coins[5])),rule=essenceRulesFor(item).find(r=>items.includes(r.name))
+ let removed=[]
+ if(items.includes('光明之兆'))removed=[]
+ else if(items.includes(coins[4]))removed=even(removableMods(item,sideOf('廢止')))
+ else if(chaos>=0)removed=items.includes('削切之兆')?whittlingOutcomes(item,chaos).map(o=>({mod:item.mods[o.remove],p:o.p})):even(removableMods(item,sideOf('抺除')))
+ else if(rule){
+  const a=essenceAnalysis(item,rule.id,Object.keys(crystalOmens).find(side=>items.includes(crystalOmens[side]))||null)
+  if(a.legal)removed=a.branches?a.branches.map(b=>({mod:b.removed,p:b.p})):even(a.removals)
+ }else if([false,true].some(ancient=>revealMaterials(item,ancient).some(name=>items.includes(name)))&&item.rarity===2&&item.mods.length===totalRareCap(item)&&!item.mods.some(m=>m.abyssMark))
+  removed=even(removableMods(item,sideOf('死靈術')))
+ return wanted.map(goal=>({goal,p:removed.filter(x=>x.mod.key===goal.key).reduce((sum,x)=>sum+x.p,0)})).filter(row=>row.p>1e-12)
+}
+function targetRiskText(item,items,goals,lead=''){
+ const rows=targetRisks(item,items,goals)
+ return rows.length?lead+'此步可能移除已有的目標：'+rows.map(({goal,p})=>'「'+goal.title.replace(/\n/g,'＋')+'」'+(100*p).toFixed(2)+'%').join('、')+'。':''
+}
