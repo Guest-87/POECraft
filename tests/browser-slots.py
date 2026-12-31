@@ -57,7 +57,9 @@ with sync_playwright() as pw:
   for(const slug of ['Gloves_str','Boots_str','Helmets_str','Body_Armours_str','Rings','Wands']){
    loadItem(create(BASES[slug].find(b=>baseMap[b]===slug&&!create(b,82).block),82))
    for(const option of $('family').options){$('family').value=option.value;$('family').dispatchEvent(new Event('change',{bubbles:true}))
-    const list=[...$('tier').options];if(list[0].text!=='不限階級')bad.push(option.text)
+    const list=[...$('tier').options];// 汙染附魔、奉獻附魔與鑲嵌物沒有階級，只顯示範圍且不能選。
+    if(rows()[option.value]?.finish){if(list.length!==1||!$('tier').disabled||!/^(範圍 .|固定效果)/.test(list[0].text))bad.push(option.text);continue}
+    if(list[0].text!=='不限階級')bad.push(option.text)
     if(list.length>1)check(option.text,list.slice(1).map(o=>+o.value))}}
   let glove={...create(BASES.Gloves_str[0],82),rarity:2};glove=withSocketSlots(glove,[{id:'Kolrs_Hunt',...SOCKETABLES.items.Kolrs_Hunt,...SOCKETABLES.pools.Gloves_str.Kolrs_Hunt}])
   const own=new Map();for(const {family,tier} of customBaseChoices(glove))own.set(family.key,[...(own.get(family.key)||[]),tier.displayTier])

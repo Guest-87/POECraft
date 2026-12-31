@@ -13,6 +13,7 @@ function directSwap(item,mod,g,f){
 function repairBlockReason(item,goals,need=goals.length){
  if(item.block)return item.block
  const families=goalFamilies(item),open=goals.filter(g=>!g.instill&&!g.stat&&!matches(item,g)).map(g=>({g,f:families.find(f=>f.key===g.key)}))
+ if(need===goals.length){const conflict=goalConflict(item,goals);if(conflict)return conflict+'。'}
  const reasons=[],fractured=item.mods.find(m=>m.fractured),name=m=>'「'+(m.text||m.key)+'」'
  for(const {g,f} of open){
   const title='「'+g.title+'」'

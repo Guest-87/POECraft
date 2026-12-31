@@ -1,4 +1,5 @@
 function matches(i,g){
+ if(g.finish)return matchesFinish(i,g)
  if(g.instill)return instillsOf(i).includes(g.instill)
  if(g.stat)return (itemStat(i,g.stat)??-Infinity)>=g.min-1e-9
  return i.mods.some(m=>!m.forgemark&&m.key===g.key&&m.value>=g.min&&(!g.tier||(m.tier?m.tier<=g.tier:m.tierCandidates?.length&&m.tierCandidates.every(t=>t<=g.tier))))

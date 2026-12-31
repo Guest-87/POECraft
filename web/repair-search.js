@@ -178,8 +178,29 @@ function exploreRepair(graph,goals,{fee=0,exit=null,limit=1000,batch=30,toleranc
   const size=Math.min(Math.max(batch,Math.ceil(graph.expandedCount/5)),limit-graph.expandedCount)
   for(const [s] of leaves.slice(0,size))visit(s)
  }
- return {upper:upper?.value[0]??null,estimate,chance:upper?.chance[0]??0,operations:upper?.operations[0]??0,action:upper?.choice[0]??null,
+ return {upper:upper?.value[0]??null,estimate,chance:upper?.chance[0]??0,operations:upper?.operations[0]??0,action:upper?.choice[0]??null,outline:upper?repairOutline(graph,upper):[],
   converged,expanded:graph.expandedCount,states:graph.states.length}
+}
+// 順利時的代表順序：照目前策略走，機率最高的達標路徑。只用來說明後面還有哪些工藝，不影響計算。
+function repairOutline(graph,policy){
+ const queue=searchHeap(),cost=new Map([[0,0]]),from=new Map(),closed=new Set()
+ queue.push({n:0,score:0})
+ while(queue.length){
+  const {n:s}=queue.pop()
+  if(closed.has(s))continue
+  closed.add(s)
+  if(s===-2){
+   const steps=[]
+   for(let at=s;from.has(at);at=from.get(at))steps.unshift(policy.choice[from.get(at)].items)
+   return steps
+  }
+  // 每步多計一點，機率相近時列較短的順序。
+  for(const [to,p] of policy.choice[s]?.edges||[])if((to===-2||to>=0)&&p>0){
+   const next=cost.get(s)-Math.log(p)+.1
+   if(!(cost.get(to)<=next)){cost.set(to,next);from.set(to,s);queue.push({n:to,score:next})}
+  }
+ }
+ return []
 }
 const REPAIR_STATE_CAP=150000
 function searchRepair(item,goals,need,prices,locked,options){

@@ -29,7 +29,9 @@ function addListings(rows){
  writeListings(kept)
  return all.length-kept.length
 }
-// 滴注另計費用，掛單只比對詞綴目標。
+// 汙染只算做一次的費用，沒中時須重做，兩邊的機率相同。
+const finishRisk=instill=>instill?.p<1?'其中汙染的成功率 '+pct(instill.p)+'，金額只算做一次，沒中就要重做整件。':''
+// 滴注等收尾工藝另計費用，掛單只比對詞綴目標。
 const affixGoals=()=>goals.filter(g=>!g.instill)
 // 市集掛單可能用其他通貨標價，有行情的都能換算。
 const marketRates=()=>Object.fromEntries(Object.values(TRADE_CURRENCIES).map(name=>[name,prices[names.indexOf(name)]]).filter(([,price])=>price>0))
@@ -130,7 +132,7 @@ function renderSwap(){
   '<p>'+(r.best.finished?'成品':r.best.label?'白底':'半成品')+'購買價 '+divineMoney(r.best.price)+'　·　'+(r.repair?(r.exceedsPurchase?'補救費已超過購買價':'補救費未超過購買價'):'')+'</p>'+
   (r.repair&&r.verdict!=='swap'?'<p>目前裝備淨售價高於 '+divineMoney(r.breakEvenSale)+' 時，換購較划算。</p>':'')+
   (prior!=null||original!=null?'<p>既有投入 '+formatDivineCost((prior||0)+(original||0))+' 只供參考，不影響建議。</p>':''):'<p>請在價格設定查市集，或填寫白底價。</p>')+'</div>'+
-  comboText(r.statLabel)+'<p>目前裝備估價　'+esc(valuation)+'</p>'+(instill?'<p>'+(instill.done?'目前裝備已完成滴注，換購另計重新滴注 ':'兩邊都已計入最後滴注 ')+divineMoney(instill.cost)+'。</p>':'')+(r.saleIgnored?'<p class="warn">失敗品估價高於重新取得及製作的成本，會形成不合理的轉售獲利。後續失敗品改以 0 計算。</p>':'')+
+  comboText(r.statLabel)+'<p>目前裝備估價　'+esc(valuation)+'</p>'+(instill?'<p>'+(instill.done?'目前裝備已完成「'+esc(instill.name)+'」，換購另計重做 ':'兩邊都已計入最後的「'+esc(instill.name)+'」 ')+divineMoney(instill.cost)+'。'+esc(finishRisk(instill))+'</p>':'')+(r.saleIgnored?'<p class="warn">失敗品估價高於重新取得及製作的成本，會形成不合理的轉售獲利。後續失敗品改以 0 計算。</p>':'')+
   r.sources.map(s=>'<div class="card swap-source"><b>'+esc(sourceName(s))+'</b><p>'+(s.failed?esc(s.reason||'找不到已報價的達標路線'):'購入 '+divineMoney(s.price)+' ＋ 續作 '+divineMoney(s.craft)+' ＝ '+divineMoney(s.total)+(s.finished?'':'　·　單件達標率 '+pct(s.chance)+(s.action?'　·　第一步 '+esc(s.action.join(' ＋ ')||'重鑄台'):'')))+'</p>'+
    '<small>'+esc((s.source||'手動輸入')+(s.seller?' · '+s.seller:'')+(s.listedAt?' · '+marketTime(s.listedAt):'')+(s.converged===false&&!s.failed?' · 搜尋未收斂，估計最低 '+divineMoney(s.estimate):''))+'</small></div>').join('')+
   '<details class="planner-notes"><summary>計算方式與限制</summary><p>成本為期望值，包含續作失敗後再次購入的費用，並假設能以相同價格買到同等裝備。掛價不是成交價。失敗品估價假設每件都能依折算後掛價售出，可調低折算比例檢查結論是否改變。詞池、權重及缺價限制與路線規劃相同。</p>'+
@@ -145,11 +147,11 @@ $('swapRun').onclick=safe(async()=>{
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
  for(const id of ['swapBasePrice','swapCurrentSale','swapDiscount'])if(!$(id).validity.valid)return note('請核對價格設定的數值。')
  const plan=instillGoalPlan(item,goals,need,context.actual),wanted=plan?plan.affixes:goals,wantedCount=plan?plan.withNeed:need
- if(plan&&!plan.done&&!plan.recipe)return note('滴注缺少行情：'+plan.missing.join('、'))
- if(!wanted.length||achieved(item,wanted,wantedCount))return note('詞綴已達標，只需完成滴注，不必換購。')
+ if(plan&&!plan.done&&!plan.recipe)return note(plan.reason?plan.reason+'。':'「'+plan.name+'」缺少行情：'+plan.missing.join('、'))
+ if(!wanted.length||achieved(item,wanted,wantedCount))return note('詞綴已達標，只需完成最後的工藝，不必換購。')
  const recipe=plan&&(plan.recipe||instillGoalPlan({...create(item.base,item.level),rarity:2},goals,need,context.actual).recipe)
- if(plan&&!recipe)return note('滴注缺少行情，無法計算換購後重新滴注的費用。')
- const instill=plan?{cost:recipe.cost,done:plan.done}:null
+ if(plan&&!recipe)return note('「'+plan.name+'」缺少行情，無法計算換購後重做的費用。')
+ const instill=plan?{cost:recipe.cost,p:recipe.p,name:plan.name,done:plan.done}:null
  const value=currentValuation(item),manual=optionalDivineInput('swapCurrentSale')
  const sale=manual!=null?manual*prices[6]:value?.price??null
  const quotes={},ownClass=valuationClass(item,affixGoals())

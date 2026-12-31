@@ -26,7 +26,7 @@ with sync_playwright() as pw:
   const base=BASES[slug].find(n=>baseMap[n]===slug&&!create(n,level).block);if(!base)continue
   loadItem(create(base,level));const list=tableRows(current()),keys=new Set(list.map(r=>r.key))
   if(keys.size!==list.length)bad.push(slug+' 重複')
-  for(const f of rows())if(sideName[f.side]&&!keys.has(f.key)&&(f.essenceOnly||f.tiers.some(t=>t.ilvlReq<=level)))bad.push(slug+' 缺少 '+f.key)
+  for(const f of rows())if((sideName[f.side]||f.finish)&&!keys.has(f.key)&&(f.essenceOnly||f.finish==='socket'||f.tiers.some(t=>t.ilvlReq<=level)))bad.push(slug+' 缺少 '+f.key)
   for(const r of list)if(!MOD_SECTION_NAMES[r.section]||!r.title||/undefined|NaN|[{|]/.test(r.title+JSON.stringify(r.best))||r.tiers.some((t,n)=>t.ilvlReq>level||n&&t.displayTier<=r.tiers[n-1].displayTier))bad.push(slug+' '+r.key)
  }return bad}""")
  assert not bad,bad[:10]
@@ -57,9 +57,16 @@ with sync_playwright() as pw:
  assert '同組' in members.nth(1).get_attribute('title')
  cross=p.evaluate("""()=>{goals=[];const list=tableRows(current());for(const a of list)for(const b of list)if(a.section!==b.section&&modGroupConflict(a.family,b.family)){addTableGoal(a.key);const reason=tableConflict(current(),b.family);goals=[];return reason}}""")
  assert '同組' in cross
- for source,text in (('blood','鮮血標記只能有一條'),('abyss','褻瀆詞綴只能有一條')):
+ for source,text in (('blood','只能有一條血鍛'),('abyss','只能有一條褻瀆')):
   reason=p.evaluate("""source=>{goals=[];const list=tableRows(current()).filter(r=>r.section===source);for(const a of list)for(const b of list)if(a!==b&&!modGroupConflict(a.family,b.family)){addTableGoal(a.key);const r=tableConflict(current(),b.family);goals=[];return r}}""",source)
   assert text in reason,reason
+ # 汙染附魔、奉獻附魔與鑲嵌物也能勾，並說明需要的工藝。兩個附魔不能並存。
+ p.evaluate('goals=[];need=1;render()')
+ enchants=p.locator('.table-section[data-section=corruption] .table-row');click(enchants.first,1)
+ assert p.evaluate("goals[0].finish==='enchant'") and 'blocked' in enchants.nth(1).get_attribute('class') and '一個' in enchants.nth(1).get_attribute('title')
+ enchants.first.locator('.table-open').click();assert '瓦爾寶珠' in enchants.first.locator('.table-tiers').inner_text()
+ click(enchants.first,0);click(p.locator('.table-section[data-section=Rune] .table-row').first,1);assert p.evaluate("goals[0].finish==='socket'")
+ p.evaluate('goals=[];need=1;render()')
  # 搜尋即時篩選，中文、標籤與英文都可以。
  p.evaluate('render()');total=p.locator('.table-row').count()
  p.click('#modTableFind');p.keyboard.type('冰');some=p.locator('.table-row').count();assert 0<some<total
