@@ -42,10 +42,43 @@ const wand={...create(Object.keys(baseMap).find(b=>baseMap[b]==='Wands'&&natural
 const shocked=applyAldur(spell,'Ire_of_Aldur');assert.deepEqual(shocked.mods.map(m=>[m.id,m.value]),[['LightningDamage',28],['ShockChanceIncrease',91]])
 assert.match(aldurConversion(spell,'Betrayal_of_Aldur').reason,/沒有已核對/)
 assert.equal(applyAldur({...wand,mods:[mod(wand,'FireDamage')]},'Betrayal_of_Aldur').mods[0].text,'獲得等同於傷害28%的額外混沌傷害')
-const pen=applyAldur({...mace,mods:[mod(mace,'ColdResistancePenetration')]},'Betrayal_of_Aldur').mods[0];assert.match(pen.text,/15%混沌抗性/)
+const pen=applyAldur({...mace,mods:[mod(mace,'ColdResistancePenetration')]},'Betrayal_of_Aldur').mods[0];assert.equal(pen.text,"此武器的攻擊穿透15%的混沌抗性")
 assert.match(aldurConversion({...armed,mods:[{...armed.mods[0],tier:null}]},'Passion_of_Aldur').reason,/待確認/)
 assert(aldurConversion({...armed,rarity:1},'Passion_of_Aldur').reason)
 // 轉化留下兩條同組詞綴時，路線規劃仍可續做。
 const life=allFamilies(fire).find(f=>f.id==='IncreasedAttackSpeed')
 assert(mixedSearch(fire,[{key:life.key,title:'攻速',side:life.side,min:0,tier:0}],1,[],{'崇高石':1},Infinity,2).paths.length)
 console.log('PASS Aldur conversions by tier, chaos table, blocked cases and planning after conversion')
+
+// 匯入已轉化的武器：鑲嵌符文後的完整文字可還原同一組詞綴。
+const aldurSocket=(item,id)=>withSocketSlots(item,[{id,...SOCKETABLES.items[id],...SOCKETABLES.pools[baseMap[item.base]][id]}])
+const exported=(item,id,advanced=true)=>'稀有度: 稀有\n'+item.base+'\n--------\n插槽: S\n物品等級: 82\n--------\n'+SOCKETABLES.pools[baseMap[item.base]][id].effect+' (rune)\n--------\n'+item.mods.map(m=>(advanced?'{ '+(m.desecrated?'褻瀆 ':'')+(m.side==='prefix'?'前綴':'後綴')+'詞綴 (階級: '+m.tier+') }\n':'')+m.text).join('\n')
+const same=(item,back)=>{assert.equal(back.block,'',back.block);assert.deepEqual(back.mods.map(m=>[m.key,m.side,m.tier,m.values]),item.mods.map(m=>[m.key,m.side,m.tier,m.values]));assert(back.mods.every(m=>allFamilies(back).some(f=>f.key===m.key)))}
+for(const advanced of [true,false]){
+ const item={...chaos,mods:chaos.mods.slice(0,2)},back=parse(exported(item,'Betrayal_of_Aldur',advanced))
+ same(item,back);assert(hasSocketAugment(back,'Betrayal_of_Aldur'));assert(!('importingAldur' in back))
+ assert(pool(back,3).some(r=>r.f.id==='FireDamage'));same(item,parse(exported(back,'Betrayal_of_Aldur',advanced)))
+}
+const twin={...fire,mods:fire.mods.slice(0,2).map(m=>({...m,text:'附加'+m.values[0]+'至'+m.values[1]+'火焰傷害'}))}
+same(twin,parse(exported(twin,'Passion_of_Aldur')))
+// 全部有混沌對照的家族逐階往返，包括權杖、法杖與深淵詞綴。
+let roundTrips=0
+for(const slug of Object.keys(SOCKETABLES.pools).filter(s=>SOCKETABLES.pools[s].Betrayal_of_Aldur&&baseOf(s))){
+ const item={...create(baseOf(slug),82),rarity:2}
+ for(const f of allFamilies(item).filter(f=>elementOf(f)&&!f.blood&&!f.essenceOnly))for(const t of f.tiers){
+  if(t.ilvlReq>82||!elementEquivalent(item,f,t,elementOf(f),'混沌'))continue
+  const values=ranges(t).map(b=>b[1]),source={...item,mods:[{id:f.id,key:f.key,side:f.side,tier:t.displayTier,value:values[0],values,desecrated:!!f.abyss,text:f.id}]}
+  const made=applyAldur(source,'Betrayal_of_Aldur')
+  same(made,parse(exported(made,'Betrayal_of_Aldur')));roundTrips++
+ }
+}
+assert(roundTrips>300,roundTrips)
+// 沒有符文時不可把混沌附加傷害當成自然詞綴，也不可放行重複的火焰詞綴。
+const stripped=(item,id)=>parse(exported(item,id).replace(/\n.*\(rune\)\n-{8}/,''))
+assert(stripped({...chaos,mods:chaos.mods.slice(0,1)},'Betrayal_of_Aldur').block);assert(stripped(twin,'Passion_of_Aldur').block)
+console.log('PASS importing converted weapons, '+roundTrips+' round trips')
+const sceptre={...create(baseOf('Sceptres'),82),rarity:2},ally=applyAldur({...sceptre,mods:[mod(sceptre,'FireDamage')]},'Betrayal_of_Aldur')
+assert.equal(ally.mods[0].text,'處於你存在範圍中的友方造成24至38附加攻擊混沌傷害')
+const staff={...create(baseOf('Quarterstaves'),82),rarity:2},hybrid=applyAldur({...staff,mods:[mod(staff,'FireDamagePercentagePrefix')]},'Betrayal_of_Aldur')
+assert.equal(hybrid.mods[0].text,'增加86%混沌傷害\n增加14%你所施加之異常狀態的幅度')
+console.log('PASS sceptre and hybrid chaos wording')

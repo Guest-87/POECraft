@@ -234,13 +234,14 @@ function templatesFor(slug,f,t){
   templates.push('+{0}'+prefix+title,'{0}'+prefix+title,'增加{0}'+prefix+title)
   if(!t.statText.includes('%'))templates.push('+{0}'+title)
  }
+ if(t.alias)templates.push(t.alias)
  return [...new Set(templates.filter(Boolean))]
 }
 function inferItemTiers(item){
  if(item.block)return item
  const families=naturalFamilies(item)
  return {...item,mods:item.mods.map(mod=>{
-  if(mod.socketCraft||mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||mod.blood||!Number.isFinite(mod.value))return mod
+  if(mod.socketCraft||mod.converted||mod.tier&&mod.tierSource!=='inferred'||mod.crafted||mod.desecrated||mod.blood||!Number.isFinite(mod.value))return mod
   const family=families.find(f=>f.key===mod.key)
   const candidates=[...new Set(matchingTiers(family,item.level,mod.values||mod.value).map(t=>t.displayTier).filter(t=>Number.isInteger(t)&&t>0))].sort((a,b)=>a-b)
   if(candidates.length===1)return {...mod,tier:candidates[0],tierCandidates:undefined,tierSource:'inferred'}
@@ -270,8 +271,9 @@ function localizedImportText(slug,f,t,source,values,rule){
 function importCandidates(item,source,meta=''){
  const slug=baseMap[item.base],flags=importFlags(meta)
  const chrono=typeof socketFamilies==='undefined'?[]:socketFamilies(item)
- const ordinary=[...naturalFamilies(item),...chrono]
- const abyss=typeof ABYSS==='undefined'?[]:[...(ABYSS[slug]||[]),...(typeof otherworldlyFamilies==='function'?otherworldlyFamilies(item):[])]
+ const converted=typeof aldurImportFamilies==='undefined'?[]:aldurImportFamilies(item)
+ const ordinary=[...naturalFamilies(item),...chrono,...converted.filter(f=>!f.abyss)]
+ const abyss=typeof ABYSS==='undefined'?[]:[...(ABYSS[slug]||[]),...(typeof otherworldlyFamilies==='function'?otherworldlyFamilies(item):[]),...converted.filter(f=>f.abyss)]
  const blood=typeof bloodFamilies==='undefined'?[]:bloodFamilies(item)
  const selected=flags.blood?blood:flags.desecrated?[...abyss,...ordinary]:flags.fractured?[...ordinary,...blood]:ordinary
  const candidates=new Map()
@@ -318,16 +320,17 @@ function importCandidates(item,source,meta=''){
   const possible=[...new Set(tiers.map(t=>t.displayTier).filter(Number.isInteger))].sort((a,b)=>a-b)
   const tier=flags.crafted?null:flags.tier|| (possible.length===1?possible[0]:null)
   return {text:localizedImportText(slug,f,tiers[0],source,values,rule),id:f.id,key:f.key,side:f.side,
-   value:values[0]??0,values,tier,socketCraft:!!f.socketCraft,tierSource:!flags.tier&&tier?'inferred':undefined,
+   value:values[0]??0,values,tier,...(f.key.startsWith('aldur|')?{converted:{family:f}}:{socketCraft:!!f.socketCraft}),tierSource:!flags.tier&&tier?'inferred':undefined,
    tierCandidates:!tier&&!flags.crafted&&possible.length?possible:undefined,
    ...(rule?{essence:rule.id,groups:rule.families,abyssMark:abyssEssence(rule),fracturable:!!f.tiers.length,...(rule.liquid?{liquid:true,capacitySide:rule.capacitySide}:{} )}:{}),
    fractured:flags.fractured||flags.blood||!!f.blood||!!rule?.fractured,crafted:flags.crafted||!!rule,desecrated:flags.desecrated,blood:!!f.blood}
  })
 }
+const importConflict=(item,mod,candidate)=>typeof importGroupConflict==='function'?importGroupConflict(item,mod,candidate):modGroupConflict(mod,candidate)
 function addImportedGroup(item,lines,meta){
  const source=lines.join('\n')
  const candidates=importCandidates(item,source,meta)
- if(candidates.length===1&&!item.mods.some(m=>modGroupConflict(m,candidates[0]))){
+ if(candidates.length===1&&!item.mods.some(m=>importConflict(item,m,candidates[0]))){
   item.mods.push(candidates[0]);return
  }
  const flags=importFlags(meta)
@@ -345,7 +348,7 @@ function addUngrouped(item,lines){
   const results=[]
   for(let end=offset+1;end<=Math.min(lines.length,offset+8);end++){
    for(const candidate of importCandidates(item,lines.slice(offset,end).join('\n'))){
-    if(occupied.some(m=>modGroupConflict(m,candidate))||occupied.filter(m=>m.side===candidate.side).length>=cap(candidate.side))continue
+    if(occupied.some(m=>importConflict(item,m,candidate))||occupied.filter(m=>m.side===candidate.side).length>=cap(candidate.side))continue
     results.push(...search(end,[...mods,candidate]))
     if(results.length>1)return results
    }
@@ -376,7 +379,7 @@ function addUngrouped(item,lines){
    const first=left[0],occupied=[...item.mods,...mods]
    const groups=[[first],...left.slice(1).flatMap(n=>[[first,n],[n,first]])]
    for(const group of groups)for(const m of candidates(group)){
-    if(occupied.some(x=>modGroupConflict(x,m))||occupied.filter(x=>x.side===m.side).length>=cap(m.side)||m.desecrated&&occupied.some(x=>x.desecrated))continue
+    if(occupied.some(x=>importConflict(item,x,m))||occupied.filter(x=>x.side===m.side).length>=cap(m.side)||m.desecrated&&occupied.some(x=>x.desecrated))continue
     reconstruct(left.filter(n=>!group.includes(n)),[...mods,m])
    }
   }
@@ -460,6 +463,7 @@ function parse(raw){
  if(item.sanctified)item.block='已聖化 · 一般工藝已停止'
  if(lines.some(line=>/^(?:已[汙污]染|Corrupted|未鑑定|Unidentified|已鏡像|Mirrored|已聖化|Sanctified)$/i.test(line)))item.block='特殊狀態裝備只供檢視'
  if(typeof importedClassPools==='function')item.importingPools=importedClassPools(item,lines)
+ if(typeof importedAldur==='function')item.importingAldur=importedAldur(item,lines)
  let meta='',group=[],ungrouped=[],implicitCount=0
  function flush(){
   if(group.length){addImportedGroup(item,group,meta);group=[]}
@@ -510,6 +514,7 @@ function parse(raw){
  flush()
  if(typeof resolveImportedSockets==='function')resolveImportedSockets(item)
  delete item.importingPools
+ delete item.importingAldur
  if(typeof socketFamilies==='function'&&item.mods.some(mod=>mod.socketCraft&&!socketFamilies(item).some(f=>f.key===mod.key)))item.block||='職業詞綴的插槽來源無法確認'
 
  if(implicitCount)item.block||='固定詞綴數量與裝備文字不符，請重新匯入'
