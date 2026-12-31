@@ -209,18 +209,21 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
  if(start.block||!goals.length||achieved(start,goals,need))return null
  const states=[],seen=new Map(),missing=new Set(),queue=searchHeap(true)
  let truncated=false
+ const families=goalFamilies(start),familyOf=g=>families.find(f=>f.key===g.key),goalIds=new Set(goals.map(g=>familyOf(g)?.id))
+ const runes=typeof plannedRunes==='function'?plannedRunes(start,goals):[]
  const hitCount=i=>goals.filter(g=>matches(i,g)).length
  // 補救搜尋合併非目標詞的階級，只保留它是否會先被削切之兆選中。
- const goalLevel=lazy?Math.min(...goals.flatMap(g=>(allFamilies(start).find(f=>f.key===g.key)?.tiers||[]).filter(t=>!g.tier||t.displayTier<=g.tier).map(t=>t.ilvlReq))):0
+ const goalLevel=lazy?Math.min(...goals.flatMap(g=>(familyOf(g)?.tiers||[]).filter(t=>!g.tier||t.displayTier<=g.tier).map(t=>t.ilvlReq))):0
  const junkTier=m=>!lazy||m.req==null||goals.some(g=>g.key===m.key)?m.tier:m.req<goalLevel?'low':'high'
  const modKey=m=>JSON.stringify([m.id,m.key,m.side,goals.filter(g=>matches({mods:[m]},g)).map(g=>g.key),!!m.crafted,!!m.fractured,!!m.desecrated,!!m.failedReveal,m.revealRetry,m.forgemark,junkTier(m),goals.some(g=>g.key===m.key)?m.value:null,!!m.abyssMark,locked.indexOf(m.original||m)])
+ const stateKey=item=>item.rarity+'|'+socketKey(item)+'|'+JSON.stringify(qualityState(item))+'|'+item.mods.map(modKey).sort().join('|')
  function intern(item){
   if(achieved(item,goals,need))return -2
-  const key=item.rarity+'|'+JSON.stringify(qualityState(item))+'|'+item.mods.map(modKey).sort().join('|')
+  const key=stateKey(item)
   if(seen.has(key))return seen.get(key)
   if(states.length>=stateLimit){truncated=true;return -1}
   const n=states.length
-  seen.set(key,n);states.push({item,actions:[],get label(){return rarities[item.rarity]+' · '+(item.mods.map(m=>m.text||m.key).join('、')||'空白')}})
+  seen.set(key,n);states.push({item,actions:[],get label(){return rarities[item.rarity]+(socketKey(item)!==socketKey(start)?' · 已鑲嵌符文':'')+' · '+(item.mods.map(m=>m.text||m.key).join('、')||'空白')}})
   if(!lazy)queue.push({n,remaining:need-hitCount(item),score:item.mods.length})
   return n
  }
@@ -244,7 +247,8 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
   }
  }
  function expand(n){
-  const state=states[n],i=state.item
+  const state=states[n]
+  let i=state.item
   function offer(items,build){
    const absent=items.filter(n=>!priceOf(prices,n))
    if(absent.length){absent.forEach(n=>missing.add(n));return}
@@ -258,7 +262,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
    if(violatesLock)return
    const total=[...edges.values()].reduce((a,b)=>a+b,0)
    if(!edges.size||Math.abs(total-1)>1e-7) return
-   if(edges.size===1&&edges.has(seen.get(i.rarity+'|'+JSON.stringify(qualityState(i))+'|'+i.mods.map(modKey).sort().join('|'))))return
+   if(edges.size===1&&edges.has(seen.get(stateKey(i))))return
    state.actions.push({items,cost:items.reduce((sum,n)=>sum+priceOf(prices,n),0),edges:[...edges],...(cut?{cut}:{})})
   }
   const failed=i.mods.find(m=>m.failedReveal)
@@ -274,7 +278,8 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
      emit({...base,mods:[...base.mods,{...failed,revealRetry:null}]},1-p)
     })
    }
-   return
+   // 未命中的揭露也可以先留著佔位置，繼續做其他詞綴。
+   i={...i,mods:i.mods.map(m=>m===failed?{id:'blocker',key:'blocker',side:m.side,value:0,desecrated:true,text:'暫留的'+sideName[m.side]+'卡位詞'}:m)}
   }
   const pending=pendingForgeMarks(i)
   if(pending.length){
@@ -295,6 +300,10 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
     if(prepared&&forgeFeasible(prepared,[...pending,mark]))offer([forgeMaterial(i,mark)],emit=>emit(addForgeMark(i,mark,locked),1))
    }
    return
+  }
+  for(const id of runes){
+   const option=socketOption(i,id)
+   if(option)offer(option.items,emit=>emit(option.apply(i),1))
   }
   for(const kind of ['divine','sanctify']){
    const branches=numericGoalBranches(i,goals,kind,locked)
@@ -344,7 +353,7 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
    if(branches.length)offer([rule.name],emit=>branches.forEach(b=>emit(b.next,b.p)))
   }
   const abyssRule=essenceRulesFor(i).find(abyssEssence)
-  if(abyssRule&&goals.some(g=>!matches(i,g)&&!allFamilies(i).find(f=>f.key===g.key)?.blood))for(const side of [null,'prefix','suffix']){
+  if(abyssRule&&goals.some(g=>!matches(i,g)&&!familyOf(g)?.blood))for(const side of [null,'prefix','suffix']){
    const a=essenceAnalysis(i,abyssRule.id,side,locked)
    if(a.legal&&!a.risk)offer([...(side?[crystalOmens[side]]:[]),abyssRule.name],emit=>a.branches.forEach(b=>emit(b.next,b.p)))
   }
@@ -360,8 +369,23 @@ function genericRepairGraph(start,goals,need,prices,stateLimit=1200,locked=[],la
   }
   const revealed=i.mods.find(m=>m.desecrated)
   if(revealed&&!revealed.fractured)offer(cleanup,emit=>emit({...i,mods:i.mods.filter(m=>m!==revealed)},1))
+  // 卡詞：先佔滿另一側，或先佔住同側最常出現的群組。
+  if(!revealed&&supportsReveal(i)&&i.rarity===2){
+   const open=new Set(goals.filter(g=>!matches(i,g)).map(familyOf).filter(f=>f&&!f.abyss&&!f.essenceOnly).map(f=>f.side))
+   for(const side of open)for(const material of revealMaterials(i)){
+    const other=opposite(side),filler=blockFill(i,other,false,goalIds),block=blockGroup(i,side,goalIds)
+    if(filler)offer([omen(other,'死靈術'),material],emit=>emit(filler,1))
+    if(block){
+     const p=revealChance(block.rows,{key:block.f.key,min:-Infinity})
+     offer([...(count(i,other)===rareCap(i,other)?[]:[omen(side,'死靈術')]),material],emit=>{
+      emit({...i,mods:[...i.mods,block.mod]},p)
+      emit({...i,mods:[...i.mods,{id:'blocker',key:'blocker',side,value:0,desecrated:true,text:'暫留的'+sideName[side]+'卡位詞'}]},1-p)
+     })
+    }
+   }
+  }
   if(!revealed&&supportsReveal(i)&&i.rarity===2)for(const g of goals.filter(g=>!matches(i,g))){
-   const f=allFamilies(i).find(f=>f.key===g.key)
+   const f=familyOf(g)
    if(!f||f.blood||f.essenceOnly)continue
    for(const ancient of [false,true])for(const material of revealMaterials(i,ancient))for(const side of [null,f.side])for(const variant of [null,...Object.keys(factionOmens).filter(n=>f.tiers.some(t=>t.tags?.includes(factionOmens[n])))]){
     if(variant&&!side)continue

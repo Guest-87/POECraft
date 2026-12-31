@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  p.locator('#pickList button').filter(has_text='烏特雷的星空').click()
  p.click('#apply')
  assert '烏特雷的星空' in p.inner_text('#gear')
- assert '等機率' in p.inner_text('#sum')
+ assert '平均機率' in p.inner_text('#sum')
  p.evaluate("""()=>{
   const rows=outcomes(current(),3)
   const index=rows.findIndex(o=>o.f.key==='chronomancy|ChronomancyCooldown'&&o.t.displayTier===1)
@@ -140,11 +140,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert '+1 最大生命' in p.inner_text('#gear')
   paste('魔法','+1% 火焰抗性')
   p.click('#plan')
-  groups=['普通前綴','普通後綴','褻瀆前綴','血鍛後綴']
+  groups=['普通前綴','普通後綴','符文前綴','符文後綴','褻瀆前綴','血鍛後綴']
   assert p.locator('#family optgroup').evaluate_all('(groups)=>groups.map(g=>g.label)')==groups
   headings=lambda:p.locator('.search-options h3').all_inner_texts()
   p.fill('#findGoal','移動')
-  assert p.locator('.search-options [role=option]').all_inner_texts()==['【普通前綴】移動速度']
+  assert p.locator('.search-options [role=option]').all_inner_texts()==['【普通前綴】移動速度','【符文前綴】時空術師 · 移動速度與減益緩速（需鑲 烏特雷的星空）','【符文前綴】時空術師 · 衝刺移動速度（需鑲 烏特雷的星空）']
   p.press('#findGoal','Enter')
   assert p.locator('#family option:checked').inner_text()=='【普通前綴】移動速度'
   p.fill('#findGoal','火焰 抗性')

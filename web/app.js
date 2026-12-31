@@ -64,7 +64,7 @@ function planningContext(){
 function updateBudgetVisibility(){
  $('budgetFields').hidden=!budgetActive();$('preference').hidden=!budgetActive()
 }
-const rows=()=>allFamilies(current())
+const rows=()=>goalFamilies(current())
 function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
 function invalidate(){cancelPlanning();resetRepair();if(typeof resetComparisons==='function')resetComparisons();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
@@ -83,19 +83,24 @@ function loadItem(item){
  filterFamilies();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
 }
+function goalRuneNote(item,g){
+ const rune=!g.instill&&!g.stat&&!matches(item,g)&&runeForGoal(item,g.key)
+ return rune&&!hasSocketAugment(item,rune.id)?'（需鑲 '+rune.name+'）':''
+}
 function filterFamilies(){
  const select=$('family'),selected=select.value
  const groups=new Map()
  rows().forEach((f,n)=>{
   const side=sideName[f.side]
   if(!side)return
-  const category=(f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
-  const label='【'+category+'】'+f.title
+  const rune=f.socketCraft?runeForGoal(current(),f.key):null
+  const category=(rune?'符文':f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
+  const label='【'+category+'】'+f.title+(rune&&!hasSocketAugment(current(),rune.id)?'（需鑲 '+rune.name+'）':'')
   if(!groups.has(category))groups.set(category,[])
   groups.get(category).push(new Option(label,String(n)))
  })
  select.replaceChildren()
- for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴','液態情感前綴','液態情感後綴']){
+ for(const category of ['普通前綴','普通後綴','符文前綴','符文後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴','液態情感前綴','液態情感後綴']){
   if(!groups.has(category))continue
   const group=document.createElement('optgroup')
   group.label=category
@@ -218,7 +223,7 @@ function render(){
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
   [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
- $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
+ $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(g.instill?'滴注':g.stat?'數值':sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+esc(goalRuneNote(i,g))+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
  $('add').disabled=!rows()[$('family').value]
  drawInstillGoal()

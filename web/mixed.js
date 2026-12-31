@@ -17,7 +17,7 @@ function revealChance(rows,g){
 function fracturedBlocker(item,goals,need,available){
  const fixed=item.mods.filter(m=>m.fractured&&!goals.some(g=>matches({mods:[m]},g)))
  if(!fixed.length)return ''
- const families=allFamilies(item),room={},open=goals.filter(g=>!matches(item,g)).map(g=>({g,f:families.find(f=>f.key===g.key)})).filter(x=>x.f)
+ const families=goalFamilies(item),room={},open=goals.filter(g=>!matches(item,g)).map(g=>({g,f:families.find(f=>f.key===g.key)})).filter(x=>x.f)
  for(const side of ['prefix','suffix'])room[side]=Math.max(0,available[side]-item.mods.filter(m=>m.side===side&&(m.fractured||goals.some(g=>matches({mods:[m]},g)))).length)
  const free=open.filter(({f})=>!fixed.some(m=>m.id===f.id||modGroupConflict(m,f)))
  const reachable=goals.length-open.length+['prefix','suffix'].reduce((sum,side)=>sum+Math.min(room[side],free.filter(x=>x.f.side===side).length),0)
@@ -28,8 +28,9 @@ function fracturedBlocker(item,goals,need,available){
 const repeatedGroups=item=>item.mods.length-new Set(item.mods.map(m=>m.id)).size
 function searchStateKey(item,locked){
  const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,!!m.abyssMark,locked.indexOf(m),m.bloodPrep?.map(v=>[v.mod.key,v.p])]))
- return item.rarity+'|'+JSON.stringify(qualityState(item))+'|'+mods.sort().join('|')
+ return item.rarity+'|'+socketKey(item)+'|'+JSON.stringify(qualityState(item))+'|'+mods.sort().join('|')
 }
+const socketKey=item=>typeof socketStateKey==='function'?socketStateKey(item):''
 function searchHeap(progressFirst=false){
  const data=[]
  const less=(a,b)=>progressFirst&&a.remaining!==b.remaining?a.remaining<b.remaining:a.score<b.score||a.score===b.score&&a.remaining<b.remaining
@@ -47,16 +48,38 @@ function searchHeap(progressFirst=false){
  }}
 }
 
+// 卡詞：以褻瀆揭露的非目標詞補滿該側。實際留下哪個群組由玩家選擇，計算時只算佔用位置。
+function blockFill(i,side,ancient,goalIds){
+ if(count(i,side)!==rareCap(i,side)-1)return null
+ const groups=new Set(ribPool(i,side,ancient).map(r=>r.f.id)),wanted=[...groups].filter(id=>goalIds.has(id)).length
+ if(groups.size<=wanted||Math.min(3,groups.size)<=wanted)return null
+ return {...i,mods:[...i.mods,{id:'blocker',key:'blocker',side,value:0,desecrated:true,text:'暫留的'+sideName[side]+'卡位詞'}]}
+}
+// 同側仍有兩個以上空位時，挑出最常出現的非目標群組先佔住。
+function blockGroup(i,side,goalIds){
+ if(count(i,side)>rareCap(i,side)-2)return null
+ const shares=new Map()
+ for(const {f,p} of directed(i,0,side))if(!goalIds.has(f.id))shares.set(f.key,(shares.get(f.key)||0)+p)
+ const rows=ribPool(i,side),key=[...shares].sort((a,b)=>b[1]-a[1]).find(([key])=>rows.some(r=>r.f.key===key))?.[0]
+ if(!key)return null
+ const f=rows.find(r=>r.f.key===key).f
+ return {f,rows,share:shares.get(key),mod:{id:f.id,key:f.key,side,value:0,tier:Math.max(...f.tiers.map(t=>t.displayTier)),groups:f.groups,desecrated:true,text:f.title+'（暫留卡位）'}}
+}
+
 // 以成本下界優先展開裝備狀態，而非限制路線長度；保留成本、首次命中率及最低預算的較佳分支。
 function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
  const paths=[],missing=new Set(),queue=searchHeap(options.progressFirst),states=new Map()
  const cap=magicOnly(baseMap[start.base])?1:Math.max(rareCap(start,'prefix'),rareCap(start,'suffix'))
- const wanted=goals.map(g=>allFamilies(start).find(f=>f.key===g.key)).filter(Boolean)
+ const families=goalFamilies(start),familyOf=g=>families.find(f=>f.key===g.key)
+ const wanted=goals.map(familyOf).filter(Boolean)
+ // 目標需要的符文。未鑲嵌時由搜尋決定在哪一步鑲。
+ const runes=typeof plannedRunes==='function'?plannedRunes(start,goals):[],openable=runes.filter(id=>socketOption(start,id))
  const unreachable=goals.filter(g=>{
   if(matches(start,g))return false
   if(numericGoalBranches(start,[g],'sanctify',locked).some(b=>matches(b.item,g)))return false
   const f=wanted.find(f=>f.key===g.key)
-  if(!f)return true
+  if(!f||f.key.startsWith('aldur|'))return true
+  if(f.socketCraft&&!openable.includes(runeForGoal(start,g.key)?.id)&&!allFamilies(start).some(x=>x.key===f.key))return true
   const natural=f.tiers.some(t=>t.ilvlReq<=start.level&&t.weight>0&&(!g.tier||t.displayTier<=g.tier)&&(ranges(t)[0]?.[1]??0)>=g.min)
   if(f.blood)return !natural||start.mods.some(m=>m.fractured)||!bloodMarks(start,null,f).length
   if(f.abyss)return !natural||!supportsReveal(start)
@@ -66,6 +89,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
  if(need===goals.length&&!supportsReveal(start)&&wanted.some(f=>f.abyss&&!f.blood))return {paths,missing:[],truncated:false,expanded:0,reason:'此部位的褻瀆規則尚未核對，不能計算該專屬目標。'}
  const capacityGoal=goals.map(g=>essenceRulesFor(start).find(r=>r.capacitySide&&essenceFamily(start,r)?.key===g.key)).find(Boolean)
  const available=capacityGoal?{prefix:rareCap(start,'prefix')+Number(capacityGoal.capacitySide==='prefix'&&rareCap(start,'prefix')===2),suffix:rareCap(start,'suffix')+Number(capacityGoal.capacitySide==='suffix'&&rareCap(start,'suffix')===2)}:{prefix:magicOnly(baseMap[start.base])?1:rareCap(start,'prefix'),suffix:magicOnly(baseMap[start.base])?1:rareCap(start,'suffix')}
+ if(openable.includes('Serles_Triumph'))available.suffix++
  if(need>available.prefix+available.suffix||need===goals.length&&(new Set(wanted.map(f=>f.id)).size<wanted.length||['prefix','suffix'].some(side=>wanted.filter(f=>f.side===side).length>available[side])||wanted.filter(f=>f.blood).length>1||wanted.filter(f=>f.abyss&&!f.blood).length>1))return {paths,missing:[],truncated:false,expanded:0,reason:'目標超過此部位的詞綴容量或存在互斥工藝。'}
  const blocked=fracturedBlocker(start,goals,need,available)
  if(blocked)return {paths,missing:[],truncated:false,expanded:0,reason:blocked}
@@ -127,6 +151,10 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     if(f&&p)push({...i,rarity:2,mods:[...i.mods,{id:f.id,key:f.key,side:f.side,value:g.min,tier:g.tier}]},[homogenisingOmens[a],grades[k]+coins[a]],p,g.title+' · 相同種類',true)
    }
   }
+  for(const id of openable){
+   const option=!hasSocketAugment(i,id)&&socketOption(i,id)
+   if(option)push(option.apply(i),option.items,1,'鑲嵌 '+option.name+(option.replaced?'（取代並失去'+option.replaced+'）':''),id!=='Serles_Triumph')
+  }
   for(const prep of catalystPreparations(i,goals))push(prep.next,prep.items,1,prep.label,true)
   if(qualityState(i).amount&&qualityState(i).tag)for(let k=0;k<grades.length;k++)for(const side of [null,'prefix','suffix']){
    const rows=catalystRows(i,k,side)
@@ -153,7 +181,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    if(recovery!=null)push(next,items,hit,title+'；再未中用 '+cleanup.join('＋')+' 後重試',true,recovery,reroll,null,1,cleanup)
   }
   const bone=i.mods.find(m=>m.desecrated)
-  const families=allFamilies(i),goalIds=new Set(goals.map(g=>families.find(f=>f.key===g.key)?.id))
+  const goalIds=new Set(goals.map(g=>families.find(f=>f.key===g.key)?.id))
   const pendingFamilies=goals.filter(g=>!matches(i,g)).map(g=>({g,f:families.find(f=>f.key===g.key)})).filter(x=>x.f)
   const needsBlood=pendingFamilies.some(x=>x.f.blood)
   const abyssRule=essenceRulesFor(i).find(abyssEssence)
@@ -244,7 +272,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   if(bone&&!locked.includes(bone)&&!goals.some(g=>matches({mods:[bone]},g)))
    push({...i,mods:i.mods.filter(m=>m!==bone)},cleanup,1,'移除卡詞')
   if(i.rarity===2&&!i.mods.some(m=>m.fractured)){
-   const pending=goals.filter(g=>!matches(i,g)).map(g=>({g,f:allFamilies(i).find(f=>f.key===g.key)})).filter(x=>x.f&&(!x.f.abyss||x.f.blood))
+   const pending=goals.filter(g=>!matches(i,g)).map(g=>({g,f:familyOf(g)})).filter(x=>x.f&&(!x.f.abyss||x.f.blood))
    const junk=i.mods.filter(m=>!locked.includes(m)&&!goals.some(g=>matches({mods:[m]},g)))
    const choices=pending.flatMap(({g,f})=>junk.filter(m=>m.side===f.side).flatMap(mod=>(f.blood?bloodMarks(i,mod,f):forgeMarks(i,mod).filter(m=>m.grade!==4)).map(mark=>({...mark,g,f}))).filter(mark=>forgePreparation(i,[mark],locked)))
    function plan(marks){
@@ -276,7 +304,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
   }
   // 大幅提升之兆：兩次逐序抽選，第二次重新排除已占群組並檢查空位。
   if(i.rarity===2&&i.mods.length<=totalRareCap(i)-2&&need-goals.filter(g=>matches(i,g)).length===2){
-   const pending=goals.filter(g=>!matches(i,g)).map(g=>({g,f:allFamilies(i).find(f=>f.key===g.key)})).filter(x=>x.f&&!x.f.abyss)
+   const pending=goals.filter(g=>!matches(i,g)).map(g=>({g,f:familyOf(g)})).filter(x=>x.f&&!x.f.abyss)
    const addGoal=(item,{g,f})=>({...item,mods:[...item.mods,{id:f.id,key:f.key,side:f.side,tier:g.tier,value:g.min}]})
    for(let a=0;a<pending.length;a++)for(let b=a+1;b<pending.length;b++){
     const first=pending[a],second=pending[b]
@@ -302,7 +330,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    }
   }
   for(const g of goals){
-   const f=allFamilies(i).find(x=>x.key===g.key)
+   const f=familyOf(g)
    if(!f)continue
    if(f.blood)continue
    if(matches(i,g)){
@@ -441,12 +469,13 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
     revealRoute(add(2,true),items(f.side),ribPool(i,f.side,ancient),g,g.title)
     if(count(i,opposite(f.side))!==rareCap(i,opposite(f.side)))revealRoute(add(2,true),[material],ribPool(i,null,ancient),g,g.title+'（不限方向）')
     const s=opposite(f.side)
-    if(count(i,s)!==rareCap(i,s)-1||f.abyss)continue
-    // 卡滿另一側後，指定一個非目標群組作為暫用詞。
-    const rows=ribPool(i,s,ancient)
-    const blocker=rows.find(r=>!goals.some(t=>allFamilies(i).find(x=>x.key===t.key)?.id===r.f.id))?.f
-    if(blocker)revealRoute({...i,mods:[...i.mods,{...blocker,desecrated:true}]},items(s),rows,
-     {key:blocker.key,min:-Infinity},'卡位 '+blocker.title)
+    if(f.abyss)continue
+    // 卡滿另一側，崇高石就只會出在目標側。三個選項至少有一個不是目標群組時必定可行。
+    const filler=blockFill(i,s,ancient,goalIds)
+    if(filler)push(filler,items(s),1,'卡位：'+sideName[s]+'暫留任一非目標詞',true)
+    // 先佔住同側權重最高的群組，之後就不會再洗到。
+    const block=ancient?null:blockGroup(i,f.side,goalIds)
+    if(block)revealRoute({...i,mods:[...i.mods,block.mod]},items(f.side),block.rows,{key:block.f.key,min:-Infinity},'卡同組詞：暫留 '+block.f.title)
    }
   }
  }
@@ -495,7 +524,60 @@ function insertInstill(path,start,plan){
   label:plan.goal.title,title:plan.recipe.items.join('＋')+' '+plan.goal.title,before,after:mark(before),instill:plan.goal.instill}
  return [...path.slice(0,index),step,...path.slice(index).map(s=>({...s,before:mark(s.before),after:mark(s.after)}))]
 }
+// 阿德爾符文：先洗出其他元素的同階詞綴，達標後再鑲嵌轉化。
+function aldurRoutes(start,goals,need,locked,prices,budget,rebuild,limit=6){
+ const paths=[],missing=new Set(),reset=locked.length?null:rebuild
+ let truncated=false,expanded=0
+ for(const {option,goals:list} of aldurVariants(start,goals,limit)){
+  const absent=option.items.filter(name=>!priceOf(prices,name))
+  if(absent.length){absent.forEach(name=>missing.add(name));continue}
+  const cost=option.items.reduce((sum,name)=>sum+priceOf(prices,name),0)
+  if(cost>budget)continue
+  const finish=item=>({...option.apply(item),mods:item.mods.map(m=>{
+   const g=list.find(g=>g.becomes&&matches({mods:[m]},g))?.becomes
+   return g?{id:g.key,key:g.key,side:g.side,value:g.min,tier:g.tier,text:g.title+(g.min?' ≥ '+g.min:'')}:m
+  })})
+  const step=before=>({cost,p:1,empirical:true,recovery:null,recoveryItems:[],reroll:null,forge:null,recoverP:1,items:option.items,label:'鑲嵌 '+option.name+'，轉化為目標元素',title:option.name,before,after:finish(before)})
+  const add=path=>{
+   const full=[...path,step(path.at(-1)?.after||start)],stats=retryStats(full,budget,reset)
+   paths.push({path:full,...stats,score:stats.expected??full.reduce((sum,s)=>sum+s.cost,0),total:full.reduce((sum,s)=>sum+s.cost,0),p:full.reduce((p,s)=>p*s.p,1),reach:routeQuantities(full,reset).reach})
+  }
+  if(achieved(start,list,need)){add([]);continue}
+  const result=mixedSearch(start,list,need,locked,prices,budget-cost,rebuild,{stateLimit:4000})
+  result.missing.forEach(name=>missing.add(name));truncated||=result.truncated;expanded+=result.expanded
+  for(const route of result.paths.filter(r=>!r.path.some(s=>s.after.sanctified)).slice(0,20))add(route.path)
+ }
+ return {paths,missing:[...missing],truncated,expanded}
+}
+// 比較鑲與不鑲、以及一開始就鑲的成本。cost 含需要的符文，noCost 為路線自行決定時機的成本。
+function socketComparison(start,goals,need,locked,prices,rebuild,best){
+ if(typeof slotClassPools!=='function'||best?.expected==null)return []
+ const needed=plannedRunes(start,goals),reset=locked.length?null:rebuild
+ return slotClassPools(start).flatMap(pool=>{
+  const option=socketOption(start,pool.socket)
+  if(!option)return []
+  const socketed=option.apply(start),use=needed.includes(pool.socket)
+  if(use&&option.items.some(name=>!priceOf(prices,name)))return []
+  const cost=use?option.items.reduce((sum,name)=>sum+priceOf(prices,name),0):0
+  const costs=mixedSearch(socketed,goals,need,locked,prices,Infinity,rebuild).paths.slice(0,20).map(route=>
+   use?retryStats([{cost,p:1,recovery:null,recoverP:1,items:option.items},...route.path],Infinity,reset).expected:route.expected).filter(v=>v!=null)
+  if(!costs.length)return []
+  const at=best.path.findIndex(step=>step.items.includes(option.name))
+  return [{name:option.name,label:pool.label,needed:use,first:Math.min(...costs),best:best.expected,at,tiers:outcomes({...socketed,rarity:2,mods:[]},3).filter(row=>row.f.socketCraft).length}]
+ })
+}
 function routeSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
+ if(typeof aldurVariants!=='function'||options.plain)return affixSearch(start,goals,need,locked,prices,budget,rebuild,options)
+ const started=Date.now(),result=affixSearch(start,goals,need,locked,prices,budget,rebuild,options)
+ // 只有轉化才能取得的目標一定比較；一般元素目標在時間足夠時才加比兩組。
+ const required=goals.some(g=>g.key.startsWith('aldur|')&&!matches(start,g))
+ if(goals.some(g=>g.instill||g.stat)||!required&&Date.now()-started>4000)return result
+ const extra=aldurRoutes(start,goals,need,locked,prices,budget,rebuild,required?6:2)
+ if(!extra.paths.length)return {...result,...(required?{reason:'此目標需要鑲嵌阿德爾符文轉化。請核對插槽、符文行情，以及是否有其他元素的目標會一起被轉走。'}:{}),missing:[...new Set([...result.missing,...extra.missing])]}
+ const paths=[...result.paths,...extra.paths].sort((a,b)=>Number(a.expected==null)-Number(b.expected==null)||(a.expected??a.score)-(b.expected??b.score))
+ return {paths,missing:[...new Set([...result.missing,...extra.missing])],truncated:result.truncated||extra.truncated,expanded:result.expanded+extra.expanded}
+}
+function affixSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
  const plan=instillGoalPlan(start,goals,need,prices)
  if(!plan)return mixedSearch(start,goals,need,locked,prices,budget,rebuild,options)
  const paths=[],missing=new Set(plan.missing),reasons=[],reset=locked.length?null:rebuild

@@ -60,6 +60,8 @@ for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.
 const otherworldlyFamilies=i=>globalThis.EQUIPMENT?.[baseMap[i.base]]?.otherworldly||[]
 const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:(globalThis.EQUIPMENT?.[baseMap[i.base]]?.blood||[])
 const allFamilies=i=>[...naturalFamilies(i),...(typeof socketFamilies==='function'?[...socketFamilies(i),...i.mods.map(convertedFamily).filter(Boolean)]:[]),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
+// 含尚未鑲嵌的符文詞綴，只用來查詢目標，不代表目前就能洗出。
+const goalFamilies=i=>typeof slotClassPools!=='function'?allFamilies(i):[...allFamilies({...i,importingPools:slotClassPools(i).map(p=>p.socket)}),...betrayalFamilies(i)]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
  return list.map(x=>({...x,p:x.p/total}))
@@ -75,9 +77,9 @@ function ribPool(i,side,ancient=false,boosted=false,variant=null){
  const faction=factionOmens[variant]
  if(faction&&!['顎骨','鎖骨'].includes(partMaterials(i).bone))return []
  const floor=Math.max(ancient?40:0,boosted?Math.floor(i.level*.4):0)
- return normalize([...(variant?[]:pool(i,rareCap(i),floor)),...special]
+ return normalize(averageSocketRows([...(variant?[]:pool(i,rareCap(i),floor)),...special]
   .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i,f.side)&&(!faction||t.tags?.includes(faction))&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&(!boosted||t.ilvlReq>=Math.min(floor,Math.max(...f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0).map(t=>t.ilvlReq))))&&t.weight>0&&!i.mods.some(m=>modGroupConflict(m,f)))
-  .map(({f,t})=>({f,t,p:typeof classPoolsFor==='function'&&classPoolsFor(i).length?1:t.weight})))
+  .map(({f,t})=>({f,t,p:t.weight}))))
 }
 function desecrationBranches(i,side,ancient=false,variant=null){
  if(variant==='altered'){
