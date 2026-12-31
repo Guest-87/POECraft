@@ -138,6 +138,8 @@ const chaosAddedDamage=[
  [[[1,3],[3,5]],[[3,5],[7,11]],[[5,11],[13,19]],[[11,19],[23,29]],[[19,23],[31,37]],[[23,31],[41,53]],[[31,43],[59,71]],[[43,59],[73,97]],[[59,83],[101,131]],[[83,101],[137,157]]],
  [[[2,3],[5,7]],[[5,9],[11,17]],[[11,17],[19,29]],[[19,29],[31,41]],[[31,37],[43,53]],[[41,53],[59,79]],[[59,71],[83,107]],[[73,97],[113,149]],[[101,131],[151,197]],[[137,157],[199,239]]]
 ]
+// 權杖附加傷害由低到高九階，混合詞綴與穿透只有一階。文字與數值皆取自同一對照表。
+const chaosPresence=[[[1,2],[3,5]],[[3,5],[6,7]],[[6,7],[11,13]],[[8,11],[14,17]],[[12,13],[19,23]],[[14,17],[21,29]],[[17,19],[30,31]],[[20,23],[32,37]],[[24,29],[38,47]]]
 const convertedFamily=mod=>mod.converted?.family
 const familyTitle=f=>f.title||f.localizedTitle||(f.name||'').replace(/\{\d+\}/g,'#')
 function elementOf(family){
@@ -151,15 +153,22 @@ function elementEquivalent(item,family,tier,from,target){
  if(same)return {family:native,tier:same}
  if(target!=='混沌'||ailment)return null
  // 額外傷害與穿透的混沌版本數值相同；附加傷害另有對照表。其餘尺度不推算。
- let bounds
+ let bounds,wording=swapped
  if(title==='附加#至#'+from+'傷害'){
   const table=chaosScale(known.find(f=>familyTitle(f)==='附加#至#火焰傷害'))
   if(table&&family.tiers.length===table.length)bounds=t=>table[table.length-t.displayTier]
- }else if(/額外..傷害$|穿透.*抗性$/.test(title)&&!title.includes('至#'))bounds=ranges
+ }else if(/額外..傷害$|穿透.*抗性$/.test(title)&&!title.includes('至#')){
+  bounds=ranges
+  if(title.startsWith('以此武器造成的擊中會穿透'))wording='此武器的攻擊穿透#%的混沌抗性'
+ }else if(title.startsWith('處於你存在範圍中的友方造成#至#')&&family.tiers.length===chaosPresence.length){
+  bounds=t=>chaosPresence[chaosPresence.length-t.displayTier];wording='處於你存在範圍中的友方造成#至#附加攻擊混沌傷害'
+ }else if(/^(?:Fire|Cold|Lightning)DamagePercentagePrefix$/.test(family.id)&&family.tiers.length===1&&title.includes('\n')){
+  bounds=()=>[[86,99],[14,23]];wording='增加#%混沌傷害\n增加#%你所施加之異常狀態的幅度'
+ }
  if(!bounds)return null
- const template=placeholders(swapped)
- const made={id:aldurIds[from]===family.id?aldurIds[target]:family.id,key:'aldur|'+swapped,name:swapped,title:swapped,side:family.side,abyss:family.abyss,socketCraft:true,
-  tiers:family.tiers.map(t=>({ilvlReq:t.ilvlReq,displayTier:t.displayTier,valueRange:bounds(t),weight:0,template,statText:rangeText(template,bounds(t))}))}
+ const template=placeholders(wording),alias=wording!==swapped&&!title.includes('\n')?placeholders(swapped):undefined
+ const made={id:aldurIds[from]===family.id?aldurIds[target]:family.id,key:'aldur|'+wording,name:wording,title:wording,side:family.side,abyss:family.abyss,socketCraft:true,
+  tiers:family.tiers.map(t=>({ilvlReq:t.ilvlReq,displayTier:t.displayTier,valueRange:bounds(t),weight:0,template,alias,statText:rangeText(template,bounds(t))}))}
  return {family:made,tier:made.tiers.find(t=>t.displayTier===tier.displayTier)}
 }
 const placeholders=title=>{let n=0;return title.replace(/#/g,()=>'{'+n+++'}')}
@@ -188,6 +197,31 @@ function aldurConversion(item,socket){
    ...(match.family.key.startsWith('aldur|')?{converted:{family:match.family}}:{converted:undefined})}})
  }
  return {reason:'',changes}
+}
+// 匯入：裝備文字列出阿德爾符文時，補上已轉化的混沌詞綴，並容許同元素詞綴重複。
+function importedAldur(item,lines){
+ const rules=globalThis.SOCKETABLES?.pools?.[baseMap[item.base]]||{}
+ const clean=lines.map(line=>normalizeModText(line.replace(/^\{(?:rune|符文)\}\s*|\s*\((?:rune|符文)\)\s*$/gi,'')))
+ return Object.keys(aldurElements).filter(id=>rules[id]&&[rules[id].effect,rules[id].english].some(text=>text&&clean.includes(normalizeModText(text))))
+}
+function aldurImportFamilies(item){
+ if(!item.importingAldur?.includes('Betrayal_of_Aldur'))return []
+ const made=new Map()
+ for(const family of allFamilies(item)){
+  const from=elementOf(family)
+  if(!from||family.key.startsWith('aldur|'))continue
+  const match=family.tiers.length&&elementEquivalent(item,family,family.tiers[0],from,'混沌')
+  if(match&&match.family.key.startsWith('aldur|'))made.set(match.family.key,match.family)
+ }
+ return [...made.values()]
+}
+// 三種元素原本屬於不同群組，轉化後可並存；同組詞綴本來就不能重複者不在此列。
+function importGroupConflict(item,mod,candidate){
+ const merged=mod.id===candidate.id&&(item.importingAldur||[]).some(id=>{
+  const target=aldurElements[id]
+  return candidate.id===aldurIds[target]||ailmentElement[candidate.id]===target
+ })
+ return !merged&&modGroupConflict(mod,candidate)
 }
 function applyAldur(item,socket){
  const {reason,changes}=aldurConversion(item,socket)
