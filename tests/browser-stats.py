@@ -1,4 +1,4 @@
-"""使用建置產生的 web/data.js，檢查 DPS 與防禦目標的介面、各項規劃及重開還原。價格為測試用假設。"""
+"""使用建置產生的 web/data.js，檢查 DPS、防禦與偽屬性目標的介面、各項規劃及重開還原。價格為測試用假設。"""
 from playwright.sync_api import sync_playwright
 import functools,http.server,json,os,shutil,threading
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -24,13 +24,31 @@ with sync_playwright() as pw:
  def goal(stat,value):
   p.evaluate("tab('targets')") if p.locator('#targets').is_hidden() else None
   p.select_option('#statGoal',stat);p.fill('#statMin',str(value));p.click('#addStatGoal')
- # 武器列出三種 DPS，戒指沒有這項目標。
+ # 武器列出支援的偽屬性與三種 DPS；沒有支援項目的裝備不顯示。
  load("create('短弓',82)")
  p.evaluate("$('targets').hidden=false")
- assert p.locator('#statGoal option').all_inner_texts()==['總 DPS','物理 DPS','元素 DPS']
+ assert p.locator('#statGoal option').all_inner_texts()==['總敏捷','全能力（三種相加）','總 DPS','物理 DPS','元素 DPS']
+ p.select_option('#statGoal','pdps')
  assert '物理 DPS 13.1' in p.inner_text('#statNow'),p.inner_text('#statNow')
- load("create(Object.values(BASES.Rings)[0],82)")
+ load("create(BASES.Life_Flasks[0],82)")
  assert p.locator('#statGoalBox').is_hidden()
+ # 戒指：即時搜尋後加入總元素抗性，計入複合詞、固定詞綴與單詞，並可和單條詞綴合用。
+ load("parse('物品種類: 戒指\\n稀有度: 稀有\\n測試\\n金環\\n--------\\n物品等級: 82\\n--------\\n+9%全元素抗性 (固定)\\n--------\\n+100 最大生命\\n+30% 火焰抗性')")
+ p.evaluate("$('targets').hidden=false")
+ box=p.get_by_role('combobox',name='搜尋偽屬性')
+ box.click();shot('menu');box.fill('元素')
+ rows=p.locator('.search-options [role=option]').all_inner_texts()
+ assert set(rows)=={'總元素抗性','總抗性（元素與混沌）','全元素抗性（三種取最低）','元素抗性種類數'},rows
+ p.locator('.search-options [role=option]',has_text='總元素抗性').click()
+ assert '目前 總元素抗性 57%' in p.inner_text('#statNow'),p.inner_text('#statNow')
+ assert p.inner_text('#addStatGoal')=='＋ 新增偽屬性'
+ p.fill('#statMin','80');p.click('#addStatGoal');assert '○ 總元素抗性 ≥ 80' in p.inner_text('#goals')
+ p.evaluate("(()=>{const f=naturalFamilies(current()).find(f=>f.id==='IncreasedLife');goals.push({key:f.key,title:f.title,side:f.side,min:0,tier:3});need=2;render()})()")
+ shot('pseudo')
+ p.evaluate("tab('route')")
+ p.click('#calc');result=wait('#routeSteps');assert '保證 總元素抗性' in result,result[:500]
+ p.evaluate("saveSession()");p.reload()
+ assert p.evaluate("goals.map(g=>g.stat||g.key.split('|')[0])")==['elemental','IncreasedLife']
  # 防具目標換成詞綴組合後規劃，並說明成本偏高估。
  load("create('鐵鍛脛甲',82)")
  p.evaluate("$('targets').hidden=false")
