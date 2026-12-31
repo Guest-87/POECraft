@@ -2419,7 +2419,6 @@ globalThis.MARKET_PAGES = {
  "機會石": "Orb_of_Chance",
  "機會之兆": "Omen_of_Chance",
  "遠古之兆": "Omen_of_the_Ancients",
- "悉妮蔻拉的髮絲": "Hinekoras_Lock",
  "腐化之兆": "Omen_of_Corruption",
  "蛻變石": "Orb_of_Transmutation",
  "增幅石": "Orb_of_Augmentation",
