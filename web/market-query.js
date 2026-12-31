@@ -73,8 +73,8 @@ function tradeGoalFilters(item,goal,index){
  return null
 }
 const TRADE_STAT_FILTERS={dps:'dps',pdps:'pdps',edps:'edps',armour:'ar',evasion:'ev',shield:'es'}
-// atLeast 小於目標數時，任意達成該數量即符合。
-function buildTradeQuery({item,goals=[],scope='type',rarity='rare',atLeast=goals.length,minLevel=null},index){
+// atLeast 小於目標數時，任意達成該數量即符合。instant 只找可立即購買的掛單。
+function buildTradeQuery({item,goals=[],scope='type',rarity='rare',atLeast=goals.length,minLevel=null,instant=false},index){
  const slug=baseMap[item.base],category=tradeCategory(slug)
  if(!Object.hasOwn(TRADE_SCOPES,scope))throw new MarketQueryError('bad','請選擇同基底或同類型。')
  if(scope==='type'&&!category)throw new MarketQueryError('bad','這個部位無法用同類型查詢，請改用同基底。')
@@ -95,7 +95,7 @@ function buildTradeQuery({item,goals=[],scope='type',rarity='rare',atLeast=goals
  if(atLeast>=goals.length)stats.push({type:'and',filters:mapped.flat()})
  // 任選數量時每個目標只取第一條，查不到條件的目標視為可能已符合。
  else stats.push({type:'count',value:{min:Math.max(0,atLeast-unmapped.length)},filters:mapped.map(rows=>rows[0])})
- return {query:{query:{status:{option:'available'},...(scope==='base'?{type:item.base}:{}),stats:stats.filter(s=>s.filters.length).concat(stats.some(s=>s.filters.length)?[]:[{type:'and',filters:[]}]),filters},sort:{price:'asc'}},unmapped}
+ return {query:{query:{status:{option:instant?'securable':'available'},...(scope==='base'?{type:item.base}:{}),stats:stats.filter(s=>s.filters.length).concat(stats.some(s=>s.filters.length)?[]:[{type:'and',filters:[]}]),filters},sort:{price:'asc'}},unmapped}
 }
 
 const tradeNumbers=text=>[...text.matchAll(/\d+(?:\.\d+)?/g)].map(m=>+m[0])

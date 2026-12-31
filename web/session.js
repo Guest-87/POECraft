@@ -15,7 +15,7 @@ function compactHistory(items,locks,steps,limit=SESSION_STEPS){
 }
 function sessionSnapshot(){
  const kept=compactHistory(historyItems,historyItems.map((item,n)=>(historyLocks[n]||[]).map(m=>item.mods.indexOf(m)).filter(k=>k>=0)),log.map(entry=>[entry].flat().map(k=>names[k])))
- return {version:1,...kept,goals,need,fields:Object.fromEntries(sessionFields.map(id=>[id,$(id).value])),salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
+ return {version:1,...kept,goals,need,fields:Object.fromEntries(sessionFields.map(id=>[id,$(id).value])),quoted:Object.fromEntries(marketQuotes),salvage:{scope:repairEstimateScope,rows:[...repairEstimates]}}
 }
 function saveSession(){
  clearTimeout(sessionTimer);sessionTimer=null
@@ -45,6 +45,7 @@ function restoreSession(){
   need=Math.max(1,Math.min(saved.need||1,goals.length))
   $('rebuild').dataset.step=log.length
   for(const id of sessionFields)if(typeof saved.fields?.[id]==='string')$(id).value=saved.fields[id]
+  restoreQuotes(saved.quoted)
   if(Array.isArray(saved.salvage?.rows)){repairEstimateScope=saved.salvage.scope;repairEstimates=new Map(saved.salvage.rows)}
   render()
  }catch(error){loadItem(before);throw error}

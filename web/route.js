@@ -149,7 +149,7 @@ async function showRoutePlan(){
  }
  select(result.paths,routeRebuild,context.priced?'成本優先':'用量優先')
  if(!routeCandidates.length){
-  if(routeImpractical){box.innerHTML='<p class="warn">'+esc(routeImpracticalText())+'可降低目標、改用物等較高的底材，或在「基底成本與成品售價」提高上限。</p>'+routeItemCard(i,'起始裝備');return}
+  if(routeImpractical){box.innerHTML='<p class="warn">'+esc(routeImpracticalText())+'可降低目標、改用物等較高的底材，或在「價格設定」提高上限。</p>'+routeItemCard(i,'起始裝備');return}
   box.innerHTML='<p class="warn">'+esc(result.reason||'目前搜尋未找到能達成全部指定目標的路線。')+'</p>'+routeItemCard(i,'起始裝備')+
    (context.enabled&&routeExclusions.length?'<p>缺少行情：'+esc(routeExclusions.join('、'))+'</p>':'')+(routeTruncated?'<p>候選狀態搜尋已達上限。</p>':'')
   return

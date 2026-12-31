@@ -162,7 +162,7 @@ async function buildGuide(goals,need){
  if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart&&!locked.length?'請換底重做。':'保留原裝備，不能重試。'),true)
  if(!done){
   note('依裝備狀態搜尋，不限制成功步驟數，安全清除錯詞可在原裝備各步重試。'+(result.truncated?'部分候選達到搜尋或驗算上限。':'')+(context.priced?'':'依期望通貨用量比較。')+(rebuild==null?'其他失敗即停。':'其他失敗換底。'))
-  if(context.needsBase)say('未填換底費用，以下只計算單輪，不含換底重做。請在「基底成本與成品售價」填寫，確定免費才填 0。',true)
+  if(context.needsBase)say('未填換底費用，以下只計算單輪，不含換底重做。請在「價格設定」填寫，確定免費才填 0。',true)
   for(const empirical of [false,true]){
    const quoted=known?.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)||[]
    const candidates=quoted.length?quoted:result.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)

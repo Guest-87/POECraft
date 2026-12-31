@@ -33,7 +33,7 @@ with sync_playwright() as pw:
  assert '請填寫換底費用' in route() and p.locator('.route-choice').count()==0
  if os.environ.get('SHOT'): p.screenshot(path=os.environ['SHOT']+'-ask.png')
  p.click('#routeSteps [data-ask-base]')
- assert p.evaluate("document.activeElement.id")=='rebuild'
+ assert p.evaluate("document.activeElement.id")=='swapBasePrice'
  # 確認免費時，過多次操作的路線不列入建議。
  p.fill('#rebuild','0');p.fill('#maxOperations','500')
  result=route()
@@ -42,7 +42,7 @@ with sync_playwright() as pw:
  p.fill('#maxOperations','2000');p.fill('#rebuild','0.05');result=route()
  assert p.locator('.route-choice').count()>0 and p.evaluate('routeCandidates.every(r=>r.usage.operations<=2000)')
  if os.environ.get('SHOT'): p.screenshot(path=os.environ['SHOT']+'-route.png')
- # 白底可沿用「同基底白底價」。
+ # 白底可沿用「白底價」。
  p.fill('#rebuild','');p.evaluate("$('swapBasePrice').value='0.07'")
  assert p.evaluate('planningContext().rebuildD')==0.07
 

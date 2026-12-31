@@ -59,16 +59,17 @@ function valuationText(value){
  return '估計 '+divineMoney(value.price)+'（'+basis+'） · '+range+(value.basis==='same'?'':unknown)
 }
 
-let swapResult=null
+let swapResult=null,tradeScope='type'
 // 掛單或換購設定改變時，兩種比較都要重算。
 function resetComparisons(){resetSwap();if(typeof resetDeal==='function')resetDeal()}
 function resetSwap(){swapResult=null;$('swapResults').replaceChildren()}
 function marketError(error){$('marketError').textContent=error?.message||''}
 function renderMarket(){
  const item=current(),rows=readListings(),now=Date.now()
- $('marketSaleSearch').textContent=marketSearchText(item,affixGoals(),true)
- $('marketBuySearch').textContent=marketSearchText(item,affixGoals(),false)
- $('marketSaleValue').textContent=affixGoals().length?valuationText(currentValuation(item)):'請先新增目標詞綴。'
+ $('marketSaleSearch').textContent=marketSearchText(item,affixGoals(),true,tradeScope)
+ $('marketBuySearch').textContent=marketSearchText(item,affixGoals(),false,tradeScope)
+ const hit=affixGoals().some(g=>matches(item,g))
+ $('marketSaleValue').textContent=hit?valuationText(currentValuation(item)):$('swapCurrentSaleNote').textContent||'沒有已達標的目標詞綴，查市集時改以相似裝備估價。'
  $('marketList').replaceChildren(...rows.map(row=>{
   const line=document.createElement('li'),remove=document.createElement('button')
   line.textContent=row.item.base+' · 物等 '+row.item.level+' · '+(row.item.mods.map(m=>m.text).join('、')||'無詞綴')+' · 掛價 '+row.amount+' '+row.currency+
@@ -128,7 +129,7 @@ function renderSwap(){
   '<p>換購淨追加成本 <b>'+divineMoney(r.swapCost)+'</b>　＝　購入及續作 '+divineMoney(r.restart)+' − 目前裝備售價 '+(sale==null?'未知（以 0 計）':divineMoney(sale))+'</p>'+
   '<p>'+(r.best.finished?'成品':r.best.label?'白底':'半成品')+'購買價 '+divineMoney(r.best.price)+'　·　'+(r.repair?(r.exceedsPurchase?'補救費已超過購買價':'補救費未超過購買價'):'')+'</p>'+
   (r.repair&&r.verdict!=='swap'?'<p>目前裝備淨售價高於 '+divineMoney(r.breakEvenSale)+' 時，換購較划算。</p>':'')+
-  (prior!=null||original!=null?'<p>既有投入 '+formatDivineCost((prior||0)+(original||0))+' 只供參考，不影響建議。</p>':''):'<p>請貼上同部位掛單，或填寫白底價格。</p>')+'</div>'+
+  (prior!=null||original!=null?'<p>既有投入 '+formatDivineCost((prior||0)+(original||0))+' 只供參考，不影響建議。</p>':''):'<p>請在價格設定查市集，或填寫白底價。</p>')+'</div>'+
   comboText(r.statLabel)+'<p>目前裝備估價　'+esc(valuation)+'</p>'+(instill?'<p>'+(instill.done?'目前裝備已完成滴注，換購另計重新滴注 ':'兩邊都已計入最後滴注 ')+divineMoney(instill.cost)+'。</p>':'')+(r.saleIgnored?'<p class="warn">失敗品估價高於重新取得及製作的成本，會形成不合理的轉售獲利。後續失敗品改以 0 計算。</p>':'')+
   r.sources.map(s=>'<div class="card swap-source"><b>'+esc(sourceName(s))+'</b><p>'+(s.failed?esc(s.reason||'找不到已報價的達標路線'):'購入 '+divineMoney(s.price)+' ＋ 續作 '+divineMoney(s.craft)+' ＝ '+divineMoney(s.total)+(s.finished?'':'　·　單件達標率 '+pct(s.chance)+(s.action?'　·　第一步 '+esc(s.action.join(' ＋ ')||'重鑄台'):'')))+'</p>'+
    '<small>'+esc((s.source||'手動輸入')+(s.seller?' · '+s.seller:'')+(s.listedAt?' · '+marketTime(s.listedAt):'')+(s.converged===false&&!s.failed?' · 搜尋未收斂，估計最低 '+divineMoney(s.estimate):''))+'</small></div>').join('')+
@@ -142,7 +143,7 @@ $('swapRun').onclick=safe(async()=>{
  if(!goals.length)return note('請先新增目標詞綴。')
  if(achieved(item,goals,need))return note('目前裝備已達標。')
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
- for(const id of ['swapBasePrice','swapCurrentSale','swapDiscount'])if(!$(id).validity.valid)return note('請核對換購設定的數值。')
+ for(const id of ['swapBasePrice','swapCurrentSale','swapDiscount'])if(!$(id).validity.valid)return note('請核對價格設定的數值。')
  const plan=instillGoalPlan(item,goals,need,context.actual),wanted=plan?plan.affixes:goals,wantedCount=plan?plan.withNeed:need
  if(plan&&!plan.done&&!plan.recipe)return note('滴注缺少行情：'+plan.missing.join('、'))
  if(!wanted.length||achieved(item,wanted,wantedCount))return note('詞綴已達標，只需完成滴注，不必換購。')
@@ -158,9 +159,9 @@ $('swapRun').onclick=safe(async()=>{
  const base=optionalDivineInput('swapBasePrice'),sources=found.rows
  if(base!=null&&!locked.length)sources.push({id:'base',label:'白底重做 · '+item.base,item:create(item.base,item.level),price:base*prices[6],finished:false})
  const scope=item
- const result=await runPlanning('swap',{...planningPayload(context),goals:wanted,need:wantedCount,item,sources,instill,currentSale:sale,valuations:valuationQuery(quotes)},'正在比較補救與換購…')
+ const result=await runPlanning('swap',{...planningPayload(context),goals:wanted,need:wantedCount,item,sources,instill,currentSale:sale,valuations:valuationQuery(quotes)},'正在比較繼續修與買半成品…')
  if(!result||plannerMode!=='route'||current()!==scope)return
  if(result.statReason)return note(result.statReason)
- swapResult={result,sale,skipped:found.skipped,instill,valuation:manual!=null?'手動輸入 '+formatDivineCost(manual):valuationText(value)}
+ swapResult={result,sale,skipped:found.skipped,instill,valuation:manual!=null?priceOrigin('swapCurrentSale')+' '+formatDivineCost(manual):valuationText(value)}
  renderSwap()
 })
