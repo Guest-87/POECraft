@@ -37,6 +37,30 @@ with sync_playwright() as pw:
  p.click('#openCustomBase');box=p.locator('#customBaseDialog input[aria-label="搜尋基底"]');box.click();p.keyboard.type('赤紅項鍊');p.keyboard.press('Enter')
  assert p.is_hidden('#customSocketLabel') and not p.locator('#customAugments label').count()
  p.locator('#customBaseDialog .close').click()
+ # 部位專屬工藝：每個部位只出現適用的列與通貨。
+ view=lambda slug,extra='':p.evaluate('''([slug,extra])=>{
+  const base=BASES[slug].find(b=>!create(b,82).block)||BASES[slug][0]
+  loadItem(Object.assign({...create(base,82),rarity:magicOnly(slug)?1:2},extra?eval('('+extra+')')(base):{}))
+  return {rows:[...$('craftRows').children].map(b=>b.dataset.section),tiles:[...$('tools').children].map(b=>b.dataset.material||'#'+b.dataset.action),
+   title:$('craftRows').querySelector('[data-section=liquid]')?.textContent||''}}''',[slug,extra])
+ armour=['omen','essence','socket','quality']
+ for slug,rows in {'Boots_str':armour,'Body_Armours_int':armour,'Bows':armour,'Wands':armour,'Tower_Shields':armour,'Foci':armour[:3],
+  'Rings':['omen','essence','quality'],'Amulets':['omen','essence','liquid','quality'],'Belts':['omen','essence'],'Quivers':['omen','essence'],
+  'Ruby':['omen','liquid','quality'],'Time-Lost_Diamond':['omen','liquid','quality'],'Life_Flasks':['omen','quality'],'Charms':['omen'],'Historic_Jewels':['omen']}.items():
+  assert view(slug)['rows']==rows,(slug,view(slug)['rows'])
+ assert view('Amulets')['title'].startswith('滴注') and view('Ruby')['title'].startswith('液態情感')
+ assert p.is_hidden('#baseSocketLabel')
+ flask=view('Life_Flasks')['tiles'];assert not {'#2','#3','#5','煉金石','機會石'}&set(flask) and {'#1','#4'}<=set(flask)
+ # 戒指已有插槽時才顯示插槽列與萃取石。
+ assert 'socket' in view('Rings',"()=>({sockets:[null]})")['rows']
+ corrupted="()=>({corrupted:true,block:'已汙染',extra:['已汙染']})"
+ ring,boots=view('Rings',corrupted),view('Boots_str',corrupted)
+ assert {'瓦爾虹吸器','卡瑪薩奉獻寶珠'}<=set(ring['tiles']) and '萃取石' not in ring['tiles']
+ assert '萃取石' in boots['tiles'] and '瓦爾虹吸器' not in boots['tiles']
+ # 部位可用但狀態不能用：保留顯示並說明原因。
+ assert boots['rows']==armour
+ p.click('#craftRows [data-section=quality]');assert '已汙染' in p.inner_text('#pickList') and not p.locator('#pickList button:enabled').count()
+ if os.environ.get('SHOT'):p.keyboard.press('Escape');view('Rings');p.screenshot(path=os.environ['SHOT'])
  assert not errors,errors
  b.close()
-print('PASS socket counts')
+print('PASS socket counts and slot-specific crafts')

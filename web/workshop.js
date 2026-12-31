@@ -10,7 +10,25 @@ const runeList=[
 const socketNames=['巧匠石',...new Set(globalThis.SOCKETABLES?Object.values(SOCKETABLES.items).map(r=>r.name):runeList.map(r=>r.name))]
 const sections={omen:'預兆',essence:'精髓',liquid:'液態情感',socket:'插槽',quality:'品質'}
 const extraCraftNames=[...qualityMaterials,...finishingOmens,'煉金石',...Object.values(homogenisingOmens),...Object.values(alchemyOmens),'瓦爾寶珠','腐化之兆','削切之兆','破碎的肋骨',...['顎骨','鎖骨'].flatMap(b=>['破碎的','保存良好的','古老的'].map(p=>p+b)),'保存良好的顱骨','科馬凱的血瓶','瑞瑟瓦的血瓶','瑟薇拉的血瓶',...vaalCraftNames,chanceOrb,...Object.values(chanceOmens),foresightLock]
+// 依部位決定顯示哪些工藝，不合部位的整項隱藏。部位可用、只是目前狀態不能用的仍顯示並註明原因。
+function partCrafts(i){
+ const slug=baseMap[i.base]||'',historic=slug==='Historic_Jewels'
+ const instill=slug==='Amulets'||isRavenTouched(i)
+ return {
+  rare:!magicOnly(slug),
+  alchemy:!magicOnly(slug)&&!historic,
+  essence:!historic&&essenceRulesFor(i).some(r=>!r.liquid),
+  liquid:instill||jewelPool(slug),instill,
+  // 戒指、項鍊等部位平常沒有插槽，裝備上已有插槽時才顯示。
+  socket:baseSocketLimit(i.base)>0||!!i.jewelSocket||socketSlots(i)?.length!==0,
+  quality:!!qualityMaterial(i),
+  enchant:(globalThis.EQUIPMENT?.[slug]?.corruptions||[]).length>0,
+  siphon:/^(Rings|Amulets|Belts)$/.test(slug)
+ }
+}
+const rareCoins=[2,3,5]
 function craftTiles(i,c){
+ const fits=partCrafts(i)
  const tile=(kind,name,disabled,title)=>'<button data-section="'+kind+'" data-material="'+esc(name)+'" '+(disabled?'disabled':'')+' title="'+esc(title||name)+'" class="'+(c?.kind===kind&&c.name===name?'active':'')+'">'+craftIcon(kind,name)+esc(name)+'</button>'
  const bones=partBones(i).map(name=>{
   const rows=boneChoices(i).filter(x=>x.name===name)
@@ -26,11 +44,12 @@ function craftTiles(i,c){
   return tile('blood',name,!rows.some(x=>!x.reason),rows[0]?.reason||'需要可標記的詞綴及已支援的詞池')
  })
  const vaal=corruptionChoices(i)
+ const after=vaalChoices(i).filter(c=>c.name===extractionOrb?fits.socket:c.name===siphoner?fits.siphon:fits.enchant)
  const div=finishingChoices(i)
  const alchemy=alchemyReason(i)
- return [tile('alchemy','煉金石',!!alchemy,alchemy),...bones,...blood,tile('finishing','神聖石',!div.some(c=>!c.reason),div[0]?.reason),tile('corruption','瓦爾寶珠',!vaal.some(c=>!c.reason),vaal[0]?.reason||'最後工藝 · 系統抽選結果'),
-  ...(i.corrupted?vaalChoices(i):vaalChoices(i).filter(c=>c.name===extractionOrb&&!c.reason)).map(c=>tile('vaal',c.name,!!c.reason,c.reason)),
-  ...(i.rarity===0?[tile('chance',chanceOrb,!!chanceChoices(i)[0].reason,chanceChoices(i)[0].reason)]:[]),
+ return [...(fits.alchemy?[tile('alchemy','煉金石',!!alchemy,alchemy)]:[]),...bones,...blood,tile('finishing','神聖石',!div.some(c=>!c.reason),div[0]?.reason),tile('corruption','瓦爾寶珠',!vaal.some(c=>!c.reason),vaal[0]?.reason||'最後工藝 · 系統抽選結果'),
+  ...(i.corrupted?after:after.filter(c=>c.name===extractionOrb&&!c.reason)).map(c=>tile('vaal',c.name,!!c.reason,c.reason)),
+  ...(i.rarity===0&&fits.alchemy?[tile('chance',chanceOrb,!!chanceChoices(i)[0].reason,chanceChoices(i)[0].reason)]:[]),
   tile('foresight',foresightLock,!!foresightChoice(i).reason,foresightChoice(i).reason)].join('')
 }
 const sides=['prefix','suffix']
@@ -165,7 +184,7 @@ function qualityChoices(i){
  const material=qualityMaterial(i),names=material==='catalyst'?catalystTypes.map(c=>c.name):material==='refined'?catalystTypes.map(c=>'精製'+c.name):material?[material]:[]
  const q=qualityState(i),{gain,infuserGain,corrupt}=qualityAssumptions,plan=(name,to,g,from=q.amount)=>({name,from,to,gain:g})
  const choice=(name,ok,plan,run)=>({kind:'quality',name,effect:'依每次增量假設提高品質',group:'品質工藝',items:[name],plan,
-  reason:ok?'':'已達上限或裝備不適用',hint:'每次增量隨物品等級變化，未公布完整數值，請在右側填入實際看到的增量。',run})
+  reason:ok?'':i.block||'已達上限或裝備不適用',hint:'每次增量隨物品等級變化，未公布完整數值，請在右側填入實際看到的增量。',run})
  const normal=names.map(name=>{
   const next=qualityChange(i,name,gain),type=catalystTypes.find(c=>name.endsWith(c.name))
   return choice(name,next,plan(name,qualityLimit(i),gain,type&&q.tag!==type.tag?0:q.amount),()=>next)
@@ -505,14 +524,16 @@ function drawCorruptionOdds(c){
  refresh()
 }
 function drawWorkshop(c){
- const i=current(),slot=socketState(i)
+ const i=current(),slot=socketState(i),fits=partCrafts(i)
+ if(!fits.rare)for(const n of rareCoins)$('tools').querySelector('[data-action="'+n+'"]')?.remove()
  $('tools').insertAdjacentHTML('beforeend',craftTiles(i,c))
  const hints={
   omen:c?.kind==='chance'?(c.mode?chanceOmens[c.mode]:'可搭配機會石預兆'):c?.kind==='alchemy'?(c.side?alchemyOmens[c.side]:'可搭配煉金預兆'):c?.kind==='corruption'?(c.withOmen?'腐化之兆':'可搭配腐化之兆'):c?.kind==='finishing'?(c.mode==='divine'?'可搭配神聖石預兆':c.items[0]):c?.kind==='essence'&&c.side?crystalOmens[c.side]:c?.kind==='bone'&&(c.open||c.putrefaction)?(c.items.length>1?c.items.slice(0,-1).join(' ＋ '):'可選擇深淵預兆'):
    c?.kind==='essence'?'依精髓選擇搭配':action>=2?'選擇'+coins[action]+'的預兆':'目前通貨沒有搭配預兆',
-  essence:'選擇精髓與保證詞綴',liquid:baseMap[i.base]==='Amulets'||isRavenTouched(i)?'選擇項鍊滴注核心天賦':'選擇珠寶專屬工藝',quality:qualityState(i).amount+'% · 選擇品質工藝',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
+  essence:'選擇精髓與保證詞綴',liquid:fits.instill?'使用液態情感選擇核心天賦':'選擇珠寶專屬工藝',quality:qualityState(i).amount+'% · 選擇品質工藝',socket:{none:'先用巧匠石新增插槽',empty:'選擇符文',filled:'已鑲嵌符文',unknown:'匯入狀態待確認'}[slot],
   blood:'選擇後綴並重鑄',bone:'選擇肋骨與揭露方向'}
- $('craftRows').innerHTML=Object.entries(sections).map(([k,title])=>{
+ $('craftRows').innerHTML=Object.entries(sections).filter(([k])=>k==='omen'||fits[k]).map(([k,title])=>{
+  if(k==='liquid'&&fits.instill)title='滴注'
   const active=c?.kind===k||k==='omen'&&(c?.kind==='alchemy'&&c.side||c?.kind==='finishing'&&c.mode!=='divine'||c?.kind==='corruption'&&c.withOmen||c?.kind==='chance'&&c.mode)
   const value=active?(k==='omen'?c.items.slice(0,-1).join(' ＋ '):k==='blood'?c.effect:c.name):hints[k]
   return '<button data-section="'+k+'" '+(pendingForgeMarks(i).length?'disabled ':'')+'class="'+(active?'active':'')+'" aria-controls="pickPanel">'+craftIcon(k,active?c.items[0]:undefined)+title+'<span>'+esc(value)+'</span>⌄</button>'

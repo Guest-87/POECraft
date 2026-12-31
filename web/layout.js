@@ -24,7 +24,7 @@ $('baseQualityType').replaceChildren(...catalystTypes.map(c=>new Option(c.label,
 function filterBases(){
  refreshBaseSockets()
  const base={base:selectedBase,mods:[],extra:[]},kind=qualityMaterial(base)
- $('baseQuality').max=qualityLimit(base);$('baseQuality').disabled=!kind
+ $('baseQuality').max=qualityLimit(base);$('baseQualityLabel').hidden=!kind
  if(+$('baseQuality').value>+$('baseQuality').max)$('baseQuality').value=$('baseQuality').max
  $('baseQualityTypeLabel').hidden=!['catalyst','refined'].includes(kind)
  const terms=searchTerms($('lookup')),type=$('defence').value,part=$('part').value
