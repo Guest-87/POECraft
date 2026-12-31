@@ -1,6 +1,6 @@
 'use strict'
 // 武器 DPS 與防具總防禦。算式與 Path of Building PoE2 相同：
-// 傷害 =（基底 + 附加）×（1 + 增加物理傷害）×（1 + 品質），攻擊速度取小數兩位；防禦同理。
+// 傷害 =（基底 + 附加）×（1 + 增加物理傷害）×（1 + 品質）；防禦同理。攻擊速度見 attackSpeed。
 // 不含暴擊、額外獲得傷害與角色本身的加成。
 const STAT_LABELS={dps:'總 DPS',pdps:'物理 DPS',edps:'元素 DPS',defence:'總防禦',armour:'護甲',evasion:'閃避值',shield:'能量護盾'}
 const WEAPON_STATS=['dps','pdps','edps'],DEFENCE_STATS=['defence','armour','evasion','shield']
@@ -85,10 +85,12 @@ function fixedStats(item){
 }
 const statNumber=x=>Number(x.toFixed(5))
 const roundStat=x=>Math.floor(x+.5+1e-9)
+// 遊戲以整數毫秒計算攻擊時間，不足一毫秒捨去，再換算成小數兩位的每秒次數。以台服市集的 50 把武器核對。
+const attackSpeed=(speed,increased)=>roundStat(1e5/Math.floor(Math.round(1e3/speed)/(1+increased/100)+1e-9))/100
 function statTotals(base,sum,quality){
  const q=1+quality/100
  if(base.d){
-  const speed=Math.floor(base.s*(1+sum[11]/100)*100+.5+1e-9)/100
+  const speed=attackSpeed(base.s,sum[11])
   const hit=[0,1,2,3,4].map(n=>[0,1].reduce((total,end)=>{const value=(base.d[n]?.[end]||0)+sum[n*2+end];return total+roundStat(n?value:value*(1+sum[10]/100)*q)},0)/2*speed)
   return {pdps:hit[0],edps:hit[1]+hit[2]+hit[3],dps:hit.reduce((a,b)=>a+b,0),speed}
  }
@@ -103,6 +105,8 @@ function itemStats(item){
  return base&&statTotals(base,sumStats([fixedStats(item),...item.mods.map(m=>modStats(item,m))]),qualityState(item).amount||0)
 }
 const itemStat=(item,stat)=>item.base?itemStats(item)?.[stat]??null:null
+// 品質只提高物理傷害與防禦。
+const qualityStat=goal=>!!goal.stat&&goal.stat!=='edps'
 const statGoal=(stat,min)=>({key:'stat|'+stat,stat,title:STAT_LABELS[stat],side:'stat',min,tier:0})
 // 掛單比較用：這條詞綴是否影響指定數值。
 function affectsStat(item,mod,stat){
