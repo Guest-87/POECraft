@@ -498,16 +498,18 @@ function routeQuantities(path,rebuild){
  const complete=reach===1||Number.isFinite(rebuild)&&rebuild>=0
  const scale=complete?1/reach:1
  const totals=new Map()
+ let operations=0
  const steps=stages.map(({step,attempts,arrivals})=>{
   const usage=new Map(),add=(items,count)=>{if(count>0)for(const name of items||[])usage.set(name,(usage.get(name)||0)+count)}
   attempts*=scale;arrivals*=scale
   add(step.items,attempts)
+  operations+=attempts*(1+(step.reroll?1-step.reroll.firstP:0)+(step.recovery!=null&&step.recoveryItems?.length?1-step.p:0))
   if(step.reroll)add(step.reroll.items||[echo],attempts*(1-step.reroll.firstP))
   if(step.recovery!=null)add(step.recoveryItems,attempts*(1-step.p))
   for(const [name,count] of usage)totals.set(name,(totals.get(name)||0)+count)
   return {attempts,retries:Math.max(0,attempts-arrivals),usage:[...usage]}
  })
- return {steps,totals:[...totals],complete,reach,rebuilds:complete&&Number.isFinite(rebuild)?Math.max(0,(1-reach)/reach):0}
+ return {steps,totals:[...totals],operations,complete,reach,rebuilds:complete&&Number.isFinite(rebuild)?Math.max(0,(1-reach)/reach):0}
 }
 const catalystTypes=[
  ['血肉催化劑','life','生命'],['神經催化劑','mana','魔力'],['甲殼催化劑','defences','護甲／閃避／能量護盾'],

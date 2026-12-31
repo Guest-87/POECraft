@@ -6,6 +6,7 @@ let routeExclusions=[]
 let routeTruncated=false
 let routeRebuild=null
 let routeContext=null
+let routeImpractical=null
 
 function routeItemCard(item,title,comparison=null){
  const families=allFamilies(item)
@@ -36,7 +37,7 @@ function resetRepair(){
  $('repairResults').oninput=null
 }
 function resetRouteView(){
- routeCandidates=[];selectedRoute=0;routeExclusions=[];routeTruncated=false;routeRebuild=null;routeContext=null
+ routeCandidates=[];selectedRoute=0;routeExclusions=[];routeTruncated=false;routeRebuild=null;routeContext=null;routeImpractical=null
  const box=$('routeSteps')
  box.replaceChildren()
  if(plannerMode==='route'&&historyItems.length){
@@ -44,6 +45,9 @@ function resetRouteView(){
  }
 }
 
+function routeImpracticalText(){
+ return routeImpractical.count+' 條路線平均至少需要 '+formatQuantity(Math.round(routeImpractical.least))+' 次操作，超過上限 '+formatQuantity(routeContext.maxOperations)+' 次，未列入建議。'
+}
 function routeMetric(value){return Number.isFinite(value)?pct(value):'未能估計'}
 function routeCost(route){
  const usage=route.usage||routeQuantities(route.path,routeRebuild)
@@ -95,7 +99,7 @@ function renderRoutePlan(){
   const amount=routeCost(route)
   return '<button class="route-choice'+(index===selectedRoute?' active':'')+'" data-route-choice="'+index+'" aria-pressed="'+(index===selectedRoute)+'"><b>方案 '+(index+1)+' · '+(empirical?'經驗估計':'已建模')+' · '+esc(route.basis)+'</b><small>'+esc(routeStepTitle(route.path[0]))+' · '+route.path.length+' 步</small><span>'+(amount?(route.usage.complete?'期望總成本 ':'單輪期望支出 ')+esc(amount):'材料用量見下方')+(routeContext.enabled?'　預算內 '+routeMetric(route.within):'')+'</span></button>'
  }).join('')
- box.innerHTML='<div class="route-choices">'+choices+'</div><div class="route-heading"><h3>整體路線</h3><small>'+esc(goals.length+' 項目標中至少達成 '+need+' 項')+'</small></div>'+
+ box.innerHTML='<div class="route-choices">'+choices+'</div>'+(routeImpractical?'<p class="route-hint">'+esc(routeImpracticalText())+'</p>':'')+'<div class="route-heading"><h3>整體路線</h3><small>'+esc(goals.length+' 項目標中至少達成 '+need+' 項')+'</small></div>'+
   '<div class="route-sequence">'+path.map((step,index)=>'<button data-route-jump="'+index+'"><span class="route-number">'+(index+1)+'</span><b>'+esc(routeStepTitle(step))+'</b><small>'+esc(step.items.map(materialLabel).join('、'))+' · 平均 '+formatQuantity(usage.steps[index].attempts)+' 次</small></button>').join('')+'</div>'+
   routeComparison(first,last,'起始裝備','代表達標裝備')+
   '<div class="route-overall">'+(cost?'<div><small>'+(usage.complete?'期望總成本':'單輪期望支出')+'</small><b>'+esc(cost)+'</b></div>':'')+(routeContext.enabled?'<div><small>預算內達標率</small><b>'+routeMetric(chosen.within)+'</b></div>':'')+'<div><small>'+(usage.complete?'預估換底重建次數':'單輪最終達標率')+'</small><b>'+(usage.complete?formatQuantity(usage.rebuilds)+' 次':pct(usage.reach))+'</b></div><div><small>首次流程命中率</small><b>'+pct(chosen.p)+'</b></div></div>'+
@@ -103,7 +107,7 @@ function renderRoutePlan(){
   '<h3>'+(usage.complete?'達標流程':'單輪')+'預估通貨總用量</h3>'+routeUsageList(usage.totals)+
   '<div class="route-heading"><h3>製作步驟</h3><button id="openRouteSimulator">前往步驟模擬</button></div>'+
   path.map((step,index)=>routeStepCard(step,index,usage.steps[index],usage.complete)).join('')+
-  '<details class="planner-notes"><summary>注意事項</summary><p class="route-hint">' +esc(weightModelLabel(first))+'。依裝備狀態搜尋，未限制成功步驟數。裝備變化為代表狀態，深淵、重鑄、數值及品質等估計獨立標示。詞綴目標以原始數值為準；催化增幅另外顯示。固定詞綴頂值成本可在神聖石工藝預覽查看。固定步驟的成本為毛支出，逐失敗分支殘值可在「比較錯詞補救與換底」輸入。'+(routeTruncated?'部分候選達到狀態搜尋或預算驗算上限，結果為已比較路線。':'')+(!routeContext.priced?'未啟用價格限制，依期望材料數量比較；已知價格另列 D 等值。':'')+(routeContext.canRestart&&routeContext.rebuildD==null?'換底重建材料費未提供，未列入金額。':'')+'</p>'+
+  '<details class="planner-notes"><summary>注意事項</summary><p class="route-hint">' +esc(weightModelLabel(first))+'。依裝備狀態搜尋，未限制成功步驟數。裝備變化為代表狀態，深淵、重鑄、數值及品質等估計獨立標示。詞綴目標以原始數值為準；催化增幅另外顯示。固定詞綴頂值成本可在神聖石工藝預覽查看。固定步驟的成本為毛支出，逐失敗分支殘值可在「比較錯詞補救與換底」輸入。'+(routeTruncated?'部分候選達到狀態搜尋或預算驗算上限，結果為已比較路線。':'')+(!routeContext.priced?'未啟用價格限制，依期望材料數量比較，一件底材以一顆通貨計；已知價格另列 D 等值。':'')+'</p>'+
   (routeContext.enabled&&routeExclusions.length?'<p class="warn">以下缺價工藝未納入比較：'+esc(routeExclusions.join('、'))+'</p>':'')+'</details>'
 }
 
@@ -116,6 +120,7 @@ async function showRoutePlan(){
  const context=planningContext()
  if(!goals.length||context.limit==null){box.innerHTML='<p class="warn">'+(!goals.length?'請先新增目標詞綴。':'預算開關已開啟，請設定預算及所選通貨匯率。')+'</p>'+routeItemCard(i,'起始裝備');return}
  if(achieved(i,goals,need)){box.innerHTML='<p class="ok">目前裝備已符合目標。</p>'+routeItemCard(i,'已達標裝備');return}
+ if(context.needsBase){askBasePrice(box);box.insertAdjacentHTML('beforeend',routeItemCard(i,'起始裝備'));return}
  routeContext=context;routeRebuild=context.rebuild
  const computed=await runPlanning('route',planningPayload(context),'正在背景搜尋製作路線…')
  if(!computed||routeContext!==context||plannerMode!=='route')return
@@ -124,7 +129,12 @@ async function showRoutePlan(){
  const signature=route=>route.path.map(step=>step.title).join('|')
  function select(paths,rebuild,basis){
   for(const empirical of [false,true]){
-   const candidates=paths.filter(r=>r.path.some(s=>s.empirical)===empirical)
+   const candidates=paths.filter(r=>r.path.some(s=>s.empirical)===empirical).filter(route=>{
+    const {operations}=routeQuantities(route.path,rebuild)
+    if(operations<=context.maxOperations)return true
+    routeImpractical={count:(routeImpractical?.count||0)+1,least:Math.min(routeImpractical?.least??Infinity,operations)}
+    return false
+   })
    if(context.preference===2)candidates.sort((a,b)=>(b.within??-1)-(a.within??-1))
    if(context.preference===1)candidates.sort((a,b)=>b.reach-a.reach||b.p-a.p)
    for(const route of candidates.slice(0,3))if(!routeCandidates.some(old=>signature(old)===signature(route)))
@@ -138,6 +148,7 @@ async function showRoutePlan(){
  }
  select(result.paths,routeRebuild,context.priced?'成本優先':'用量優先')
  if(!routeCandidates.length){
+  if(routeImpractical){box.innerHTML='<p class="warn">'+esc(routeImpracticalText())+'可降低目標、改用物等較高的底材，或在「基底成本與成品售價」提高上限。</p>'+routeItemCard(i,'起始裝備');return}
   box.innerHTML='<p class="warn">'+esc(result.reason||'目前搜尋未找到能達成全部指定目標的路線。')+'</p>'+routeItemCard(i,'起始裝備')+
    (context.enabled&&routeExclusions.length?'<p>缺少行情：'+esc(routeExclusions.join('、'))+'</p>':'')+(routeTruncated?'<p>候選狀態搜尋已達上限。</p>':'')
   return
@@ -201,7 +212,7 @@ async function showRepair(event){
  if(socketPoolWarning(base))return note(socketPoolWarning(base))
  if(context.enabled&&context.limit==null)return note('請設定有效的預算與通貨匯率。')
  if(!(prices[6]>0))return note('請先更新台服行情，或輸入神聖石匯率與材料價格。')
- if(!keep&&(!$('rebuild').validity.valid||context.rebuildActual==null))return note('請核對換底費用。')
+ if(!keep&&context.rebuildActual==null)return askBasePrice(box)
  const scope=JSON.stringify([base,goals,need])
  if(scope!==repairEstimateScope){repairEstimateScope=scope;repairEstimates.clear()}
  const salvage=Object.fromEntries([...repairEstimates].map(([key,v])=>[key,v.price*prices[6]]))
@@ -238,7 +249,7 @@ async function showRepair(event){
   box.innerHTML='<h3>依結果補救 <small>血鍛與揭露為經驗估計</small></h3><p>'+esc(weightModelLabel(base))+'</p><div class="route-choices">'+variants+'</div>'+
    '<div class="card"><button id="calculateRepairBudget">計算補救方案的達標預算與盈虧</button><p id="repairBudgetResult" aria-live="polite"></p><div id="repairProfitResult"></div></div>'+
    (context.enabled?'<p>方案按不限預算的策略求解，再估算這個策略在所設預算內的達標率。</p>':'')+
-   '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+(valuationIgnored?'<p class="warn">掛單估價高於重做成本，會形成不合理的轉售獲利，本次未採用。</p>':'')+salvageSummary(r)+(r.instill?'<p>詞綴達標後再滴注 '+esc(r.instill.name)+'（'+esc(r.instill.items.join('、'))+'，'+divineMoney(r.instill.cost)+'），已計入期望支出。</p>':'')+salePanel+
+   '<p>'+(keep?'保留原裝備，未達標時停止。':'每次換底 '+formatDivineCost(context.rebuildD)+'。')+'平均使用無效石或混沌石 '+formatQuantity(r.recovered)+' 次，單輪達標率 '+pct(r.p)+'。</p>'+(r.operations>context.maxOperations?'<p class="warn">平均需要 '+formatQuantity(Math.round(r.operations))+' 次操作，超過上限 '+formatQuantity(context.maxOperations)+' 次，不建議採用。</p>':'')+(valuationIgnored?'<p class="warn">掛單估價高於重做成本，會形成不合理的轉售獲利，本次未採用。</p>':'')+salvageSummary(r)+(r.instill?'<p>詞綴達標後再滴注 '+esc(r.instill.name)+'（'+esc(r.instill.items.join('、'))+'，'+divineMoney(r.instill.cost)+'），已計入期望支出。</p>':'')+salePanel+
    '<div class="card"><b>第 '+(trail.length+1)+' 步　'+esc(title(decision.a))+'</b><p>'+esc(graph.states[s].label)+'　·　此步 '+divineMoney(decision.a.cost)+'</p>'+
    '<label for="repairOutcome">選擇操作結果以查看下一步</label><select id="repairOutcome"><option value="">選擇結果…</option>'+options+'</select>'+
    '<p>此步'+(keep?'停止率':'換底率')+' '+pct(stop)+'。灰色結果為終點，依標示完成或停損。</p>'+previous+'</div>'+

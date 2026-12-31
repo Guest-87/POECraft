@@ -157,12 +157,15 @@ async function buildGuide(){
  if(i.fractureHit===false)return say('破裂未命中，停止追加。'+(restart&&!locked.length?'請換底重做。':'保留原裝備，不能重試。'),true)
  if(!done){
   note('依裝備狀態搜尋，不限制成功步驟數，安全清除錯詞可在原裝備各步重試。'+(result.truncated?'部分候選達到搜尋或驗算上限。':'')+(context.priced?'':'依期望通貨用量比較。')+(rebuild==null?'其他失敗即停。':'其他失敗換底。'))
+  if(context.needsBase)say('未填換底費用，以下只計算單輪，不含換底重做。請在「基底成本與成品售價」填寫，確定免費才填 0。',true)
   for(const empirical of [false,true]){
    const quoted=known?.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)||[]
    const candidates=quoted.length?quoted:result.paths.filter(r=>r.path.some(x=>x.empirical)===empirical)
    if(context.preference===2)candidates.sort((a,b)=>(b.within??-1)-(a.within??-1))
    if(context.preference===1)candidates.sort((a,b)=>b.reach-a.reach||b.p-a.p)
-   const best=candidates[0]
+   const used=quoted.length?context.rebuildActual:rebuild
+   const best=candidates.find(r=>routeQuantities(r.path,used).operations<=context.maxOperations)
+   if(!best&&candidates.length)say('路線平均操作次數超過上限 '+formatQuantity(context.maxOperations)+' 次，未列入建議。可降低目標或提高上限。',true)
    if(!best)continue
    const heading=empirical?'深淵、重鑄及組合工藝估計（另列）':context.preference===2?'預算內成功率優先':context.preference===1?'單輪成功率優先':best.expected==null?'單輪候選':'已比較路線最低期望'
    const quantities=routeQuantities(best.path,quoted.length?context.rebuildActual:rebuild),amount=formatDivineCost(usageDivineCost(quantities.totals,quantities.rebuilds,context.rebuildD))

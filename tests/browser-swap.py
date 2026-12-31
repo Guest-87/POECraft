@@ -45,8 +45,10 @@ with sync_playwright() as pw:
  assert '估計 2 D' in p.inner_text('#marketSaleValue')
  # 含標價註記的多件掛單可一次貼上。
  finished='+150 最大生命\n增加 35% 移動速度'
- p.fill('#marketText',text(finished,'~price 2.05 divine')+'\n'+text(finished,'~price 9 divine'));p.click('#marketAdd')
+ p.fill('#marketText',text(finished,'~price 2.05 divine')+'\n'+text(finished,'~price 9 divine').replace('150','151'));p.click('#marketAdd')
  assert p.inner_text('#marketError')=='',p.inner_text('#marketError')
+ # 重複貼上同一件只留一筆。
+ p.fill('#marketText',text(finished,'~price 2.05 divine'));p.click('#marketAdd')
  assert p.locator('#marketList li').count()==5
  if os.environ.get('SHOT'): p.screenshot(path=os.environ['SHOT']+'-market.png')
  p.locator('#marketDialog .close').click()

@@ -279,6 +279,9 @@
    if(!prices[idx])prices[idx]=n==='神聖石'?800:1
   }
   $('repairRun').click();await waitPlanning()
+  check($('repairResults').querySelector('[data-ask-base]'),'missing base price is asked, not free')
+  $('rebuild').value='0';$('rebuild').dispatchEvent(new Event('input'))
+  $('repairRun').click();await waitPlanning()
   check($('repairOutcome')&&$('repairResults').textContent.includes('最低估計支出'),'repair cost')
   check($('salvageOutcome')&&$('repairResults').textContent.includes('期望追加淨成本'),'salvage editor')
   $('salvageOutcome').value='0'
