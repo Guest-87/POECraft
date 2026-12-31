@@ -26,11 +26,179 @@ const chronomancyFamilies=[
  }))
 }))
 
+// 台服 1.0 各職業特殊符文頁的詞綴表（2026-10 至 12 月存檔）。頁面沒有權重，也沒有英文匯入文字。
+// https://poe2db.tw/tw/Kolrs_Hunt https://poe2db.tw/tw/Katlas_Gloom https://poe2db.tw/tw/Thruds_Might
+// https://poe2db.tw/tw/Voranas_Carnage https://poe2db.tw/tw/Medveds_Tending
+function classFamilies(prefix,label,rows){
+ return rows.map(([id,side,template,tiers])=>({
+  id,side,title:label+' · '+template.replace(/\{\d+\}/g,'#'),key:prefix+'|'+id,socketCraft:true,
+  tiers:tiers.map(([ilvlReq,...valueRange],index)=>({
+   ilvlReq,displayTier:tiers.length-index,valueRange,weight:1,template,
+   statText:template.replace(/\{(\d+)\}/g,(_,n)=>valueRange[n][0]===valueRange[n][1]?valueRange[n][0]:'('+valueRange[n].join('～')+')')
+  }))
+ }))
+}
+const marksmanFamilies=classFamilies('marksman','射手',[
+ ['MarksmanProjectileDamage','prefix','增加{0}%投射物傷害',[[45,[11,20]],[65,[21,30]],[75,[31,40]]]],
+ ['MarksmanMarkEffect','prefix','增加{0}%你的印記技能效果',[[45,[15,24]],[65,[25,39]]]],
+ ['MarksmanProjectileSpeed','prefix','增加{0}%投射物速度',[[45,[11,20]],[65,[21,30]],[75,[31,40]]]],
+ ['CriticalStrikeChanceIncrease','suffix','增加{0}%暴擊率',[[45,[16,21]],[65,[22,27]],[75,[28,34]]]],
+ ['MarksmanPierce','suffix','有{0}%機率穿透一個敵人',[[45,[25,50]],[75,[51,100]]]],
+ ['MarksmanExtraProjectile','suffix','+{0}%滿溢機率發射一發額外投射物',[[45,[23,36]],[65,[37,50]],[75,[51,66]]]],
+ ['MarksmanTerrainChain','suffix','投射物有{0}%機率從地形額外連鎖一次',[[45,[10,19]],[75,[20,32]]]],
+ ['MarksmanFork','suffix','投射物分裂時有{0}%機率發射1個額外投射物',[[45,[25,50]],[75,[51,100]]]],
+ ['MarksmanMarkDuration','suffix','印記技能增加{0}%技能效果持續時間',[[45,[50,74]],[75,[75,100]]]],
+ ['MarksmanMarkCastSpeed','suffix','增加{0}%印記技能的施法速度',[[45,[13,23]],[75,[24,39]]]],
+ ['MarksmanMarkLevel','suffix','+{0}所有印記技能等級',[[45,[1,2]],[65,[3,4]]]],
+ ['MarksmanProjectileLevel','suffix','全部投射物技能等級+{0}',[[45,[1,1]],[65,[2,2]]]]
+])
+const decayFamilies=classFamilies('decay','衰敗',[
+ ['DecayIgnite','prefix','增加{0}%點燃幅度',[[45,[20,34]],[75,[35,50]]]],
+ ['DecayBleed','prefix','增加{0}%你所施加之流血的幅度',[[45,[20,29]],[75,[30,42]]]],
+ ['DecayPoison','prefix','增加{0}%你所施加之中毒的幅度',[[45,[20,29]],[75,[30,42]]]],
+ ['DecayAilment','prefix','增加{0}%你所施加之異常狀態的幅度',[[45,[20,25]],[75,[26,32]]]],
+ ['DecayFasterDamage','prefix','傷害型異常狀態造成傷害加速{0}%',[[45,[8,13]],[75,[14,20]]]],
+ ['DecayAilmentDuration','suffix','增加{0}%敵人身上的傷害型異常狀態持續時間',[[45,[10,19]],[75,[20,30]]]],
+ ['DecayLeechFast','suffix','以{0}%物理攻擊傷害偷取生命\n加快{1}%生命偷取速度',[[45,[8,12],[15,25]]]],
+ ['DecayLeechSlow','suffix','以{0}%物理攻擊傷害偷取生命\n減緩{1}%生命偷取速度',[[45,[8,12],[15,25]]]],
+ ['DecayLeechAmount','suffix','增加{0}%生命偷取量',[[45,[30,40]]]],
+ ['DecayWither','suffix','增加{0}%凋零幅度',[[45,[15,24]],[75,[25,35]]]],
+ ['DecayCurse','suffix','增加{0}%詛咒幅度',[[45,[15,21]],[75,[22,29]]]],
+ ['DecayExposure','suffix','增加{0}%曝曬效果',[[45,[20,34]],[75,[35,50]]]],
+ ['DecayCurseDuration','suffix','增加{0}%詛咒持續時間',[[75,[50,99]]]],
+ ['DecayCurseActivation','suffix','詛咒啟動速度加快{0}%',[[75,[20,30]]]]
+])
+const destructionFamilies=classFamilies('destruction','毀滅',[
+ ...[['Physical','物理',10,15],['Fire','火焰',15,20],['Lightning','閃電',15,20],['Cold','冰冷',15,20],['Elemental','元素傷害',15,20],['Chaos','混沌',15,20],['Mana','魔力',25,30]]
+  .map(([id,name,lo,hi])=>['Destruction'+id,'suffix','增加{0}%變動'+name+'詞綴的大小',[[65,[lo,hi]]]]),
+ ['DestructionSpeed','prefix','增加{0}%變動速度詞綴的大小',[[65,[25,30]]]],
+ ['DestructionCritical','prefix','增加{0}%變動暴擊詞綴的大小',[[65,[20,30]]]]
+])
+const berserkingFamilies=classFamilies('berserking','狂戰',[
+ ['BerserkingMaximumRage','prefix','+{0}層最大盛怒',[[45,[4,7]],[75,[8,12]]]],
+ ['BerserkingWarcryDamage','prefix','增加{0}%戰吼傷害',[[45,[20,34]],[65,[35,49]],[75,[50,75]]]],
+ ['BerserkingWarcryPower','prefix','增加{0}%戰吼計算的總強度',[[45,[20,34]],[75,[35,55]]]],
+ ['BerserkingArmourBreak','prefix','增加{0}%完全破甲的效果',[[45,[15,24]],[65,[25,39]],[75,[40,60]]]],
+ ['BerserkingGlory','prefix','增加{0}%生成的榮耀',[[45,[20,49]],[75,[50,85]]]],
+ ['BerserkingRageUse','prefix','增加{0}%盛怒消耗效用',[[45,[20,34]],[75,[35,60]]]],
+ ['BerserkingRageLoss','suffix','盛怒的固有損失延後{0}秒開始',[[45,[1,1]],[75,[3,5]]]],
+ ['BerserkingRageWhenHit','suffix','遭敵人擊中時，獲得{0}層盛怒',[[45,[4,5]],[75,[6,10]]]],
+ ['BerserkingWarcrySpeed','suffix','增加{0}%戰吼速度',[[45,[23,36]],[75,[37,50]]]],
+ ['BerserkingWarcryCooldown','suffix','增加{0}%戰吼冷卻時間恢復率',[[45,[23,36]],[75,[37,50]]]],
+ ['BerserkingWarcryArea','suffix','戰吼技能增加{0}%範圍效果',[[45,[15,29]],[75,[30,50]]]],
+ ['BerserkingWarcryLife','suffix','當你使用戰吼時恢復{0}%生命',[[45,[2,3]],[75,[4,5]]]],
+ ['BerserkingArmourBreakDuration','suffix','增加{0}%護甲破壞持續時間',[[45,[50,99]],[75,[100,150]]]],
+ ['BerserkingCombo','suffix','擊中時有{0}%機率額外累積一個連擊',[[45,[20,39]],[75,[40,60]]]]
+])
+// 胸甲防禦詞綴依基底防禦類型只出現對應一種。
+const soulDefence={Body_Armours_str:'護甲值',Body_Armours_dex:'閃避值',Body_Armours_int:'能量護盾',Body_Armours_str_dex:'護甲值和閃避',Body_Armours_str_int:'護甲值和能量護盾',Body_Armours_dex_int:'閃避和能量護盾'}
+const soulFamilies=classFamilies('soul','靈魂',[
+ ['SoulLife','prefix','增加{0}%最大生命',[[65,[1,20]]]],
+ ['SoulMana','prefix','增加{0}%最大魔力',[[65,[1,20]]]],
+ ['SoulSpirit','prefix','增加{0}%精魂',[[65,[1,20]]]],
+ ['SoulLifeAndMana','prefix','+{0}最大生命\n+{1}最大魔力',[[65,[19,189],[19,189]]]],
+ ...Object.entries(soulDefence).flatMap(([slug,name])=>[
+  ['SoulDefenceSpirit|'+slug,'prefix','增加{0}%'+name+'\n+{1}精魂',[[65,[6,52],[1,24]]]],
+  ['SoulDefenceMana|'+slug,'prefix','增加{0}%'+name+'\n+{1}最大魔力',[[65,[6,52],[7,57]]]]
+ ]),
+ ['SoulAilmentDuration','suffix','減少{0}%你身上的異常狀態持續時間',[[65,[5,50]]]],
+ ['SoulCriticalTaken','suffix','對你的擊中減少{0}%暴擊傷害加成',[[65,[10,99]]]],
+ ...['火焰','冰冷','閃電'].map((name,n)=>['Soul'+['Fire','Cold','Lightning'][n]+'Chaos','suffix','+{0}%'+name+'和混沌抗性',[[65,[3,31]]]])
+])
+const weaponSlug=/^(?:Claws|Daggers|Wands|One_Hand_|Two_Hand_|Sceptres|Spears|Flails|Bows|Staves|Quarterstaves|Crossbows|Talismans|Traps)/
+const classSocketPools=[
+ {socket:'Uhtreds_Sidereus',label:'時空術師',english:'Chronomancy',slot:/^Boots(?:_|$)/,families:chronomancyFamilies},
+ {socket:'Kolrs_Hunt',label:'射手',english:'Marksman',slot:/^Gloves(?:_|$)/,families:marksmanFamilies},
+ {socket:'Katlas_Gloom',label:'衰敗',english:'Decay',slot:/^Gloves(?:_|$)/,families:decayFamilies},
+ {socket:'Thruds_Might',label:'毀滅',english:'Destruction',slot:weaponSlug,families:destructionFamilies},
+ {socket:'Voranas_Carnage',label:'狂戰',english:'Berserking',slot:/^Helmets(?:_|$)/,families:berserkingFamilies},
+ {socket:'Medveds_Tending',label:'靈魂',english:'Soul',slot:/^Body_Armours(?:_|$)/,families:soulFamilies}
+]
+function classPoolsFor(item){
+ const slug=baseMap[item.base]||''
+ return classSocketPools.filter(p=>p.slot.test(slug)&&(item.importingPools?.includes(p.socket)||hasSocketAugment(item,p.socket)))
+}
+function socketFamilies(item){
+ const slug=baseMap[item.base]
+ return classPoolsFor(item).flatMap(p=>p.families).filter(f=>!f.id.includes('|')||f.id.endsWith('|'+slug))
+}
+const socketPoolLabel=item=>classPoolsFor(item).map(p=>p.label).join('、')
+function importedClassPools(item,lines){
+ const slug=baseMap[item.base]||''
+ return classSocketPools.filter(p=>p.slot.test(slug)&&lines.some(line=>new RegExp('^(?:\\{(?:rune|符文)\\}\\s*)?(?:可以?骰出'+p.label+'詞綴|Can roll '+p.english+' modifiers)(?:\\s*\\((?:rune|符文)\\))?$','i').test(line))).map(p=>p.socket)
+}
+
+// 阿德爾的四種符文：依台服「Mod Equivalencies」對照同階級詞綴，只轉化鑲嵌當下的詞綴。
+// https://poe2db.tw/tw/Passion_of_Aldur
+const aldurElements={Passion_of_Aldur:'火焰',Breath_of_Aldur:'冰冷',Ire_of_Aldur:'閃電',Betrayal_of_Aldur:'混沌'}
+const aldurIds={火焰:'FireDamage',冰冷:'ColdDamage',閃電:'LightningDamage',混沌:'ChaosDamage'}
+const ailmentElement={FreezeDamageIncrease:'冰冷',ShockChanceIncrease:'閃電',IgniteChanceIncrease:'火焰',FlammabilityMagnitude:'火焰'}
+// 附加混沌傷害沒有自然詞綴，兩欄依序為單手與雙手由低到高十階。
+const chaosAddedDamage=[
+ [[[1,3],[3,5]],[[3,5],[7,11]],[[5,11],[13,19]],[[11,19],[23,29]],[[19,23],[31,37]],[[23,31],[41,53]],[[31,43],[59,71]],[[43,59],[73,97]],[[59,83],[101,131]],[[83,101],[137,157]]],
+ [[[2,3],[5,7]],[[5,9],[11,17]],[[11,17],[19,29]],[[19,29],[31,41]],[[31,37],[43,53]],[[41,53],[59,79]],[[59,71],[83,107]],[[73,97],[113,149]],[[101,131],[151,197]],[[137,157],[199,239]]]
+]
+const convertedFamily=mod=>mod.converted?.family
+const familyTitle=f=>f.title||f.localizedTitle||(f.name||'').replace(/\{\d+\}/g,'#')
+function elementOf(family){
+ const text=familyTitle(family),found=['火焰','冰冷','閃電'].filter(name=>text.includes(name))
+ return ailmentElement[family.id]||(found.length===1?found[0]:null)
+}
+function elementEquivalent(item,family,tier,from,target){
+ const title=familyTitle(family),swapped=title.replaceAll(from,target),known=allFamilies(item),ailment=ailmentElement[family.id]
+ const native=known.find(f=>f.side===family.side&&!!f.abyss===!!family.abyss&&(ailment?ailmentElement[f.id]===target:familyTitle(f)===swapped))
+ const same=native?.tiers.find(t=>t.displayTier===tier.displayTier)
+ if(same)return {family:native,tier:same}
+ if(target!=='混沌'||ailment)return null
+ // 額外傷害與穿透的混沌版本數值相同；附加傷害另有對照表。其餘尺度不推算。
+ let bounds
+ if(title==='附加#至#'+from+'傷害'){
+  const table=chaosScale(known.find(f=>familyTitle(f)==='附加#至#火焰傷害'))
+  if(table&&family.tiers.length===table.length)bounds=t=>table[table.length-t.displayTier]
+ }else if(/額外..傷害$|穿透.*抗性$/.test(title)&&!title.includes('至#'))bounds=ranges
+ if(!bounds)return null
+ const template=placeholders(swapped)
+ const made={id:aldurIds[from]===family.id?aldurIds[target]:family.id,key:'aldur|'+swapped,name:swapped,title:swapped,side:family.side,abyss:family.abyss,socketCraft:true,
+  tiers:family.tiers.map(t=>({ilvlReq:t.ilvlReq,displayTier:t.displayTier,valueRange:bounds(t),weight:0,template,statText:rangeText(template,bounds(t))}))}
+ return {family:made,tier:made.tiers.find(t=>t.displayTier===tier.displayTier)}
+}
+const placeholders=title=>{let n=0;return title.replace(/#/g,()=>'{'+n+++'}')}
+const rangeText=(template,bounds)=>template.replace(/\{(\d+)\}/g,(_,n)=>bounds[n][0]===bounds[n][1]?bounds[n][0]:'('+bounds[n].join('～')+')')
+// 以火焰最高階辨認單手或雙手尺度。
+function chaosScale(fire){
+ const best=fire?.tiers.find(t=>t.displayTier===1),top=best&&ranges(best)[1]?.[1]
+ return top===154?chaosAddedDamage[0]:top===216?chaosAddedDamage[1]:null
+}
+function aldurConversion(item,socket){
+ const target=aldurElements[socket],changes=[]
+ if(item.rarity!==2)return {reason:'需要稀有武器',changes}
+ for(const mod of item.mods){
+  const family=allFamilies(item).find(f=>f.key===mod.key),from=family&&elementOf(family)
+  if(!from||from===target)continue
+  const tier=family.tiers.find(t=>t.displayTier===mod.tier)
+  if(!tier||mod.crafted)return {reason:'「'+(mod.text||familyTitle(family))+'」的階級或工藝來源待確認，無法轉化',changes}
+  const match=elementEquivalent(item,family,tier,from,target)
+  if(!match)return {reason:'「'+(mod.text||familyTitle(family))+'」沒有已核對的同階級'+target+'詞綴',changes}
+  const before=ranges(tier),after=ranges(match.tier),old=mod.values?.length?mod.values:[mod.value]
+  // 轉化後的數值未公布：保留在該階範圍內的相對位置。
+  const values=after.map(([lo,hi],n)=>{const [a,b]=before[n]||[0,0];return b>a?Math.round(lo+(hi-lo)*Math.min(1,Math.max(0,((old[n]??a)-a)/(b-a)))):lo===hi?lo:Math.round((lo+hi)/2)})
+  const template=match.tier.template||catalogTemplates(baseMap[item.base],match.family,match.tier)[0]
+  changes.push({mod,next:{...mod,id:match.family.id,key:match.family.key,side:match.family.side,groups:undefined,values,value:values[0]??0,
+   text:template?template.replace(/\{(\d+)\}/g,(_,n)=>String(values[n])):describe(match.family,values),
+   ...(match.family.key.startsWith('aldur|')?{converted:{family:match.family}}:{converted:undefined})}})
+ }
+ return {reason:'',changes}
+}
+function applyAldur(item,socket){
+ const {reason,changes}=aldurConversion(item,socket)
+ if(reason)throw Error(reason)
+ return {...item,mods:item.mods.map(m=>changes.find(c=>c.mod===m)?.next||m)}
+}
 function hasSocketAugment(item,id){
  return (socketSlots(item)||[]).some(slot=>slot?.id===id)
 }
 function socketPoolWarning(item){
- const slot=(socketSlots(item)||[]).find(slot=>slot?.id!=='Uhtreds_Sidereus'&&/可以骰出|可骰出|can roll .+ modifiers/i.test(slot?.effect||''))
+ const slot=(socketSlots(item)||[]).find(slot=>!classSocketPools.some(p=>p.socket===slot?.id&&p.slot.test(baseMap[item.base]||''))&&/可以骰出|可骰出|can roll .+ modifiers/i.test(slot?.effect||''))
  return slot?slot.name+'會改變詞綴池。完整權重待核對，暫停自動抽選與路線規劃。':''
 }
 function chronomancyActive(item){

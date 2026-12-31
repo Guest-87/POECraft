@@ -24,6 +24,8 @@ function fracturedBlocker(item,goals,need,available){
  return reachable<need?'破裂詞綴無法移除：'+fixed.map(m=>m.text||m.title||m.key).join('、')+'。剩餘位置最多達成 '+reachable+' 項，請換底重做或降低目標數。':''
 }
 
+// 阿德爾轉化可能留下兩條同組詞綴，只禁止再增加重複。
+const repeatedGroups=item=>item.mods.length-new Set(item.mods.map(m=>m.id)).size
 function searchStateKey(item,locked){
  const mods=item.mods.map(m=>JSON.stringify([m.id,m.key,m.side,m.tier,m.value,!!m.crafted,!!m.fractured,!!m.desecrated,!!m.abyssMark,locked.indexOf(m),m.bloodPrep?.map(v=>[v.mod.key,v.p])]))
  return item.rarity+'|'+JSON.stringify(qualityState(item))+'|'+mods.sort().join('|')
@@ -87,7 +89,7 @@ function mixedSearch(start,goals,need,locked,prices,budget,rebuild,options={}){
    if(weightModelStatus(start)!=='calibrated'&&typeof equipmentCatalog!=='undefined'&&equipmentCatalog[baseMap[start.base]]?.weightModel)empirical=true
    if(!(p>0))return
    const nextCap=side=>next.rarity===2?rareCap(next,side):next.rarity
-   if(['prefix','suffix'].some(side=>count(next,side)>nextCap(side))||new Set(next.mods.map(m=>m.id)).size!==next.mods.length)return
+   if(['prefix','suffix'].some(side=>count(next,side)>nextCap(side))||repeatedGroups(next)>repeatedGroups(i))return
    p=Math.min(1,p)
    const absent=items.filter(n=>!priceOf(prices,n))
    if(absent.length){absent.forEach(n=>missing.add(n));return}

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 global.document={addEventListener(){}}
-for(const n of ['data','bases','socketables','engine','planner','abyss','advanced','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
+for(const n of ['data','bases','socketables','engine','socket-crafting','planner','abyss','advanced','workshop'])vm.runInThisContext(fs.readFileSync('web/'+n+'.js','utf8'))
 initPools()
 const item=parse('Rarity: RARE\nAttuned Wand\nItem Level: 82\nSockets: S\nImplicits: 0\n{rune}Gain 15% of maximum Life as Extra maximum Runic Ward\n{rune}15% less maximum Life\n+4 to Level of all Cold Spell Skills\n33% more Spell Damage\n+32 to Intelligence\nGain 84 Life per Enemy Killed\n22% increased Mana Regeneration Rate\n15% increased Light Radius\nMinions deal 58% increased Damage')
 assert.equal(item.block,'')

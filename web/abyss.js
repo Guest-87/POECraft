@@ -58,7 +58,7 @@ for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.
 for(const entry of Object.values(globalThis.EQUIPMENT||{}))for(const f of entry.otherworldly||[]){f.abyss=true;f.otherworldly=true;f.key='otherworldly|'+f.id+'|'+f.name;f.title=f.localizedTitle}
 const otherworldlyFamilies=i=>globalThis.EQUIPMENT?.[baseMap[i.base]]?.otherworldly||[]
 const bloodFamilies=i=>baseMap[i.base]==='Boots_str'?bloodRows:(globalThis.EQUIPMENT?.[baseMap[i.base]]?.blood||[])
-const allFamilies=i=>[...naturalFamilies(i),...(typeof chronomancyActive==='function'&&chronomancyActive(i)?chronomancyFamilies:[]),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
+const allFamilies=i=>[...naturalFamilies(i),...(typeof socketFamilies==='function'?[...socketFamilies(i),...i.mods.map(convertedFamily).filter(Boolean)]:[]),...(ABYSS[baseMap[i.base]]||[]),...otherworldlyFamilies(i),...bloodFamilies(i),...(typeof essenceTargets==='function'?essenceTargets(i):[])]
 function normalize(list){
  const total=list.reduce((v,x)=>v+x.p,0)
  return list.map(x=>({...x,p:x.p/total}))
@@ -76,7 +76,7 @@ function ribPool(i,side,ancient=false,boosted=false,variant=null){
  const floor=Math.max(ancient?40:0,boosted?Math.floor(i.level*.4):0)
  return normalize([...(variant?[]:pool(i,rareCap(i),floor)),...special]
   .filter(({f,t})=>(!side||f.side===side)&&count(i,f.side)<rareCap(i,f.side)&&(!faction||t.tags?.includes(faction))&&t.ilvlReq<=i.level&&(!ancient||t.ilvlReq>=40)&&(!boosted||t.ilvlReq>=Math.min(floor,Math.max(...f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0).map(t=>t.ilvlReq))))&&t.weight>0&&!i.mods.some(m=>modGroupConflict(m,f)))
-  .map(({f,t})=>({f,t,p:typeof chronomancyActive==='function'&&chronomancyActive(i)?1:t.weight})))
+  .map(({f,t})=>({f,t,p:typeof classPoolsFor==='function'&&classPoolsFor(i).length?1:t.weight})))
 }
 function desecrationBranches(i,side,ancient=false,variant=null){
  if(variant==='altered'){
