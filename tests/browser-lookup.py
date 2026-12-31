@@ -31,6 +31,12 @@ with sync_playwright() as pw:
  assert p.evaluate("goals.length===1&&goals[0].tier===2&&goals[0].title==='+#%冰冷抗性'&&current().base===BASES.Rings[0]"),p.inner_text('#status')
  row.locator('[data-add="0"]').first.click();assert '已存在' in p.inner_text('#status') and p.evaluate('goals.length')==1
  p.click('#lookupTags [data-tag=""]')
+ # 右鍵排除、任一符合與物等範圍。
+ tag=lambda t:p.locator('#lookupTags [data-tag="%s"]'%t)
+ tag('cold').click(button='right');assert count()==total-cold and '不含' in tag('cold').inner_text();tag('cold').click(button='right');assert count()==total
+ tag('cold').click();p.click('#lookupTags [data-mode=any]');tag('fire').click();assert count()>cold;p.click('#lookupTags [data-mode=all]');assert 0<count()<cold;tag('').click()
+ p.fill('#lookupLow','80');assert 0<count()<total;p.fill('#lookupLow','');assert count()==total
+ p.click('#lookupFold');assert p.locator('.lookup-col[open]').count()==0;p.click('#lookupFold');assert p.locator('.lookup-col:not([open])').count()==0
  # 逐字搜尋：冷 → 冷卻 → 刪字，沒有結果的標籤隱藏。
  p.click('#lookupFind');p.keyboard.type('冷');one=cards();assert one and all('冷' in t for t in one)
  p.keyboard.type('卻');two=cards();assert 0<len(two)<len(one) and all('冷卻' in t for t in two) and '冷卻' in p.locator('.lookup-mod mark').all_inner_texts()
