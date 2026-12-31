@@ -38,13 +38,30 @@ jobs:
       - name: Build Windows installer and update package
         shell: pwsh
         run: ./build.ps1 -PublicOnly
+      - name: Check crafting rules
+        shell: pwsh
+        run: |
+          # artwork.js 需要完整圖示快取，smoke.js 由下一步在瀏覽器執行。
+          $skip = 'artwork.js','smoke.js','smoke-browser.js','boots-fixture.js'
+          $failed = Get-ChildItem tests/*.js | Where-Object Name -NotIn $skip | ForEach-Object -Parallel {
+            $output = node $_.FullName 2>&1 | Out-String
+            if ($LASTEXITCODE) { Write-Host $output; $_.Name } else { Write-Host "PASS $($_.Name)" }
+          } -ThrottleLimit 4
+          if ($failed) { throw "Failed: $($failed -join ', ')" }
+      - name: Check the interface in Edge
+        shell: pwsh
+        env:
+          SMOKE_CHANNEL: msedge
+        run: |
+          npm install --no-save --no-package-lock --prefix "$env:RUNNER_TEMP/pw" playwright-core@1.63.0
+          $env:NODE_PATH = "$env:RUNNER_TEMP/pw/node_modules"
+          node tests/smoke-browser.js
+          if ($LASTEXITCODE) { throw 'Interface regression' }
       - name: Check Windows install, update and generated assets
         shell: pwsh
         run: |
           ./tests/installer.ps1
           ./tests/update.ps1
-          node tests/socket-crafting.js
-          if ($LASTEXITCODE) { throw 'Socket crafting regression' }
           $exe = (Resolve-Path build/POECraft/POECraft.exe).Path
           $version = (Get-Content VERSION -Raw).Trim()
           if ([Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString() -ne "$version.0") {

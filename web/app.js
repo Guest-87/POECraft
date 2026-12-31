@@ -174,7 +174,7 @@ function render(){
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
  const q=qualityState(i),material=qualityMaterial(i)
  if(q.amount&&material&&!['catalyst','refined'].includes(material))html+='<p>品質效果：'+esc(material==='護甲片'?'防禦值':material==='磨刀石'?'物理傷害':material==='奧術蝕刻師'?'賦予技能品質':'恢復量')+' +'+q.amount+'%</p>'
- for(const enchant of i.corruptionEnchants||[])html+='<p class="warn">汙染附魔：'+esc(enchant.text)+(enchant.upgraded?'（已升級）':'')+'</p>'
+ for(const enchant of enchantsOf(i))html+='<p class="warn">汙染附魔：'+esc(enchant.text)+(enchant.upgraded?'（已升級）':'')+'</p>'
  if(i.foresee!=null)html+='<p>可預覽下一次通貨的結果</p>'
  for(const side of ['prefix','suffix',undefined]){
   const mods=i.mods.filter(m=>m.side===side)

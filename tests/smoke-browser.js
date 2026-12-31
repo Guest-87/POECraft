@@ -1,7 +1,7 @@
 'use strict'
 // 在 Chromium 執行 smoke.js，以假的 WebView2 host 回應。不需 Windows，但不能取代 smoke.ps1。
-// 需要 Playwright。沒有離線圖片或字型時，以占位圖片代替，只檢查介面與工藝流程。
-const fs=require('node:fs'),path=require('node:path'),{chromium}=require('playwright')
+// 需要 Playwright；SMOKE_CHANNEL=msedge 可改用已安裝的 Edge。沒有離線圖片或字型時，以占位圖片代替，只檢查介面與工藝流程。
+const fs=require('node:fs'),path=require('node:path'),{chromium}=(()=>{try{return require('playwright')}catch{return require('playwright-core')}})()
 const web=path.resolve(__dirname,'../web'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.ttf':'font/ttf'}
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')
 // 依編年史行情頁格式產生的假資料，只用來走完更新流程。
@@ -12,7 +12,7 @@ function market(unit){
  return 'TW Realm Economy 24h volume traded\n'+(unit==='崇高石'?chart('崇高石 <-> 神聖石 hour',400)+chart('崇高石 <-> 混沌石 hour',12):'')+(unit==='崇高石'?row('蛻變石',.1)+row('瓦爾寶珠',2):row('無效石',.5))
 }
 ;(async()=>{
- const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:1440,height:900}})
+ const browser=await chromium.launch(process.env.SMOKE_CHANNEL?{channel:process.env.SMOKE_CHANNEL}:{}),page=await browser.newPage({viewport:{width:1440,height:900}})
  let done
  const result=new Promise(resolve=>done=resolve)
  page.on('pageerror',error=>done('test:page error '+error.message))

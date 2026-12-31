@@ -424,6 +424,8 @@ function fractureStatusLine(line){
 function grantedSkillLine(line){
  return /^(?:賦予技能\s*[:：]?\s*等級\s*\d+\s+\S|Grants? Skill\s*:\s*Level\s+\d+\s+\S)/i.test(line.normalize('NFKC'))
 }
+// 舊書籤只存一個附魔。
+const enchantsOf=i=>i.corruptionEnchants||(i.corruptionEnchant?[i.corruptionEnchant]:[])
 const corruptedStatus=/^(?:已(?:[二兩]次)?[汙污]染|(?:Twice )?Corrupted)$/i
 const frozenStatus=/^(?:未鑑定|Unidentified|已鏡像|Mirrored)$/i
 const specialStatus=new RegExp(corruptedStatus.source+'|'+frozenStatus.source+'|^(?:已聖化|Sanctified)$','i')
@@ -504,8 +506,8 @@ function parse(raw){
   if(/^\{(?:rune|符文)\}\s*\S/i.test(line)){flush();item.extra.push(line);continue}
   if(line.startsWith('{')){flush();meta=line;continue}
   if(item.corrupted&&(/corruption enchant|汙染附魔|污染附魔/i.test(meta)||/\((?:enchant|附魔)\)\s*$/i.test(line))){
-   const enchant=(item.corruptionEnchants||[]).length<2&&typeof importedEnchant==='function'?importedEnchant(item,line):null
-   if(enchant){flush();item.corruptionEnchants=[...(item.corruptionEnchants||[]),enchant];continue}
+   const enchant=enchantsOf(item).length<2&&typeof importedEnchant==='function'?importedEnchant(item,line):null
+   if(enchant){flush();item.corruptionEnchants=[...enchantsOf(item),enchant];continue}
    item.unknownEnchant=true
   }
   if((!/前綴|後綴|prefix|suffix/i.test(meta)&&/implicit|固定|基礎詞綴|附魔|enchant|插槽|需求|品質|rune/i.test(meta))||

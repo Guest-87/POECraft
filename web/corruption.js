@@ -48,7 +48,6 @@ function enchantGroup(id){
  return /^Global.*(?:GemsLevel|GemLevel)$/.test(key)?'IncreaseSocketedGemLevel':/ChargeGeneration$/.test(key)?'FlaskChargeGeneration':key
 }
 const enchantRows=i=>(globalThis.EQUIPMENT?.[baseMap[i.base]]?.corruptions||[]).filter(row=>row.level<=i.level&&row.weight>0)
-const enchantsOf=i=>i.corruptionEnchants||[]
 const availableEnchants=i=>enchantRows(i).filter(row=>!enchantsOf(i).some(e=>enchantGroup(e.id)===enchantGroup(row.id)))
 const enchantRange=row=>row.template.replace(/\{(\d+)\}/g,(_,n)=>[...new Set(row.ranges[+n])].join('～'))
 function rollEnchant(row,rng){

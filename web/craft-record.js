@@ -39,7 +39,7 @@ function craftRecordDiff(before,after){
  compare('珠寶插槽',before.socketedJewel?.base||(before.jewelSocket?'空':'無'),after.socketedJewel?.base||(after.jewelSocket?'空':'無'))
  compare('滴注',instillsOf(before).join('、')||'無',instillsOf(after).join('、')||'無')
  compare('汙染',before.corrupted?'已汙染':'未汙染',after.corrupted?'已汙染':'未汙染')
- compare('汙染附魔',(before.corruptionEnchants||[]).map(e=>e.text).join('、')||'無',(after.corruptionEnchants||[]).map(e=>e.text).join('、')||'無')
+ compare('汙染附魔',enchantsOf(before).map(e=>e.text).join('、')||'無',enchantsOf(after).map(e=>e.text).join('、')||'無')
  compare('聖化',before.sanctified?'已聖化':'未聖化',after.sanctified?'已聖化':'未聖化')
  return {removed,added:remaining.map(mod=>mod.text),properties}
 }
