@@ -12,7 +12,7 @@ const pobClasses={
  Witchhunter:'女巫獵人','Gemling Legionnaire':'古靈軍團',Templar:'聖騎士',Druid:'德魯伊',Oracle:'天啟先知',Shaman:'狂徒薩滿'
 }
 const pobCatalysts=[[/^Flesh/i,'life'],[/^Neural/i,'mana'],[/^Carapace/i,'defences'],[/^Adaptive/i,'attribute'],[/^Xoph/i,'fire'],[/^Tul/i,'cold'],[/^Esh/i,'lightning'],[/^Uul/i,'physical'],[/^Reaver/i,'attack'],[/^Sibilant/i,'caster'],[/^Chayula/i,'chaos'],[/^Skittering/i,'speed'],[/^Necrotic/i,'minion']]
-const pobSlotNames=[[/Jewel/,'珠寶'],[/^Helmet$/,'頭部'],[/^Body Armour$/,'胸甲'],[/^Gloves$/,'手套'],[/^Boots$/,'鞋子'],[/^Weapon 1( Swap)?$/,'主手武器'],[/^Weapon 2( Swap)?$/,'副手武器／盾牌'],[/^Amulet$/,'項鍊'],[/^Ring \d$/,'戒指'],[/^Belt$/,'腰帶'],[/^Charm \d$/,'護符'],[/^Flask \d$/,'藥劑']]
+const pobSlotNames=[[/Jewel|Abyssal Socket/,'珠寶'],[/^Helmet$/,'頭部'],[/^Body Armour$/,'胸甲'],[/^Gloves$/,'手套'],[/^Boots$/,'鞋子'],[/^Weapon 1( Swap)?$/,'主手武器'],[/^Weapon 2( Swap)?$/,'副手武器／盾牌'],[/^Amulet$/,'項鍊'],[/^Ring \d$/,'戒指'],[/^Belt$/,'腰帶'],[/^Charm \d$/,'護符'],[/^Flask \d$/,'藥劑']]
 const pobSlot=name=>pobSlotNames.find(([pattern])=>pattern.test(name))?.[1]||'其他'
 
 // 可貼連結的網站。實際下載由 Windows 程式執行，並再次核對網址。
@@ -120,7 +120,7 @@ function pobLine(source){
   bounds.push({lo:Math.min(lo,hi),hi:Math.max(lo,hi),value})
   return value
  }
- const text=rest.trim().replace(pobRange,(_,lo,hi)=>String(place(lo,hi))).replace(/\+-(?=\d)/g,'-')
+ const text=rest.trim().replace(pobRange,(_,lo,hi)=>String(place(lo,hi))).replace(/\+-(?=\d)/g,'-').replace(/^(?=\d+% to Maximum Quality$)/,'+')
  let index=0
  const ranged=rest.trim().replace(pobRange,(_,lo,hi)=>bounds[index++].value+'('+lo+'-'+hi+')').replace(/\+-(?=\d)/g,'-')
  return {text,ranged,bounds,flags,tags:tags.tags||'',variant:tags.variant?.split(',')||null,estimated:bounds.length>0&&!tags.range}
@@ -215,7 +215,15 @@ function pobAffixes(item,lines,expected){
   const side=flags.has('prefix')?'Prefix':flags.has('suffix')?'Suffix':''
   const meta='{ '+[flags.has('fractured')&&'Fractured',flags.has('crafted')&&'Crafted',flags.has('desecrated')&&'Desecrated',side].filter(Boolean).join(' ')+' Modifier }'
   const shown=rows.flatMap(row=>row.bounds)
-  for(const order of orders(rows))for(const mod of importCandidates(item,order.map(row=>row.text).join('\n'),meta)){
+  // 沒有任何標記的 POB 不會註明來源；一般詞綴都不符時，再找只有特殊來源才有的詞綴。
+  const plain=rows.every(row=>!row.tags&&!row.flags.size)
+  const lookup=text=>{
+   const natural=importCandidates(item,text,meta)
+   // 例如裂痕精髓的「+20%最大品質」破裂後，POB 只標破裂，不標工藝來源。
+   if(!natural.length&&flags.has('fractured')&&!flags.has('crafted')&&pobTranslate({text,bounds:[]}))return importCandidates(item,text,meta.replace('Fractured','Fractured Crafted'))
+   return natural.length||!plain||!pobTranslate({text,bounds:[]})?natural:['Bloodmark','Desecrated','Crafted'].flatMap(source=>importCandidates(item,text,'{ '+source+' Modifier }'))
+  }
+  for(const order of orders(rows))for(const mod of lookup(order.map(row=>row.text).join('\n'))){
    if(found.has(mod.key))continue
    // POB 的「(41-45)」就是該階範圍，可區分數值重疊的階級與家族。
    const tiers=(families.find(f=>f.key===mod.key)?.tiers||[]).filter(t=>(mod.tier?[mod.tier]:mod.tierCandidates||[]).includes(t.displayTier))
@@ -281,20 +289,26 @@ function pobAugment(base,name){
 function pobGrantedSkills(lines){
  return new Set(lines.map(text=>text.match(/^(?:Grants? Skill|賦予技能)\s*[:：]\s*(?:(?:Level|等級)\s*\d+\s+)?(.+)$/i)?.[1].trim()).filter(Boolean))
 }
+// 卡迪根的頓悟會摧毀所有增幅插槽，換成一個珠寶插槽；POB 仍把它與插入的珠寶列成 Rune。
+function pobJewelSocket(item,jewel){
+ const found=jewel&&Object.keys(ENGLISH_BASES).find(name=>englishBaseText(name)===englishBaseText(jewel)),converted=withSocketSlots(item,[])
+ return {...converted,jewelSocket:true,extra:[...converted.extra.filter(t=>!/^(?:珠寶插槽：|鑲嵌效果：.*(?:Destroys all Augment Sockets|摧毀.*增幅插槽))/.test(t)),'珠寶插槽：'+(found?ENGLISH_BASES[found]:jewel||'空')]}
+}
 // 修正 v0.1.4 匯入的書籤：移除誤列為鑲嵌物的技能，並補上後來能辨識的鑲嵌物。
 function repairPobSockets(item){
  const pending=slot=>slot&&!slot.id&&slot.effect==='效果待確認'
  if(!Array.isArray(item?.sockets)||!item.sockets.some(pending)||!Array.isArray(item.extra))return item
- const skills=pobGrantedSkills(item.extra),limit=baseSocketLimit(item.base)
+ const skills=pobGrantedSkills(item.extra)
  const translated=name=>Object.hasOwn(globalThis.IMPLICITS?.skills||{},name)?IMPLICITS.skills[name]:name
- let spare=Math.max(0,item.sockets.length-limit),changed=false
+ let changed=false
  const slots=item.sockets.flatMap(slot=>{
   if(!pending(slot))return [slot]
-  if(skills.has(slot.name)||skills.has(translated(slot.name))){changed=true;return spare-->0?[]:[null]}
+  if(skills.has(slot.name)||skills.has(translated(slot.name))){changed=true;return []}
   const found=pobAugment(item.base,slot.name)
   if(!found.id)return [slot]
   changed=true;return [found]
  })
+ if(slots.some(slot=>slot?.id===jewelSocketAugment))return pobJewelSocket(item,slots.find(pending)?.name)
  return changed?withSocketSlots(item,slots):item
 }
 // 傳回裝備與需要讓使用者知道的事項。
@@ -322,12 +336,17 @@ function pobItem(raw){
  if(item.rarity<2&&baseMap[item.base])item.name=item.base
  const unique=item.rarity===3?globalThis.UNIQUES?.items.find(u=>englishBaseText(u.english)===englishBaseText(data.name)):null
  if(unique)item.name=unique.name
+ // 沒有名稱的物品，有些 POB 以「RARE」加亂碼代替。
+ if(/^(?:RARE|MAGIC|UNIQUE) [A-Za-z0-9]{8}$/.test(data.name))item.name=item.base
  const quality=Number(fields.catalystquality)||Number(fields.quality)||0
  if(quality>0&&quality<=100)item=setQuality(item,quality,Number(fields.catalystquality)?pobCatalysts.find(([pattern])=>pattern.test(fields.catalyst||''))?.[1]||null:null)
  // POB 直接列出鑲嵌物名稱，效果採本機資料，不採用合併後的數值。
  const granted=pobGrantedSkills(body.map(line=>line.text))
- const runes=data.runes.filter(name=>!granted.has(name)),skillOnly=runes.length<data.runes.length&&!runes.some(name=>name!=='None')&&!baseSocketLimit(item.base)
- const count=skillOnly?0:Math.min(10,Math.max((fields.sockets||'').split(/\s+/).filter(Boolean).length,runes.filter(name=>name!=='None').length))
+ // 列成 Rune 的技能也算進了 Sockets 的數量，要一併扣除。
+ const runes=data.runes.filter(name=>!granted.has(name)),opened=(fields.sockets||'').split(/\s+/).filter(Boolean).length-(data.runes.length-runes.length)
+ const jewelled=runes.some(name=>englishBaseText(name)===englishBaseText("Cadigan's Epiphany"))
+ const count=jewelled?0:Math.min(10,Math.max(opened,runes.filter(name=>name!=='None').length))
+ if(jewelled)item=pobJewelSocket(item,runes.find(name=>name!=='None'&&englishBaseText(name)!==englishBaseText("Cadigan's Epiphany")))
  let socketsKnown=true
  if(count){
   const slots=Array.from({length:count},(_,n)=>{
@@ -344,7 +363,7 @@ function pobItem(raw){
   const line=body[n]
   if(line.estimated)notes.push('POB 未提供數值，以範圍中間值計算：'+line.text)
   if(line.flags.has('rune')){
-   if(!count||!socketsKnown)item.extra.push('鑲嵌效果：'+(pobTranslate(line)||line.text))
+   if(!jewelled&&(!count||!socketsKnown))item.extra.push('鑲嵌效果：'+(pobTranslate(line)||line.text))
    continue
   }
   const enchant=line.flags.has('enchant')
@@ -389,5 +408,8 @@ function pobEquipment(build,setId=build.active){
   try{return {...row,...pobItem(build.items.get(itemId))}}
   catch(error){return {...row,title:build.items.get(itemId).split('\n').map(s=>s.trim()).filter(Boolean)[1]?.slice(0,120)||name,error:error.message}}
  })
+ // 手套的珠寶插槽：把裡面的珠寶記在手套上，珠寶本身也另列一件。
+ const inner=rows.find(row=>/^Gloves (?:Abyssal|Jewel) Socket/i.test(row.pobSlot)&&row.item),gloves=rows.find(row=>row.pobSlot==='Gloves'&&row.item?.jewelSocket)
+ if(inner&&gloves)try{gloves.item=previewSocketedJewel(gloves.item,inner.item)}catch{}
  return rows.sort((a,b)=>equipmentSlots.indexOf(a.slot)-equipmentSlots.indexOf(b.slot))
 }

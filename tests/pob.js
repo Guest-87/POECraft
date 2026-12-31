@@ -61,16 +61,31 @@ const encode=text=>zlib.deflateSync(Buffer.from(text)).toString('base64').replac
  assert.equal(pobLine('{range:0.5}(9.1-13) Life Regeneration per second').text,'11.1 Life Regeneration per second')
  assert.equal(pobLine('{range:0}+(-3-3)% to X').text,'-3% to X')
  assert(pobLine('+(1-3) to Y').estimated)
- // 賦予技能被列成 Rune：盾牌保留一個空插槽，腰帶沒有插槽；真正未收錄的鑲嵌物仍要警告並寫出名稱。
+ // 賦予技能被列成 Rune，也算進 Sockets 的數量；真正未收錄的鑲嵌物仍要警告並寫出名稱。
  const worn=(text,slot)=>[{name:'測試',slot,item:pobItem(text).item}],wornOld=(item,slot)=>[{name:'測試',slot,item:repairPobSockets(item)}]
  const shield='Rarity: UNIQUE\nRedblade Banner\nHeraldric Tower Shield\nItem Level: 81\nSockets: S\nRune: Raise Shield\nImplicits: 1\nGrants Skill: Raise Shield'
  const belt='Rarity: UNIQUE\nByrnabas\nWide Belt\nItem Level: 81\nSockets: S\nRune: Storm Caster\nImplicits: 1\nGrants Skill: Level 18 Storm Caster'
- assert.deepEqual(pobItem(shield).item.sockets,[null]);assert.deepEqual(socketSlots(pobItem(belt).item),[])
+ assert.deepEqual(socketSlots(pobItem(shield).item),[]);assert.deepEqual(socketSlots(pobItem(belt).item),[])
  for(const [text,slot] of [[shield,'副手武器／盾牌'],[belt,'腰帶']])assert.deepEqual(loadoutReport(worn(text,slot)).unknown,[])
  const stale=(text,...names)=>withSocketSlots(pobItem(text).item,names.map(name=>({name,effect:'效果待確認'})))
  assert.deepEqual(loadoutReport([...wornOld(stale(shield,'Raise Shield'),'副手武器／盾牌'),...wornOld(stale(belt,'Storm Caster'),'腰帶')]).unknown,[])
- assert.deepEqual(repairPobSockets(stale(shield,'Raise Shield')).sockets,[null]);assert.deepEqual(repairPobSockets(stale(belt,'Storm Caster')).sockets,[])
+ assert.deepEqual(repairPobSockets(stale(shield,'Raise Shield')).sockets,[]);assert.deepEqual(repairPobSockets(stale(belt,'Storm Caster')).sockets,[])
  assert.deepEqual(loadoutReport(wornOld(stale(shield,'Mystery Rune'),'副手武器／盾牌')).unknown,['測試：無法辨識鑲嵌物「Mystery Rune」'])
+ const wand=pobItem('Rarity: RARE\nTest Branch\nSiphoning Wand\nItem Level: 82\nSockets: S S S\nRune: Greater Iron Rune\nRune: Power Siphon\nRune: Elemental Discharge\nImplicits: 2\nGrants Skill: Level 20 Power Siphon\nGrants Skill: Level 20 Elemental Discharge\nTrigger Elemental Discharge when you Consume Ignite')
+ assert.deepEqual([wand.item.sockets.map(s=>s.id),wand.unknown,wand.item.block],[['Greater_Iron_Rune'],[],''])
+ assert.deepEqual([wand.item.mods[0].blood,wand.item.mods[0].side],[true,'suffix']);assert(wand.item.extra.includes('賦予技能：等級 20 元素解放'))
+ const torc=pobItem('Rarity: RARE\nTest Torc\nSolar Amulet\nItem Level: 82\nImplicits: 0\n{prefix}{fractured}{custom}20% to Maximum Quality')
+ assert.deepEqual([torc.unknown,torc.item.mods[0].fractured,torc.item.mods[0].crafted],[[],true,true])
+ // 手套已轉成珠寶插槽：不留增幅插槽，珠寶另列一件；沒有名稱的珠寶以基底為名。
+ const inlaid='Rarity: UNIQUE\nBlueflame Bracers\nGoldcast Cuffs\nItem Level: 79\nSockets: S S S\nRune: Cadigan\'s Epiphany\nRune: Emerald\nRune: Frostflame\nImplicits: 2\n{enchant}{rune}Destroys all Augment Sockets on the item to create a Jewel Socket\nGrants Skill: Level 18 Frostflame'
+ const jewel='Rarity: RARE\nRARE Ab3dEf7h\nEmerald\nItem Level: 80\nImplicits: 0\n5% increased Projectile Speed'
+ const pair=pobEquipment(pobBuild('<PathOfBuilding2><Items activeItemSet="1"><Item id="1">'+inlaid+'</Item><Item id="2">'+jewel+'</Item><ItemSet id="1"><Slot name="Gloves" itemId="1"/><Slot name="Gloves Abyssal Socket 1" itemId="2"/></ItemSet></Items></PathOfBuilding2>'))
+ assert.deepEqual(pair.map(r=>[r.slot,r.item.name]),[['手套','藍焰護腕'],['珠寶','綠寶石']])
+ assert.deepEqual([pair[0].item.sockets,pair[0].item.jewelSocket,pair[0].item.socketedJewel.base,pair[0].notes],[[],true,'綠寶石',[]])
+ assert(!pair[0].item.extra.some(t=>/Destroys|鑲嵌/.test(t)))
+ const epiphany={...pobAugment(pair[0].item.base,"Cadigan's Epiphany")},before=withSocketSlots({...pair[0].item,jewelSocket:undefined,socketedJewel:undefined,extra:['Grants Skill: Level 18 Frostflame','鑲嵌效果：Destroys all Augment Sockets on the item to create a Jewel Socket']},[epiphany,...['Emerald','Frostflame'].map(name=>({name,effect:'效果待確認'}))])
+ const mended=repairPobSockets(before);assert.deepEqual([mended.jewelSocket,mended.sockets,mended.extra],[true,[],['Grants Skill: Level 18 Frostflame','珠寶插槽：綠寶石']])
+ assert.equal(pobTranslate(pobLine('Storm Skills have +1 to Limit')),'風暴技能上限+1')
  const gazeBoots='Rarity: RARE\nVortex League\nSandsworn Sandals\nItem Level: 82\nSockets: S\nRune: Tecrod\'s Gaze\nImplicits: 0'
  assert.equal(pobItem(gazeBoots).item.sockets[0].name,'特克羅德的邪眼');assert.equal(repairPobSockets(stale(gazeBoots,"Tecrod's Gaze")).sockets[0].id,'Tecrods_Gaze')
  assert.equal(loadoutReport(worn(gazeBoots,'鞋子'),{level:59}).problems.length,1)
