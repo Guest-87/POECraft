@@ -80,6 +80,20 @@ with sync_playwright() as pw:
  assert p.evaluate("$('guideSteps').textContent")=='計算結果' and p.evaluate("prices[names.indexOf('無效石')]")==77
  # 過長紀錄合併最早步驟，通貨總量不變。
  assert p.evaluate("()=>{const r=compactHistory([0,1,2,3,4],[[],[],[],[],[]],[['a'],['b'],['c'],['d']],2);return JSON.stringify([r.items,r.steps,r.locks.length])}")=='[[0,3,4],[["a","b","c"],["d"]],3]'
+ # 已移除的悉妮蔻拉的髮絲：舊工作仍能開啟並保留花費，但沒有按鈕、價格欄與下一步預覽。
+ p.close();p=context.new_page();p.goto(url+'?x')
+ p.evaluate("""()=>{sessionReady=false;const item={...create('鐵鍛脛甲',82),rarity:0},name='悉妮蔻拉的髮絲'
+  localStorage.setItem(SESSION_STORAGE,JSON.stringify({version:1,items:[item,{...item,foresee:7}],locks:[[],[]],steps:[[name]],goals:[],need:1,fields:{}}))
+  localStorage.setItem(PRICE_STORAGE,JSON.stringify({version:1,rows:{[name]:{price:1584,title:'上次行情'},'神聖石':{price:792,title:'上次行情'}}}))}""")
+ p.close();p=open_page()
+ assert '已還原' in p.inner_text('#status') and '悉妮蔻拉的髮絲' in p.locator('#currencyUsage').inner_html(),p.inner_text('#status')
+ assert p.evaluate("priceOf(Object.fromEntries(names.map((n,k)=>[n,prices[k]])),'悉妮蔻拉的髮絲')")==1584
+ assert p.locator('#tools [data-material=悉妮蔻拉的髮絲]').count()==0 and '預覽' not in p.inner_text('#tools')
+ p.locator('#tools button[data-action]:not([disabled])').first.click();assert p.locator('#foresight').count()==0
+ p.click('#apply');assert p.evaluate('log.length')==2;p.click('#undo');p.click('#undo');assert p.evaluate('log.length')==0
+ p.evaluate("$('config').showModal()");row=p.locator('#prices label',has_text='悉妮蔻拉的髮絲');assert not row.is_visible()
+ p.evaluate("()=>{$('priceFind').value='髮絲';filterPrices()}");assert not row.is_visible() and p.locator('#priceNone').is_visible()
+ p.evaluate("()=>{$('priceFind').value='';filterPrices()}");assert not row.is_visible()
  # 損壞資料不得阻擋啟動。
  p.close();p=context.new_page();p.goto(url+'?x');p.evaluate("()=>{sessionReady=false;localStorage.setItem(SESSION_STORAGE,'{\"version\":1,\"items\":[{}]}');localStorage.setItem(PRICE_STORAGE,'x')}");p.close()
  p=open_page()

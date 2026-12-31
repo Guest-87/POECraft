@@ -289,7 +289,7 @@ function stageCraftResult(plan,item){
  const dialog=$('craftResult'),suggested=combatId===plan.id&&combatAdvice?.result?.repair?.action||[],materials=new Map()
  for(const name of suggested)if(names.includes(name))materials.set(name,(materials.get(name)||0)+1)
  let paidEdited=false
- $('craftResultCurrency').replaceChildren(...names.map(name=>new Option(name,name)))
+ $('craftResultCurrency').replaceChildren(...names.filter(name=>!retiredCrafts.includes(name)).map(name=>new Option(name,name)))
  $('craftResultCount').value='1'
  $('craftResultPaid').value=''
  $('craftResultPaid').oninput=()=>{paidEdited=true}
