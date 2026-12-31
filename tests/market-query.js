@@ -27,6 +27,11 @@ same(tradeGoalFilters(greaves,goal(greaves,'DefencesPercentAndStunThreshold',{ti
 same(tradeGoalFilters(greaves,goal(greaves,'LocalAttributeRequirements',{tier:1}),index),[{id:'explicit.stat_3639275092',value:{max:-35}}])
 same(buildTradeQuery({item:greaves,goals:[life,speed],atLeast:1},index).query.query.stats,[{type:'count',value:{min:1},filters:[{id:'explicit.stat_3299347043',value:{min:100}},{id:'explicit.stat_2250533757',value:{min:30}}]}])
 // 武器的攻擊速度只影響武器本身，手套的攻擊速度影響角色，市集條件不同。
+// 市集以 20% 品質計算物理傷害與防禦，條件加上品質；元素傷害不受影響。
+const statQuery=(stat,atLeast=1)=>buildTradeQuery({item:create(BASES.Spears[0],82),goals:[statGoal(stat,300)],atLeast},index).query.query.filters
+same([statQuery('pdps').type_filters.filters.quality,statQuery('pdps').equipment_filters.filters.pdps],[{min:20},{min:300}])
+assert.equal(statQuery('edps').type_filters.filters.quality,undefined)
+assert(marketSearchText(create(BASES.Spears[0],82),[statGoal('dps',300)],false).includes('品質　20% 以上'))
 const speedId=base=>{const item=create(base,82);return tradeGoalFilters(item,goal(item,'IncreasedAttackSpeed'),index)[0].id}
 same([speedId(BASES.Spears[0]),speedId(BASES.Gloves_dex[0])],['explicit.stat_210067635','explicit.stat_681332047'])
 const fire=goal(greaves,'FireResistance',{tier:1})

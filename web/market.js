@@ -234,6 +234,7 @@ function marketSearchText(item,goals,hitsOnly,scope='type'){
  return ['部位　'+item.base+(scope==='type'?'與同類型基底':''),
   ...(wanted.length?wanted.map(g=>(hitsOnly?'具備　':'目標　')+g.title+(g.min?' ≥ '+g.min:'')+(g.tier?'（T'+g.tier+' 以上）':'')):
    own?['相似　目前 '+item.mods.length+' 條詞綴中至少符合 '+own+' 條']:['沒有詞綴條件']),
+  ...(wanted.some(qualityStat)?['品質　20% 以上。市集把較低的品質也當成 20% 計算 DPS 與防禦，加上這個條件才是裝備的實際數值']:[]),
   '排除　已汙染、已聖化'].join('\n')
 }
 // 沒有目標可比對時，以現有詞綴的三分之二作為相似條件。
