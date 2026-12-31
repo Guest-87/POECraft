@@ -1,7 +1,14 @@
-﻿param([switch]$Refresh)
+﻿param([switch]$Refresh, [switch]$PublicOnly)
+if ($Refresh -and $PublicOnly) { throw "Public packaging requires a verified release seed" }
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $version='1.0.4402.50'
+$appVersion=(Get-Content VERSION -Raw).Trim()
+if($appVersion -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid application version'}
+node -e "require('./web/release-notes.js'); const v=process.argv[1]; if(!globalThis.RELEASE_NOTES[v]?.length) process.exit(1)" $appVersion
+if($LASTEXITCODE){throw 'Missing Traditional Chinese release notes for current VERSION'}
+New-Item -ItemType Directory -Force build | Out-Null
+Set-Content -Encoding utf8NoBOM build/Version.cs ('[assembly: System.Reflection.AssemblyVersion("'+$appVersion+'.0")]')
 $out='build\POECraft'
 if(Get-Process POECraft -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$PSScriptRoot\$out\POECraft.exe" }){
     $out='build\POECraft-next'
@@ -36,10 +43,77 @@ if ($Refresh -or !(Test-Path web/data.js) -or !(Select-String -Quiet -Path web/d
     $abyss=ConvertTo-Json $bones -Depth 12 -Compress
     Set-Content web/data.js "globalThis.POOLS=$json;globalThis.ABYSS=$abyss" -Encoding UTF8
 }
-Copy-Item web/* "$out\web" -Force
+if ($Refresh -or !(Select-String -Quiet -Path web/data.js -SimpleMatch globalThis.EQUIPMENT) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch Grasping_Mail) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch englishTemplate) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch corruptions) -or !(Select-String -Quiet -Path web/data.js -SimpleMatch '"tags":') -or !(Select-String -Quiet -Path web/data.js -SimpleMatch '"liquids":') -or !(Select-String -Quiet -Path web/data.js -SimpleMatch Waystones_top_tier)) {
+    if ($Refresh) { python scripts/fetch-equipment.py --refresh } else { python scripts/fetch-equipment.py }
+    if ($LASTEXITCODE) { throw 'Equipment download failed' }
+    if ($Refresh) { python scripts/generate-equipment.py --refresh-english } else { python scripts/generate-equipment.py }
+    if ($LASTEXITCODE) { throw 'Equipment data generation failed' }
+}
+if (!(Select-String -Quiet -Path web/data.js -SimpleMatch 'weightModel')) {
+    python scripts/generate-weights.py
+    if ($LASTEXITCODE) { throw 'Community weight calibration failed' }
+}
+if ($Refresh -or !(Test-Path web/socketables.js)) {
+    python scripts/generate-socketables.py
+    if ($LASTEXITCODE) { throw 'Socket data generation failed' }
+}
+if ($Refresh -or !(Test-Path web/artwork.js)) {
+    python scripts/generate-artwork.py
+    if ($LASTEXITCODE) { throw 'Artwork reference generation failed' }
+}
+if ($Refresh -or !(Test-Path web/instills.js)) {
+    if ($Refresh) { python scripts/generate-instills.py --refresh } else { python scripts/generate-instills.py }
+    if ($LASTEXITCODE) { throw 'Instilling recipe generation failed' }
+}
+if ($Refresh -or !(Test-Path web/currency-info.js)) {
+    python scripts/generate-currency-info.py
+    if ($LASTEXITCODE) { throw 'Currency description generation failed' }
+}
+if ($PublicOnly) {
+    foreach ($required in 'web/artwork-cache/index.js','web/fonts-cache/NotoSansTC.ttf','web/fonts-cache/NotoSansTC-OFL.txt') {
+        if (!(Test-Path $required -PathType Leaf)) { throw "Missing public release asset $required" }
+    }
+} else {
+    node scripts/cache-artwork.js
+    if ($LASTEXITCODE) { throw 'Artwork cache incomplete' }
+    python scripts/cache-fonts.py
+    if ($LASTEXITCODE) { throw 'Font cache incomplete' }
+}
+Copy-Item web/* "$out\web" -Recurse -Force
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll desktop\Program.cs
+$icon="/win32icon:$PSScriptRoot\assets\poecraft.ico"
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.exe" "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll desktop\InstallerMaintenance.cs desktop\Program.cs desktop\ImportHotkey.cs desktop\HotkeyDialog.cs desktop\UpdatePackage.cs desktop\LocalAssets.cs build\Version.cs
 if ($LASTEXITCODE){throw 'Compilation failed'}
-$bundle=@("$out\POECraft.exe","$out\web","$out\WebView2Loader.dll","$out\Microsoft.Web.WebView2.Core.dll","$out\Microsoft.Web.WebView2.WinForms.dll")
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$out\POECraft.Update.exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll desktop\UpdateHost.cs desktop\UpdatePackage.cs desktop\InstallerMaintenance.cs build\Version.cs
+if($LASTEXITCODE){throw 'Updater compilation failed'}
+$bundle=@("$out\POECraft.exe","$out\POECraft.Update.exe","$out\web","$out\WebView2Loader.dll","$out\Microsoft.Web.WebView2.Core.dll","$out\Microsoft.Web.WebView2.WinForms.dll")
 Set-Content build/output.txt $out
 Compress-Archive -Path $bundle -DestinationPath build\POECraft-win-x64.zip -Force
+# Public release excludes the separately licensed local game artwork and Fontin downloads.
+$release=Join-Path $PWD 'build\release'
+$stage=Join-Path $release ('package-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force "$stage\web\artwork-cache","$stage\web\fonts-cache" | Out-Null
+foreach($file in $bundle | Where-Object { $_ -notlike '*\web' }){Copy-Item -LiteralPath $file -Destination $stage}
+Get-ChildItem "$out\web" -File | Copy-Item -Destination "$stage\web"
+Copy-Item "$out\web\artwork-cache\index.js" "$stage\web\artwork-cache"
+Copy-Item "$out\web\fonts-cache\NotoSansTC.ttf","$out\web\fonts-cache\NotoSansTC-OFL.txt" "$stage\web\fonts-cache"
+Compress-Archive -Path "$stage\*" -DestinationPath "$release\POECraft-win-x64.zip" -Force
+$releaseZip=Get-Item "$release\POECraft-win-x64.zip"
+$manifest=@{
+    tag_name="v$appVersion"; draft=$false; prerelease=$false
+    assets=@(@{
+        name=$releaseZip.Name
+        browser_download_url="https://github.com/Guest-87/POECraft/releases/download/v$appVersion/$($releaseZip.Name)"
+        size=$releaseZip.Length
+        digest='sha256:'+ (Get-FileHash -LiteralPath $releaseZip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    })
+}
+$manifest | ConvertTo-Json -Depth 6 | Set-Content "$release\POECraft-update.json" -Encoding utf8NoBOM
+$uninstaller=Join-Path $stage 'POECraft.Uninstall.exe'
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Uninstall.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
+if($LASTEXITCODE){throw 'Uninstaller compilation failed'}
+$setup=Join-Path $release 'POECraft-Setup-x64.exe'
+& $compiler $icon /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/win32manifest:$PSScriptRoot\desktop\setup.manifest" "/out:$setup" "/resource:$release\POECraft-win-x64.zip,POECraft.package" "/resource:$uninstaller,POECraft.uninstaller" /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\Setup.cs desktop\SetupPackage.cs desktop\InstallerMaintenance.cs desktop\UpdatePackage.cs build\Version.cs
+if($LASTEXITCODE){throw 'Installer compilation failed'}
+Write-Output "Release v$appVersion : $release\POECraft-win-x64.zip"
+Write-Output "Windows installer : $setup"

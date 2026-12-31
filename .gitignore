@@ -2,3 +2,8 @@
 web/data.js
 *.user
 .vs/
+__pycache__/
+
+/web/artwork-cache/
+
+/web/fonts-cache/

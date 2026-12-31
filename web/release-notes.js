@@ -1,0 +1,58 @@
+'use strict'
+
+// Keep the published notes here when adding a VERSION for the next release.
+globalThis.RELEASE_NOTES = {
+ '0.0.1': ['新增 Windows 安裝、程式內更新、裝備書籤及全裝備混合工藝規劃。'],
+ '0.0.2': ['修正首次下載遊戲圖示及字型。','改善 GitHub 更新查詢，避免公開 API 速率限制。'],
+ '0.0.3': ['新增可自訂的遊戲內匯入快捷鍵與 Windows 占用檢查。'],
+ '0.0.4': ['新增繁體中文更新內容視窗，支援跨版本摘要及已讀紀錄。','新增全裝備英文詞綴匯入與台服繁中顯示。','新增瓦爾寶珠條件式汙染情境試算，以及削切之兆最低需求等級詞綴補救。','新增神聖石、祝福之兆、聖化之兆、品質與催化喜悅之兆，整合數值與催化成本規劃。'],
+ '0.0.5': ['新增 POECraft 原創黑金圖示，顯示於執行檔、安裝程式、工作列及捷徑。'],
+ '0.0.6': ['新增液態情感珠寶工藝、深淵族群預兆及換界石詞池。','神聖石預兆統一放入預兆區，瓦爾寶珠結果移到右側預覽。','設定與行情固定顯示底部操作按鈕及右上關閉鍵。','異界詞與腐敗之兆提供條件情境試算。'],
+ '0.0.7': ['整合 CoE 1.0.1.1 社群相對權重，校驗 52 組一般詞池。','依特定法杖與長杖基底限定合法詞綴，單步模擬與路線共用更新權重。','未確認的詞池及特殊基底仍明確顯示估計。'],
+ '0.0.8': ['修正複合詞綴、符文匯入與工藝中文化。','步驟模擬分支可展開，執行和復原後重新分析。','補齊各部位增幅選單及裝備插槽效果疊圖。','固定安裝位置與捷徑，更新後清理受管理的舊版。'],
+ '0.0.9': ['修正法杖及其他裝備的褻瀆、破裂、固定值與多行複合詞綴匯入。','補齊珠寶及品質汙染情境，新增腐化之兆、大幅廢止之兆。','新增 962 組項鍊滴注配方、材料消耗及復原。','校驗指定 13 種預兆及 20 種深淵材料，未確認機率保留估計或條件情境。'],
+ '0.0.10': ['路線規劃、步驟分析、錯詞補救與大量試算移至可取消的背景運算。','新增失敗品各出售分支的手動殘值估價、估價覆蓋率、期望追加淨成本與已投入成本。'],
+ '0.1.0': ['鞋子可鑲嵌烏特雷的星空，等機率暫估抽選時空術師詞綴，並匯入中英文詞綴。','新增自製基底、手套珠寶插槽試裝、特殊增幅與飾品詞綴容量，以及渡鴉所觸滴注。','已知候選但缺少權重的汙染、品質及部分深淵工藝使用等機率暫估，由程式抽選。']
+}
+
+function compareReleaseVersions(a,b){
+ const left=a.split('.').map(Number),right=b.split('.').map(Number)
+ for(let n=0;n<3;n++)if(left[n]!==right[n])return left[n]-right[n]
+ return 0
+}
+
+function showReleaseNotes(version){
+ const current=version.replace(/^v/,'')
+ if(!/^\d+\.\d+\.\d+$/.test(current)||!RELEASE_NOTES[current])return
+ const key='poecraft.releaseNotes.readVersion'
+ let last=''
+ try{last=localStorage.getItem(key)||''}catch{}
+ if(/^\d+\.\d+\.\d+$/.test(last)&&compareReleaseVersions(last,current)>=0)return
+ const dialog=document.getElementById('releaseNotesDialog')
+ if(dialog.open)return
+ const versions=Object.keys(RELEASE_NOTES).filter(v=>compareReleaseVersions(v,current)<=0&&
+  (!/^\d+\.\d+\.\d+$/.test(last)||compareReleaseVersions(v,last)>0)).sort((a,b)=>compareReleaseVersions(b,a))
+ document.getElementById('releaseNotesVersion').textContent='v'+current
+ const contents=document.getElementById('releaseNotesContents')
+ contents.replaceChildren()
+ for(const v of versions){
+  const heading=document.createElement('h3')
+  heading.textContent='v'+v
+  const list=document.createElement('ul')
+  for(const note of RELEASE_NOTES[v]){
+   const item=document.createElement('li')
+   item.textContent=note
+   list.append(item)
+  }
+  contents.append(heading,list)
+ }
+ function markRead(){
+  try{
+   const seen=localStorage.getItem(key)||''
+   if(!/^\d+\.\d+\.\d+$/.test(seen)||compareReleaseVersions(seen,current)<0)localStorage.setItem(key,current)
+  }catch{}
+ }
+ dialog.querySelector('.close').onclick=()=>{markRead();dialog.close()}
+ dialog.oncancel=markRead
+ dialog.showModal()
+}

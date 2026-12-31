@@ -7,29 +7,93 @@ const num=x=>Number(x.toFixed(5))
 const msg=s=>$('status').textContent=s
 const hints=['將普通裝備升級為魔法並新增一條詞綴。','為魔法裝備補上一條詞綴。','將魔法裝備升級為稀有，新增一條詞綴。','為稀有裝備新增一條詞綴。','隨機移除一條詞綴。','隨機移除一條詞綴，再新增一條。']
 const units=[{symbol:'D',price:6},{symbol:'C',price:5},{symbol:'Ex',price:3}]
-const defaultUnit=units.findIndex(u=>u.symbol==='Ex')
+const defaultUnit=units.findIndex(u=>u.symbol==='D')
 $('units').innerHTML=units.map((u,n)=>'<button class="'+(n===defaultUnit?'active':'')+'">'+u.symbol+'</button>').join('')
 const prices=[null,null,null,1,null,null,null]
 const names=[...coins,'神聖石',...grades.slice(1).flatMap(g=>coins.filter((_,n)=>n!==4).map(c=>g+c))]
 names.push(...materials)
+names.push(...new Set(advancedMaterials.filter(x=>!names.includes(x))))
+names.push(...socketNames,...extraCraftNames.filter(x=>!names.includes(x)))
 let grade=0
 const coinIndex=a=>names.indexOf(grades[grade]+coins[a])
-let historyItems=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,budget=150,preference=0,restart=false
+let historyItems=[],historyLocks=[],log=[],goals=[],locked=[],action,options=[],need=1,unit=defaultUnit,preference=0,restart=false
+let plannerMode='sim'
 const current=()=>historyItems.at(-1)
 const rate=()=>prices[units[unit].price]
-const money=v=>num(v/rate())+' '+units[unit].symbol
+const money=v=>v===0?'0 '+units[unit].symbol:Number.isFinite(v)&&rate()>0?num(v/rate())+' '+units[unit].symbol:'未計價'
+const divineMoney=v=>v===0?'0 D':Number.isFinite(v)&&prices[6]>0?num(v/prices[6])+' D':null
+function materialPrice(name){const price=prices[names.indexOf(name)];return price>0?divineMoney(price):null}
+function materialLabel(name){const price=materialPrice(name);return name+(price?'（'+price+'）':'')}
+function usageDivineCost(usage,rebuilds=0,rebuildD=null){
+ if(!(prices[6]>0)||rebuilds>0&&rebuildD==null)return null
+ let cost=0
+ for(const [name,count] of usage){const price=prices[names.indexOf(name)];if(!(price>0))return null;cost+=price*count/prices[6]}
+ return Number.isFinite(cost)?cost+rebuilds*(rebuildD||0):null
+}
+function itemListCost(items){return usageDivineCost(items.map(name=>[name,1]))}
+function formatDivineCost(value){return value==null?null:num(value)+' D'}
+function formatQuantity(value){return Number.isFinite(value)?value.toLocaleString('zh-TW',{maximumFractionDigits:value<1?5:2}):'超出計算範圍'}
+function budgetActive(){return $('budgetEnabled').checked}
+function planningContext(){
+ const enabled=budgetActive(),actual=Object.fromEntries(names.map((name,k)=>[name,prices[k]]))
+ const priced=enabled||names.filter(name=>name!=='神聖石'&&!socketNames.includes(name)&&!extraCraftNames.includes(name)&&!(ESSENCE_RULES.some(r=>r.slug&&r.name===name)&&!legacyEssenceRules.some(r=>r.name===name))).every(name=>priceOf(actual,name))
+ const priceMap=priced?actual:Object.fromEntries(names.map(name=>[name,1]))
+ const limit=!enabled?Infinity:rate()>0&&$('budget').validity.valid&&+$('budget').value>0?+$('budget').value*rate():null
+ const input=$('rebuild'),canRestart=restart&&!locked.length
+ const rebuildD=canRestart?(input.value!==''&&input.validity.valid?+input.value:current().rarity===0?0:null):null
+ const rebuildActual=rebuildD===0?0:rebuildD!=null&&prices[6]>0?rebuildD*prices[6]:null
+ const rebuild=!canRestart?null:priced?(rebuildActual??(enabled?null:0)):0
+ return {enabled,priced,actual,priceMap,limit,rebuild,rebuildD,rebuildActual,canRestart,preference:enabled?preference:0}
+}
+function updateBudgetVisibility(){
+ $('budgetFields').hidden=!budgetActive();$('preference').hidden=!budgetActive()
+}
 const rows=()=>allFamilies(current())
-function safe(fn){return (...args)=>{try{return fn(...args)}catch(e){msg(e.message)}}}
-function invalidate(){$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent=''}
+function safe(fn){return (...args)=>{try{const result=fn(...args);return result?.catch?result.catch(e=>msg(e.message)):result}catch(e){msg(e.message)}}}
+function invalidate(){cancelPlanning();resetRepair();$('guideSteps').replaceChildren();$('legacy').hidden=true;$('routes').replaceChildren();$('batchResult').textContent='';resetRouteView()}
 function loadItem(item){
- historyItems=[item];goals=[];locked=[];log=[];need=1;action=null
- $('family').innerHTML=rows().map((f,n)=>'<option value="'+n+'">'+(f.abyss?'褻瀆 · ':'')+esc(f.title)+'</option>').join('')
- tiers();render()
+ socketTarget=null
+ clearPick()
+ item=inferItemTiers(item)
+ $('rebuild').value=''
+ $('originalCost').value=''
+ $('priorCost').value=''
+ historyItems=[item];historyLocks=[[]];goals=[];locked=[];log=[];need=1;action=null
+ $('findGoal').value=''
+ $('family').value=''
+ filterFamilies();render()
  syncBase(item);msg(item.block||'已載入 '+item.base)
+}
+function filterFamilies(){
+ const select=$('family'),selected=select.value
+ const terms=$('findGoal').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+ const groups=new Map()
+ rows().forEach((f,n)=>{
+  const side=sideName[f.side]
+  if(!side)return
+  const category=(f.blood?'血鍛':f.abyss?'褻瀆':f.liquid?'液態情感':f.essenceOnly?'精髓':'普通')+side
+  const label='【'+category+'】'+f.title
+  const search=[label,f.name,f.id,...f.tiers.map(t=>t.statText)].join(' ').toLowerCase()
+  if(!terms.every(term=>search.includes(term)))return
+  if(!groups.has(category))groups.set(category,[])
+  groups.get(category).push(new Option(label,String(n)))
+ })
+ select.replaceChildren()
+ for(const category of ['普通前綴','普通後綴','褻瀆前綴','褻瀆後綴','血鍛前綴','血鍛後綴','精髓前綴','精髓後綴']){
+  if(!groups.has(category))continue
+  const group=document.createElement('optgroup')
+  group.label=category
+  group.append(...groups.get(category))
+  select.append(group)
+ }
+ select.disabled=!select.options.length
+ if(select.disabled)select.add(new Option('沒有符合的詞綴',''))
+ else if([...select.options].some(option=>option.value===selected))select.value=selected
+ tiers()
 }
 function tierRange(t){
  const lines=t.statText.split('\n')
- if(!ranges(t).length)return '固定效果'
+ if(t.fixed||!ranges(t).length||!t.statText.match(/\d/) && t.valueRange?.[0]===1&&t.valueRange?.[1]===1)return '固定效果'
  return ranges(t).map(([lo,hi],n)=>{
   const value=lo===hi?String(lo):lo+'～'+hi
   return value+(lines[n]?.includes('%')?'%':'')
@@ -37,34 +101,92 @@ function tierRange(t){
 }
 function tiers(){
  const f=rows()[$('family').value]
+ $('tier').disabled=$('min').disabled=$('add').disabled=!f
  $('tier').classList.toggle('wide',!!f?.tiers.some(t=>ranges(t).length>1))
  $('tier').innerHTML='<option value="0">不限階級</option>'+(f?.tiers.map(t=>'<option value="'+t.displayTier+'">T'+t.displayTier+' 以上（'+tierRange(t)+'）</option>').join('')||'')
 }
+function modTierLabel(mod,item=current()){
+ const prefix=mod.side==='prefix'?'P':mod.side==='suffix'?'S':'T'
+ const family=allFamilies(item).find(f=>f.key===mod.key)
+ function format(tier){
+  const t=family?.tiers.find(t=>t.displayTier===tier)
+  const bounds=t&&!t.fixed&&!family?.blood?ranges(t):[]
+  const range=bounds.map(([lo,hi])=>lo===hi?String(lo):lo+'–'+hi).join(' / ')
+  return prefix+tier+(range?' ['+range+']':'')
+ }
+ const tier=mod.tier?format(mod.tier):mod.tierCandidates?.map(format).join(' / ')||''
+ const marker=mod.fractured?'破裂':mod.crafted?'工藝':mod.desecrated?'褻瀆':''
+ if(mod.crafted){
+  const rule=ESSENCE_RULES.find(r=>r.id===mod.essence)
+  if(rule?.range){
+   const bounds=rule.ranges||[rule.range]
+   return marker+(bounds.length?' ['+bounds.map(([lo,hi])=>lo===hi?String(lo):lo+'–'+hi).join(' / ')+']':'')
+  }
+ }
+ return marker?marker+(tier&&!mod.crafted?' '+tier:''):tier||'待核'
+}
+$('findGoal').oninput=filterFamilies
 $('family').onchange=tiers
+function renderCurrencyBill(){
+ const usage=new Map()
+ for(const k of log.flat())usage.set(k,(usage.get(k)||0)+1)
+ const missing=[...usage].filter(([k])=>!(prices[k]>0))
+ const spent=[...usage].reduce((sum,[k,count])=>sum+(prices[k]>0?prices[k]*count:0),0)
+ const total=usage.size===0?'0 D':missing.length===usage.size?null:divineMoney(spent)
+ $('total').innerHTML='<span>'+log.length+' 步 · '+(missing.length?'已計價支出':'總通貨支出')+'</span><b>'+esc(total??'未計價')+'</b>'+(missing.length?'<small>'+missing.length+' 種通貨缺價</small>':'')
+ $('currencyUsage').innerHTML=[...usage].map(([k,count])=>'<span class="currency-usage" title="'+esc(materialLabel(names[k])+(prices[k]>0?'':' · 未計價'))+'" aria-label="'+esc(names[k]+' × '+count)+'">'+materialIcon(names[k])+'<b>×'+count+'</b></span>').join('')||'<small>尚無使用通貨</small>'
+ $('currencySteps').innerHTML=log.map(entry=>{
+  const indices=[entry].flat()
+  return '<li>'+(indices.length?indices.map(k=>'<span>'+materialIcon(names[k])+esc(materialLabel(names[k]))+'</span>').join(' ＋ '):'未消耗通貨')+'</li>'
+ }).join('')
+ $('currencyHistory').hidden=!log.length
+}
 function render(){
+ if($('rebuild').dataset.step!==String(log.length))$('rebuild').value=''
+ $('rebuild').dataset.step=log.length
  invalidate()
  const i=current(),valid=actions(i).filter(a=>a!==4||!grade)
  if(!valid.includes(action))action=valid[0]
- const cap=i.rarity===2?3:i.rarity===1?1:0
- let html='<div class="item">'+(baseMap[i.base]?bootIcon(i.base):'')+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
+ const cap=side=>i.rarity===2?rareCap(i,side):i.rarity===1?1:0
+ const sockets=socketSlots(i)||[]
+ const artwork=baseMap[i.base]?'<div class="gear-artwork">'+bootIcon(i.base)+(sockets.length?'<div class="gear-sockets">'+sockets.map((s,n)=>'<button type="button" data-socket-target="'+n+'" class="gear-socket '+(s?'filled ':'')+(socketTarget===n?'active':'')+'" title="'+esc(s?.name||'空插槽')+'">'+(s?materialIcon(s.name):'')+'</button>').join('')+'</div>':'')+'</div>':''
+ let html='<div class="item">'+artwork+'<b>'+esc(i.name||i.base)+'</b>'+esc(i.name&&i.name!==i.base?i.base:'')+'<br><small>'+(rarities[i.rarity]||'未知')+'　·　物品等級 '+i.level+'</small></div>'
  if(i.extra.length)html+='<small>'+i.extra.map(esc).join('<br>')+'</small>'
+ const q=qualityState(i),material=qualityMaterial(i)
+ if(q.amount&&material&&!['catalyst','refined'].includes(material))html+='<p>品質效果：'+esc(material==='護甲片'?'防禦值':material==='磨刀石'?'物理傷害':material==='奧術蝕刻師'?'賦予技能品質':'恢復量')+' +'+q.amount+'%</p>'
+ if(i.corruptionEnchant)html+='<p class="warn">汙染附魔：'+esc(i.corruptionEnchant.text)+'</p>'
  for(const side of ['prefix','suffix',undefined]){
   const mods=i.mods.filter(m=>m.side===side)
-  if(!mods.length&&!cap)continue
+  if(!mods.length&&!cap(side))continue
   if(!side&&!mods.length)continue
-  html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap&&side?' / '+cap:'')+'</small></h3>'
-  for(const m of mods)html+='<div class="line '+side+'"><em>'+(m.tier?'T'+m.tier:'待核')+'</em><span>'+esc(m.text)+'</span><button data-lock="'+i.mods.indexOf(m)+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button></div>'
+  html+='<h3 class="'+side+'">'+(side==='prefix'?'前綴':side?'後綴':'未分類')+'<small>'+mods.length+(cap(side)&&side?' / '+cap(side):'')+'</small></h3>'
+  for(const m of mods){
+   const detail=m.tierSource==='inferred'?'依物品等級與詞綴數值推估':m.tierCandidates?.length?'多個階級符合此數值，需進階複製確認':''
+   const index=i.mods.indexOf(m),mark=m.forgemark,selectable=selection?.kind==='blood'&&bloodChoices(i).some(c=>c.name===selection.name&&c.modIndex===index&&!c.reason)
+   const boosted=catalystValue(i,m)
+   const text=mark?(mark.grade===4?'鮮血標記':'熔爐標記 · '+forgeMaterial(i,{mod:m,...mark}))+'（'+sideName[side]+'）':m.text
+   html+='<div class="line '+side+(mark?' marked':'')+(selectable?' mark-selectable':'')+(selectable&&selection.modIndex===index?' mark-selected':'')+'"><em title="'+esc(detail)+'">'+esc(mark?(mark.grade===4?'B?':'F?'):modTierLabel(m))+'</em>'+(selectable?'<button class="mark-affix" data-mark="'+index+'" aria-pressed="'+(selection.modIndex===index)+'">'+esc(text)+'</button>':'<span>'+esc(text)+(boosted!==m.value?' <small>（品質後 '+esc(boosted)+'）</small>':'')+'</span>')+(mark?'':'<button data-lock="'+index+'" class="'+(locked.includes(m)?'active':'')+'">'+(locked.includes(m)?'已鎖':'保留')+'</button>')+'</div>'
+  }
   if(!mods.length)html+='<small>尚無詞綴</small>'
  }
+ if(pendingForgeMarks(i).length)html+='<button id="reforgeBench" class="gold">重鑄台（'+pendingForgeMarks(i).length+' 個標記）</button>'
+ if(i.jewelSocket){
+  html+='<button id="previewJewelSocket">試裝書籤珠寶</button>'
+  if(i.socketedJewel)html+='<ul>'+i.socketedJewel.mods.map(mod=>'<li>'+esc(mod.text)+'</li>').join('')+'</ul>'
+ }
+ if(socketPoolWarning(i))html+='<p class="warn">'+esc(socketPoolWarning(i))+'</p>'
  if(i.block)html+='<p class="warn">'+esc(i.block)+'</p>'
- if(i.mods.some(m=>!m.tier))html+='<p>階級待核對，請用 Ctrl+Alt+C 複製進階說明。</p>'
+ else if(typeof verifiedSpecialBases!=='undefined'&&verifiedSpecialBases[i.base])html+='<p>符文基底的一般詞池已依 PoB 部位對照開放；固定效果及獨有詞綴尚待核對。</p>'
+ if(i.mods.some(m=>!m.forgemark&&!m.tier&&!m.crafted&&!m.desecrated))html+='<p>部分詞綴階級尚未能唯一確認，請用 Ctrl+Alt+C 複製進階說明。</p>'
  $('gear').innerHTML=html
  $('undo').disabled=$('reset').disabled=!log.length
- $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')).join(' → '):''
- $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+orbIcon(n)+(n===4?'':grades[grade])+c+'</button>').join('')
+ $('past').textContent=log.length?'紀錄　'+log.map(a=>[a].flat().map(k=>names[k]).join(' ＋ ')||'重鑄台').join(' → '):''
+ $('tools').innerHTML=coins.map((c,n)=>'<button data-action="'+n+'" '+(!valid.includes(n)?'disabled':'')+' class="'+(action===n?'active':'')+'">'+orbIcon(n,grade)+(n===4?'':grades[grade])+c+'</button>').join('')
  $('hint').textContent=($('guide').checked?hints[action]||'':'')+(action>=4?' 可能失去原有詞綴。':'')
  if(grade&&action!=null&&$('guide').checked)$('hint').textContent+=' 詞綴等級下限 '+floorFor(action,grade)+'，不足時保留該類最高可用階級。'
- options=outcomes(i,action,grade)
+ $('pickPanel').hidePopover()
+ const preview=workshopPreview(i)
+ options=preview?(preview.rows||[]):outcomes(i,action,grade)
  const groups=new Map()
  for(const o of options){
   const key=o.f?.title||'移除 '+i.mods[o.remove].text
@@ -75,126 +197,298 @@ function render(){
    g.tiers.set(t,(g.tiers.get(t)||0)+o.p)
   }
  }
- $('sum').textContent=groups.size?groups.size+' 類 · 估計機率':''
+ $('sum').textContent=groups.size?groups.size+' 類 · '+weightModelLabel(i):''
  $('odds').innerHTML=[...groups].sort((a,b)=>b[1].p-a[1].p).map(([key,g])=>
   '<details><summary style="--p:'+pct(g.p)+'"><b>'+pct(g.p)+'</b><u></u><span>'+esc(key)+'</span></summary>'+
-  [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝。請改選支援的鞋子基底。</p>'
+  [...g.tiers].map(([t,p])=>'<div class="line"><span>'+esc(t)+'</span>'+pct(p)+'</div>').join('')+'</details>').join('')||'<p>暫無可用工藝或已知權重。</p>'
  $('apply').disabled=$('batch').disabled=!options.length
- $('goals').innerHTML=goals.map((g,n)=>'<div class="line"><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
+ $('goals').innerHTML=goals.map((g,n)=>'<div class="line '+esc(g.side)+'"><em class="goal-side">'+esc(sideName[g.side]||'未分類')+'</em><span class="'+(matches(i,g)?'ok':'')+'">'+(matches(i,g)?'✓ ':'○ ')+esc(g.title)+(g.tier?' T'+g.tier+' 以上':'')+(g.min?' ≥ '+g.min:'')+'</span><button data-del="'+n+'">移除</button></div>').join('')||'<p>選擇詞綴、最低數值或可接受的階級。</p>'
  $('need').innerHTML=goals.map((g,n)=>'<option '+(n+1===need?'selected':'')+'>'+(n+1)+'</option>').join('')
- $('add').disabled=!rows().length
- const missing=log.flat().filter(a=>!prices[a])
- $('total').innerHTML='已模擬 '+log.length+' 步<b>'+money(log.flat().reduce((v,a)=>v+(prices[a]||0),0))+'</b>'+(missing.length?'另有未計價　'+[...new Set(missing)].map(a=>names[a]+' × '+missing.filter(x=>x===a).length).join('、'):'')
+ $('add').disabled=!rows()[$('family').value]
+ renderCurrencyBill()
  updatePreview(i)
+ drawWorkshop(preview)
 }
-$('gear').onclick=e=>{
+$('gear').onclick=safe(e=>{
+ const socket=e.target.closest('[data-socket-target]')
+ if(socket){socketTarget=+socket.dataset.socketTarget;clearPick();render();const button=$('craftRows').querySelector('[data-section="socket"]');if(button)showPicks(button);return}
+ if(e.target.closest('#previewJewelSocket'))return openJewelSocketDialog()
+ if(e.target.closest('#reforgeBench'))return commitStep(reforgePending(current(),locked),[],'已重鑄所有標記')
+ const mark=e.target.closest('[data-mark]')
+ if(mark)return selectForgeAffix(+mark.dataset.mark)
  const m=current().mods[e.target.dataset.lock]
- if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];render()}
-}
-$('tools').onclick=e=>{const b=e.target.closest('button[data-action]');if(b&&!b.disabled){action=+b.dataset.action;render()}}
+ if(m){locked=locked.includes(m)?locked.filter(x=>x!==m):[...locked,m];historyLocks[log.length]=[...locked];render()}
+})
+$('tools').onclick=e=>{const special=e.target.closest('button[data-material]');if(special&&!special.disabled){if(special.dataset.section==='blood')selectForgeMaterial(special.dataset.material);else if(special.dataset.section==='finishing')selectFinishing();else if(special.dataset.section==='corruption')selectCorruption();else showPicks(special);return}const b=e.target.closest('button[data-action]');if(b&&!b.disabled){clearPick();action=+b.dataset.action;render()}}
 $('apply').onclick=safe(()=>{
+ if(selection)return usePick()
+ if(pendingForgeMarks(current()).length)throw Error('請先重鑄標記')
  if(action>=4&&locked.length)throw Error('此工藝可能移除保留詞綴，請先解除保留')
- historyItems.push(roll(current(),action,options));log.push(coinIndex(action));msg('已模擬使用'+names[coinIndex(action)]);render()
+ commitStep(roll(current(),action,options),[names[coinIndex(action)]])
 })
 function rewind(n){
- historyItems.length=n+1;log.length=n;locked=locked.filter(m=>current().mods.includes(m));render();msg('已復原')
+ socketTarget=null
+ clearPick()
+ historyItems.length=n+1;historyLocks.length=n+1;log.length=n;locked=(historyLocks[n]||[]).filter(m=>current().mods.includes(m));render();msg('已復原');refreshCraftAnalysis()
 }
 $('undo').onclick=()=>rewind(log.length-1)
 $('reset').onclick=()=>rewind(0)
-$('batch').onclick=safe(()=>{
+$('batch').onclick=safe(async()=>{
+ if(plannerJob?.kind==='batch'){cancelPlanning(true);$('batchResult').textContent='已取消試算';return}
  if(!goals.length)throw Error('請先在右側新增目標')
- if(goals.some(g=>rows().find(f=>f.key===g.key)?.abyss))throw Error('褻瀆專屬目標請使用路線規劃的靈魂之井')
- let hits=0
- for(let n=0;n<10000;n++)if(achieved(roll(current(),action,options),goals,need))hits++
+ if(goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly)))throw Error('特殊工藝目標請使用路線規劃')
+ $('batchResult').textContent='正在背景試算 10,000 次…'
+ const task=runPlanning('batch',{...planningPayload(),action,options},'正在背景批次試算…')
+ if(plannerJob?.kind==='batch')$('batch').textContent='取消試算'
+ const result=await task
+ if(!result)return
+ const {hits}=result
  $('batchResult').textContent='單步達標 '+hits+' / 10,000（'+pct(hits/10000)+'），未變更裝備。'
 })
 $('add').onclick=safe(()=>{
  const f=rows()[$('family').value]
+ if(!f)throw Error('請先選擇目標詞綴')
  if(goals.some(g=>g.key===f.key))throw Error('目標已存在，請移除後重新設定')
  if(!$('min').validity.valid)throw Error('請輸入有效數值')
- goals.push({key:f.key,title:f.title,tier:+$('tier').value,min:+$('min').value})
+ goals.push({key:f.key,title:f.title,side:f.side,tier:+$('tier').value,min:+$('min').value})
  need=goals.length;$('min').value='';render();msg('目標已新增')
 })
 $('goals').onclick=e=>{if(e.target.dataset.del!=null){goals.splice(+e.target.dataset.del,1);need=Math.min(need,goals.length);render()}}
 $('need').onchange=()=>{need=+$('need').value;invalidate()}
-function tab(plan){
- layout(plan,false)
+function tab(mode){
+ if(mode!==plannerMode)cancelPlanning()
+ plannerMode=mode
+ const plan=mode!=='sim',route=mode==='route'
+ layout(plan,false,route)
  $('planGrade').textContent=(grades[grade]||'一般')+'通貨 · 可在做裝模擬切換'
- $('planner').hidden=!plan;$('bench').hidden=plan
- $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan)
+ $('plannerTitle').textContent=route?'路線規劃':'步驟模擬'
+ $('calc').textContent=route?'產生製作路線':'分析下一步工藝'
+ $('repairPanel').hidden=!route;$('routeSteps').hidden=!route;$('guideSteps').hidden=route
+ $('legacy').hidden=route||!$('routes').children.length
+ $('sim').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan&&!route);$('routePlan').classList.toggle('active',route)
+ if(route&&!$('routeSteps').children.length)resetRouteView()
 }
-$('sim').onclick=()=>tab(false)
-$('plan').onclick=$('goPlan').onclick=()=>tab(true)
+$('sim').onclick=()=>tab('sim')
+$('plan').onclick=()=>tab('steps')
+$('routePlan').onclick=()=>tab('route')
+$('goPlan').onclick=()=>{tab('route');$('calc').click()}
+const preferenceStorage='poecraft.preferences.v1'
+function savePreferences(){
+ try{
+  localStorage.setItem(preferenceStorage,JSON.stringify({
+   guide:$('guide').checked,grade,unit,preference,restart,
+   budgetEnabled:budgetActive(),budget:$('budget').value
+  }))
+ }catch{}
+}
+function restorePreferences(){
+ let saved
+ try{saved=JSON.parse(localStorage.getItem(preferenceStorage)||'null')}catch{return}
+ if(!saved||typeof saved!=='object')return
+ if(typeof saved.guide==='boolean')$('guide').checked=saved.guide
+ if(typeof saved.budgetEnabled==='boolean')$('budgetEnabled').checked=saved.budgetEnabled
+ if(typeof saved.budget==='string'&&(saved.budget===''||Number.isFinite(+saved.budget)&&+saved.budget>=0))$('budget').value=saved.budget
+ if(Number.isInteger(saved.grade)&&saved.grade>=0&&saved.grade<grades.length)grade=saved.grade
+ if(Number.isInteger(saved.unit)&&saved.unit>=0&&saved.unit<units.length)unit=saved.unit
+ if(Number.isInteger(saved.preference)&&saved.preference>=0&&saved.preference<3)preference=saved.preference
+ if(typeof saved.restart==='boolean')restart=saved.restart
+ for(const [id,n] of [['grades',grade],['units',unit],['preference',preference],['restart',+restart]])
+  [...$(id).children].forEach((b,index)=>b.classList.toggle('active',index===n))
+}
 function choose(id,fn){
  const buttons=[...$(id).children]
  buttons.forEach((b,n)=>b.onclick=safe(()=>{
-  fn(n);buttons.forEach(x=>x.classList.toggle('active',x===b));invalidate()
+  fn(n);buttons.forEach(x=>x.classList.toggle('active',x===b));savePreferences();invalidate()
  }))
 }
-choose('grades',n=>{grade=n;render()})
+choose('grades',n=>{clearPick();grade=n;render()})
 choose('preference',n=>preference=n)
 choose('restart',n=>restart=!!n)
 choose('units',n=>{
- if(!prices[units[n].price]){$('config').showModal();throw Error('請先設定該通貨匯率')}
- unit=n;$('budget').value=num(budget/rate());render()
+ const from=rate(),to=prices[units[n].price]
+ if(from>0&&to>0&&$('budget').value!=='')$('budget').value=num(+$('budget').value*from/to)
+ unit=n;render()
 })
-$('budget').oninput=()=>{budget=+$('budget').value*rate();invalidate()}
-$('calc').onclick=safe(()=>{
+$('rebuild').oninput=invalidate
+$('originalCost').oninput=invalidate
+$('priorCost').oninput=invalidate
+$('budget').oninput=()=>{savePreferences();invalidate()}
+$('budgetEnabled').onchange=()=>{savePreferences();updateBudgetVisibility();render()}
+restorePreferences()
+updateBudgetVisibility()
+$('cancelPlanning').onclick=()=>cancelPlanning(true)
+$('calc').onclick=safe(async()=>{
  invalidate()
- showGuide()
- if(!goals.length||current().block||goals.some(g=>rows().find(f=>f.key===g.key)?.abyss)||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
- $('legacy').hidden=false
+ if(plannerMode==='route'){await showRoutePlan();return}
+ if(await showGuide()===false)return
+ const context=planningContext()
+ if(socketPoolWarning(current())||!context.enabled||context.limit==null||!goals.length||current().block||goals.some(g=>(rows().find(f=>f.key===g.key)?.abyss||rows().find(f=>f.key===g.key)?.essenceOnly))||current().mods.some(m=>m.desecrated)||achieved(current(),goals,need))return
  const table=coins.map((_,a)=>prices[coinIndex(a)])
- const results=compareRoutes(current(),goals,need,locked,table,budget,restart,preference,Math.random,grade)
+ const results=await runPlanning('legacy',{...planningPayload(context),table,preference},'正在背景比較一般通貨…')
+ if(!results||plannerMode!=='steps')return
+ $('legacy').hidden=false
  $('routes').innerHTML='<p>通貨選擇　'+(grades[grade]||'一般')+'。每條路線 600 次，每次最多 36 步。每次達標成本為總花費除以成功次數，僅供比較。損失指移除至少一條原詞綴。</p>'+results.map(r=>
   '<div class="card"><b>'+r.name+'</b><p>'+r.explain+'</p>'+(r.missing.length?'缺少行情　'+r.missing.map(c=>grades[grade]+c).join('、'):
   '達標 '+pct(r.hits/r.samples)+'　損失 '+pct(r.loss)+'<br>平均支出 '+money(r.cost)+'<br>每次達標成本 '+(r.hits?money(r.perHit):'未觀察到成功')+'<p>'+r.use.map(([c,k])=>grades[grade]+c+' × '+k.toFixed(2)).join(' → ')+'</p>'+(r.capped?'達步數上限 '+r.capped+' 次':''))+'</div>').join('')
 })
-$('newBase').onclick=()=>$('baseDialog').showModal()
-$('base').innerHTML=Object.keys(baseMap).map(b=>'<option>'+b+'</option>').join('')
-$('base').value='鐵鍛脛甲'
-$('make').onclick=safe(()=>{loadItem(create($('base').value,+$('level').value));$('baseDialog').close()})
 $('settings').onclick=()=>$('config').showModal()
-$('guide').onchange=render
+$('guide').onchange=()=>{savePreferences();render()}
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())
-$('prices').innerHTML=names.map((n,k)=>k===3?'':'<label>'+n+'<input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
+$('prices').innerHTML=names.map((n,k)=>k===3?'':'<label><span class="price-material">'+materialIcon(n)+esc(n)+'</span><input id="price'+k+'" type="number" min="0" step="any" placeholder="尚無報價"></label>').join('')
 $('prices').oninput=e=>{
  const n=Number(e.target.id.slice(5))
  prices[n]=+e.target.value>0?+e.target.value:null
+ historyPending.delete(globalThis.MARKET_PAGES?.[names[n]])
+ e.target.title='手動報價'
  $('source').textContent='手動報價 · 僅本次工作階段'
  refreshPrices()
 }
-function refreshPrices(){
- if(!rate())$('units').children[defaultUnit].click()
- $('budget').value=num(budget/rate());render()
+function refreshPrices(){render()}
+const historyStorage='poecraft.tw.1.0.currency-history.v1'
+let historicalQuotes={}
+try{historicalQuotes=JSON.parse(localStorage.getItem(historyStorage)||'{}')||{}}catch{}
+let currentMarket=null,historyPending=new Map(),historyUpdated=0
+const marketDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+function updateMarketHistory(quoted){
+ const date=marketDate(),cutoff=new Date(Date.now()-30*864e5).toISOString().slice(0,10)
+ let historicalCount=0
+ names.forEach((name,k)=>{
+  if(k===3)return
+  const records=Object.entries(historicalQuotes[name]||{}).filter(([d,v])=>d>=cutoff&&Number.isFinite(v)&&v>0)
+  const days=Object.fromEntries(records)
+  if(quoted.has(name)&&prices[k]>0){
+   if(prices[6]>0&&name!=='神聖石')days[date]=prices[k]/prices[6]
+  }else if(records.length&&prices[6]>0&&name!=='神聖石'){
+   prices[k]=records.reduce((sum,[,v])=>sum+v,0)/records.length*prices[6]
+   $('price'+k).value=num(prices[k]);$('price'+k).title='近 30 日歷史平均（'+records.length+' 日，D 計價）'
+   historicalCount++
+  }
+  historicalQuotes[name]=days
+ })
+ try{localStorage.setItem(historyStorage,JSON.stringify(historicalQuotes))}catch{}
+ return historicalCount
+}
+function setMarketQuote(name,k,price,source='當前成交'){
+ prices[k]=price;$('price'+k).value=num(price);$('price'+k).title=source
+ currentMarket?.add(name)
 }
 const bridge=window.chrome?.webview
-$('fetch').onclick=()=>{bridge?.postMessage('rates');$('source').textContent='正在讀取流亡2編年史…'}
-$('paste').onclick=()=>bridge?.postMessage('paste')
+for(const [id,message] of [['hotkeyRecord','hotkeyRecord'],['hotkeyCheck','hotkeyCheck'],['hotkeyReset','hotkeyReset']]){
+ $(id).disabled=!bridge;$(id).onclick=()=>bridge?.postMessage(message)
+}
+$('updateCheck').disabled=!bridge
+$('assetCache').disabled=!bridge
+$('updateCheck').onclick=()=>bridge?.postMessage('updateCheck')
+$('updateInstall').onclick=()=>{
+ $('updateInstall').disabled=true
+ $('updateCheck').disabled=true
+ bridge?.postMessage('updateInstall')
+}
+$('assetCache').onclick=()=>bridge?.postMessage('assetCache')
+$('fetch').onclick=()=>{if(!bridge)return;$('fetch').disabled=true;bridge.postMessage('rates');$('source').textContent='正在讀取流亡2編年史…'}
+$('paste').onclick=()=>{
+ $('importText').value=''
+ $('importError').hidden=true
+ $('importDialog').showModal()
+ $('importText').focus()
+}
+$('importText').oninput=()=>{$('importError').hidden=true}
+$('importConfirm').onclick=()=>{
+ try{
+  loadItem(parse($('importText').value))
+  $('importDialog').close()
+ }catch(error){
+  $('importError').textContent=error.message
+  $('importError').hidden=false
+ }
+}
 const receive=safe(text=>loadItem(parse(text)))
-document.addEventListener('paste',e=>{if(e.target.tagName!=='INPUT'){e.preventDefault();receive(e.clipboardData.getData('text/plain'))}})
+document.addEventListener('paste',e=>{if(!e.target.closest?.('input,textarea,[contenteditable]')&&!document.querySelector('dialog[open]')){e.preventDefault();receive(e.clipboardData.getData('text/plain'))}})
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key.toLowerCase()==='z'&&e.target.tagName!=='INPUT'&&!document.querySelector('dialog[open]'))$('undo').click()
 })
 bridge?.addEventListener('message',e=>{
  const n=e.data.indexOf('\n'),kind=e.data.slice(0,n),s=e.data.slice(n+1)
- if(kind==='item')receive(s)
- if(kind==='error'){msg(s);if($('config').open)$('source').textContent=s}
+ if(kind==='hotkeyValue')$('importHotkeyValue').textContent=$('importHotkeyBadge').textContent=s
+ if(kind==='hotkeyStatus')$('hotkeyStatus').textContent=s
+ if(kind==='hotkeyNotice')msg(s)
+ if(kind==='updateVersion'){$('appVersion').textContent=s;showReleaseNotes(s)}
+ if(kind==='updateState'){
+  const split=s.indexOf('\n'),state=s.slice(0,split)
+  $('updateStatus').textContent=s.slice(split+1)
+  $('updateCheck').disabled=state==='checking'||state==='installing'
+  $('updateInstall').disabled=state!=='available'
+ }
+ if(kind==='assetState'){
+  $('assetStatus').textContent=s
+  const notice=$('assetNotice')
+  const ready=s.includes('已備妥')
+  notice.hidden=ready
+  notice.textContent=ready?'':s.startsWith('下載本機圖示')?s:s.includes('失敗')?'素材未齊 · 設定內重試':'正在檢查本機素材…'
+ }
+ if(kind==='assetMap'){try{updateArtworkMap(JSON.parse(s))}catch{}}
+ if(kind==='assetReady'){
+  if(s==='fonts')refreshCachedFonts()
+  else refreshArtwork(s)
+ }
+ if(kind==='item'){
+  if($('importDialog').open){$('importText').value=s;$('importError').hidden=true}
+  else receive(s)
+ }
+ if(kind==='error'){msg(s);$('fetch').disabled=false;if($('config').open)$('source').textContent=s}
+ if(kind==='divineRates'){
+  const day=daily(s,prices[6]>0?{DIV:{v:prices[6]}}:{},'神聖石')
+  let updated=0
+  names.forEach((name,k)=>{
+   if(k!==3&&k!==5&&k!==6&&day[name]>0){
+    setMarketQuote(name,k,day[name]*prices[6],'當前神聖石成交');updated++
+   }
+  })
+  $('source').textContent+=updated?' 神聖石直接成交更新 '+updated+' 項。':' 無可用神聖石直接成交。'
+  if(currentMarket){
+   const count=updateMarketHistory(currentMarket)
+   $('source').textContent+=' 本機歷史平均補價 '+count+' 項。'
+   historyPending=new Map(names.filter(name=>!currentMarket.has(name)&&!['崇高石','神聖石','混沌石'].includes(name)&&globalThis.MARKET_PAGES?.[name]).map(name=>[MARKET_PAGES[name],name]))
+   currentMarket=null;historyUpdated=0
+   if(historyPending.size&&prices[6]>0){
+    $('source').textContent+=' 正在補查 '+historyPending.size+' 項台服歷史成交…'
+    bridge.postMessage('historyRates\n'+[...historyPending.keys()].join('\n'))
+   }else $('fetch').disabled=false
+  }
+  refreshPrices()
+ }
+ if(kind==='historyRate'){
+  const split=s.indexOf('\n'),slug=s.slice(0,split),name=historyPending.get(slug)
+  if(name){
+   historyPending.delete(slug)
+   const quote=historicalDivineRate(s.slice(split+1),name)
+   if(quote&&prices[6]>0){
+    const k=names.indexOf(name),source='台服歷史成交均價（'+quote.samples+' 小時，最近 '+new Date(quote.time).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'})+'）'
+    setMarketQuote(name,k,quote.v*prices[6],source);historyUpdated++
+   }
+  }
+ }
+ if(kind==='historyComplete'){
+  historyPending.clear();$('fetch').disabled=false
+  $('source').textContent+=' 歷史成交補價 '+historyUpdated+' 項，無有效資料仍標示缺價。'
+  refreshPrices()
+ }
  if(kind==='rates'){
+  currentMarket=new Set()
   const data=rates(s),sources=[]
   for(const [k,v] of Object.entries(data)){
    const index=k==='C'?5:6
-   prices[index]=v.v;$('price'+index).value=v.v
-   sources.push(k+' '+new Date(v.time).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}))
+   setMarketQuote(names[index],index,v.v,v.historical?'近 7 日歷史成交量加權平均':'當前分時成交')
+   sources.push(k+(v.historical?' 歷史平均 ':' ')+new Date(v.time).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}))
   }
   const day=daily(s,data)
   let updated=0
   names.forEach((name,k)=>{
    if(k!==3&&k!==5&&k!==6&&day[name]>0){
-    prices[k]=day[name];$('price'+k).value=num(day[name]);updated++
+    setMarketQuote(name,k,day[name]);updated++
    }
   })
-  $('source').textContent='24 小時成交更新 '+updated+' 項。編年史 · 台灣時間　'+(sources.join('、')||'無有效分時成交')+'。未列出的幣別維持原值。'
+  $('source').textContent='24 小時成交更新 '+updated+' 項。編年史 · 台灣時間　'+(sources.join('、')||'無有效分時成交')+'。缺價將嘗試歷史平均。'
   refreshPrices()
  }
 })
