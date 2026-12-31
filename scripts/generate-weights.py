@@ -33,6 +33,11 @@ def snapshot():
     return json.loads(payload)
 
 
+def base_key(name):
+    # The localized catalog drops apostrophes that CoE and PoB keep (Scout's Vest).
+    return name.replace("'", "").replace("\u2019", "").casefold()
+
+
 def bounds(values, variable=False):
     return tuple(sorted(tuple(sorted(b)) for b in values if not variable or b[0] != b[1]))
 
@@ -64,7 +69,7 @@ def calibrate(catalog, source):
     items = defaultdict(set)
     for item in source["items"]["entries"]:
         if item.get("wiki"):
-            items[item["wiki"]].add(item["class"])
+            items[base_key(item["wiki"])].add(item["class"])
     tables = {}
     for cls, weights in source["classmods"].items():
         table = defaultdict(list)
@@ -84,7 +89,7 @@ def calibrate(catalog, source):
     for slug, entry in catalog.items():
         tiers = rows(entry["normal"])
         old = [t["weight"] for _, t in tiers]
-        classes = Counter(cls for en in entry["bases"].values() for cls in items[en])
+        classes = Counter(cls for en in entry["bases"].values() for cls in items[base_key(en)])
         # The generic class normally has the widest pool. Individual restricted
         # bases are checked below against their own class.
         choices = []
@@ -112,7 +117,7 @@ def calibrate(catalog, source):
             tier["weight"] = weight
         overrides = {}
         for name, en in {**entry["bases"], **entry.get("specialBases", {})}.items():
-            cs = items[en]
+            cs = items[base_key(en)]
             if not cs:
                 # Runeforged variants without their own source class inherit the
                 # normal pool only as an explicitly unverified estimate.

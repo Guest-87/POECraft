@@ -63,6 +63,10 @@ function weightModelStatus(i){
 }
 function weightModelLabel(i){
  if(typeof chronomancyActive==='function'&&chronomancyActive(i))return '時空術師擴充詞池 · 合法階級等機率（暫估）'
+ const slug=baseMap[i.base]
+ if(magicOnly(slug))return '前綴權重取自 CoE 主站（2026-12-14 資料）；後綴「最大充能」查無權重，涉及它的抽選以等權暫估'
+ if(jewelPool(slug)||slug?.startsWith('Waystones_'))return '查無公開權重 · 合法階級以等權暫估，機率及成本僅供參考'
+ if(['特拉特斯巨砲','黃金盾牌','黃金聖炎'].includes(i.base))return '此特殊基底的詞池與同部位不同，暫以同部位詞池估計，候選及機率待核'
  return weightModelStatus(i)==='calibrated'?'CoE 1.0.1.1 社群相對權重':weightModelStatus(i)==='inherited'?'CoE 1.0.1.1 同部位權重估計（特殊基底待核）':'原詞池權重估計（CoE 未完整核對）'
 }
 function create(base,level){
@@ -514,6 +518,11 @@ function pool(i,cap,floor=0){
   const eligible=f.tiers.filter(t=>t.ilvlReq<=i.level&&t.weight>0)
   const min=Math.min(floor,Math.max(...eligible.map(t=>t.ilvlReq)))
   for(const t of eligible)if(t.ilvlReq>=min){const weight=chrono?1:t.weight;rows.push({f,t,p:weight});total+=weight}
+ }
+ // 候選全數具備同一來源的權重才採用；只要有一項缺漏就維持等權，避免混合尺度。
+ if(!chrono&&rows.length&&rows.every(row=>row.t.communityWeight>0)){
+  total=0
+  for(const row of rows)total+=row.p=row.t.communityWeight
  }
  for(const row of rows)row.p/=total
  return rows
