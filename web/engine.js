@@ -45,10 +45,14 @@ function initPools(){
   for(const name of BASES[k])baseMap[name]=k
  }
  if(typeof verifiedSpecialBases!=='undefined')for(const [base,slug] of Object.entries(verifiedSpecialBases))if(POOLS[slug])baseMap[base]=slug
+ if(typeof equipmentCatalog!=='undefined')for(const entry of Object.values(equipmentCatalog))for(const rows of Object.values(entry.basePools||{}))
+  for(const f of rows){f.key=f.id+'|'+f.name;f.title=label(f)}
 }
 const naturalPoolCache=new Map()
 function naturalFamilies(i){
  const slug=baseMap[i.base],families=POOLS[slug]||[]
+ const own=typeof equipmentCatalog==='undefined'?null:equipmentCatalog[slug]?.basePools?.[i.base]
+ if(own)return own
  const weights=typeof equipmentCatalog==='undefined'?null:equipmentCatalog[slug]?.baseWeights?.[i.base]
  if(!weights)return families
  if(naturalPoolCache.has(i.base))return naturalPoolCache.get(i.base)
@@ -67,9 +71,9 @@ function weightModelStatus(i){
 function weightModelLabel(i){
  if(typeof chronomancyActive==='function'&&chronomancyActive(i))return '時空術師擴充詞池 · 合法階級等機率（暫估）'
  const slug=baseMap[i.base]
- if(magicOnly(slug))return '前綴權重取自 CoE 主站（2026-12-14 資料）；後綴「最大充能」查無權重，涉及它的抽選以等權暫估'
- if(jewelPool(slug))return '查無公開權重 · 合法階級以等權暫估，機率及成本僅供參考'
- if(['特拉特斯巨砲','黃金盾牌','黃金聖炎'].includes(i.base))return '此特殊基底的詞池與同部位不同，暫以同部位詞池估計，候選及機率待核'
+ if(magicOnly(slug))return '前綴權重取自 CoE 主站（2026-12-14 資料）；後綴「最大充能」查無權重，涉及它的抽選以平均機率估計'
+ if(jewelPool(slug))return '查無公開權重 · 合法階級以平均機率估計，機率及成本僅供參考'
+ if(weightModelStatus(i)==='fallback'&&naturalFamilies(i).every(f=>f.tiers.every(t=>t.weight===1)))return '此特殊基底查無公開權重 · 合法階級以平均機率估計，機率及成本僅供參考'
  return weightModelStatus(i)==='calibrated'?'CoE 1.0.1.1 社群相對權重':weightModelStatus(i)==='inherited'?'CoE 1.0.1.1 同部位權重估計（特殊基底待核）':'原詞池權重估計（CoE 未完整核對）'
 }
 const waystoneBase=base=>/換界石|^Waystone\b/i.test(base||'')
@@ -152,6 +156,8 @@ function normalizeModText(text){
   .replace(/(?<=\d)[,，](?=\d{3}(?:\D|$))/g,'')
   .replace(/(?<=\d)\s*\(\s*[+-]?\d+(?:\.\d+)?\s*%?\s*(?:-|~|至)\s*[+-]?\d+(?:\.\d+)?\s*%?\s*\)/g,'')
   .replace(/\s/g,'').toLowerCase()
+  .replace(/^grenadeskillsfireanadditionalprojectile$/m,'grenadeskillsfire1additionalprojectiles')
+  .replace(/^grenadeskillshave\+1cooldownuse$/m,'grenadeskillshave+1cooldownuses')
 }
 const regexEscape=text=>text.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')
 function templateMatcher(template){

@@ -14,7 +14,7 @@ assert.deepEqual(detailed.mods.map(m=>m.text),['+158最大魔力','增加65%魔�
 assert(parse('Rarity: RARE\nAttuned Wand\nItem Level: 80\nImplicits: 0\n+9999 to maximum Mana').block)
 let checked=0,failures=[]
 for(const [slug,rows] of Object.entries(POOLS)){
- const base=BASES[slug].find(n=>baseMap[n]===slug)
+ const base=BASES[slug].find(n=>baseMap[n]===slug&&!equipmentCatalog[slug]?.basePools?.[n])
  if(!base)continue
  for(const f of rows){
   for(const t of f.tiers.filter(t=>t.englishTemplate)){
@@ -42,7 +42,7 @@ assert.equal(blood.mods[0].text,'免疫冰緩')
 assert(blood.mods[0].blood&&blood.mods[0].fractured)
 let specialChecked=0
 for(const [slug,entry] of Object.entries(equipmentCatalog)){
- const base=BASES[slug].find(n=>baseMap[n]===slug)
+ const base=BASES[slug].find(n=>baseMap[n]===slug&&!equipmentCatalog[slug]?.basePools?.[n])
  if(!base)continue
  const item={...create(base,100),rarity:2}
  for(const [mode,families] of [['Desecrated',ABYSS[slug]||[]],['Bloodmark',bloodFamilies(item)]]){
