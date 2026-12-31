@@ -88,7 +88,7 @@ $('dealRun').onclick=safe(async()=>{
  const base=optionalDivineInput('swapBasePrice')
  if(base!=null)sources.push({id:'base',kind:'white',item:blank,price:base*prices[6],finished:false})
  if(!sources.length){dealResult={result:{rows:[],best:null,close:[],missing:[]},skipped};return renderDeal()}
- const query={goals:wanted,need:count,prices:context.actual,divine:prices[6],maxOperations:context.maxOperations,sources,instill:plan&&{goal:plan.goal,cost:plan.recipe.cost},valuations:valuationPrices(currentValuations())}
+ const query={goals:wanted,need:count,prices:context.actual,divine:prices[6],maxOperations:context.maxOperations,sources,instill:plan&&{goal:plan.goal,cost:plan.recipe.cost},valuations:valuationQuery()}
  const result=await runPlanning('purchase',{query},'正在比較購買方式…')
  if(!result||plannerMode!=='route'||current()!==item)return
  dealResult={result,skipped}

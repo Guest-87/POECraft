@@ -216,7 +216,7 @@ async function showRepair(event){
  const scope=JSON.stringify([base,goals,need])
  if(scope!==repairEstimateScope){repairEstimateScope=scope;repairEstimates.clear()}
  const salvage=Object.fromEntries([...repairEstimates].map(([key,v])=>[key,v.price*prices[6]]))
- const computed=await runPlanning('repair',{...planningPayload(context),explicit:!!event,salvage,valuations:valuationPrices(currentValuations())},'正在背景比較錯詞補救與殘值…')
+ const computed=await runPlanning('repair',{...planningPayload(context),explicit:!!event,salvage,valuations:valuationQuery()},'正在背景比較錯詞補救與殘值…')
  if(!computed||plannerMode!=='route')return
  const {solutions,hasGraphs,missing,valuationIgnored}=computed
  if(!hasGraphs)return note('沒有尚待達成且可試算的目標。')

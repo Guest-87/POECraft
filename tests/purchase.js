@@ -98,8 +98,8 @@ assert(unpriced.rows.find(row=>row.kind==='white').failed&&unpriced.missing.leng
 assert.equal(unpriced.best,'done')
 // 失敗品估價高到可以反覆獲利時改以零計算並標示。
 const wrong={...half,mods:[mod(prefix),mod(families.find(f=>f.side==='suffix'&&f.key!==suffix.key))]}
-const loop=compare([sources[2]],{valuations:{[valuationClass(wrong,goals)]:50}})
+const loop=compare([sources[2]],{sale:marketValuer({goals,manual:{[valuationClass(wrong,goals)]:50}})})
 assert(loop.rows[0].saleIgnored);close(loop.rows[0].total,5/p)
-const partial=compare([sources[2]],{valuations:{[valuationClass(wrong,goals)]:1}})
+const partial=compare([sources[2]],{sale:marketValuer({goals,manual:{[valuationClass(wrong,goals)]:1}})})
 close(partial.rows[0].total,(5-(1-p))/p);assert(partial.rows[0].report.recovered>0)
 console.log('PASS white, fractured, half-finished and finished purchases, missing prices and resale loops')

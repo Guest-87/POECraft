@@ -23,19 +23,26 @@ function discountInput(){
  const input=$('swapDiscount')
  return input.validity.valid&&input.value!==''?+input.value/100:null
 }
-function currentValuations(){
- const wanted=affixGoals()
- if(!wanted.length)return {}
- const discount=discountInput()
+// 交給背景規劃的估價資料，逐一比對各失敗狀態。
+function valuationQuery(manual={}){
+ const wanted=affixGoals(),discount=discountInput()
+ if(!wanted.length)return null
  if(discount==null)throw Error('請核對掛價折算比例')
- return marketValuations(readListings(),wanted,marketRates(),Date.now(),discount)
+ return {listings:readListings(),goals:wanted,rates:marketRates(),now:Date.now(),discount,manual}
 }
-const valuationPrices=values=>Object.fromEntries(Object.entries(values).filter(([,v])=>v.price!=null).map(([key,v])=>[key,v.price]))
+function currentValuation(item){
+ const query=valuationQuery()
+ return query&&valueOwnItem(query.listings,item,query.goals,query.rates,query.now,query.discount)
+}
 const marketTime=time=>new Date(time).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
 function valuationText(value){
  if(!value?.sellers)return '沒有可比掛單，售價未知'
  const range='最低掛價 '+divineMoney(value.low)+'，中位 '+divineMoney(value.median)+' · '+value.sellers+' 位賣家'+(value.unnamed?'（'+value.unnamed+' 筆未填賣家，合計算一位）':'')+' · 物等 '+[...new Set(value.levels)].join('～')+' · '+marketTime(value.oldest)+' 起'
- return value.price==null?'樣本不足（需 '+MARKET_MIN_SELLERS+' 位賣家），不採用估價 · '+range:'估計 '+divineMoney(value.price)+'（最低掛價折算） · '+range
+ const unknown=value.differences?.length?'。掛單之間的'+value.differences.join('、')+'不同，樣本不足以判斷差價，未調整':''
+ if(value.basis==='upper')return '掛單的'+value.differences.join('、')+'都比這件好，只能當作售價上限，不採用估價 · '+range
+ if(value.price==null)return '樣本不足（需 '+MARKET_MIN_SELLERS+' 位賣家），不採用估價 · '+range+unknown
+ const basis=value.basis==='same'?'條件相同或更好的掛單，最低掛價折算'+(value.excluded?'，另 '+value.excluded+' 筆條件較差或無法比較，未採用':''):'最低掛價折算'
+ return '估計 '+divineMoney(value.price)+'（'+basis+'） · '+range+(value.basis==='same'?'':unknown)
 }
 
 let swapResult=null
@@ -47,7 +54,7 @@ function renderMarket(){
  const item=current(),rows=readListings(),now=Date.now()
  $('marketSaleSearch').textContent=marketSearchText(item,affixGoals(),true)
  $('marketBuySearch').textContent=marketSearchText(item,affixGoals(),false)
- $('marketSaleValue').textContent=affixGoals().length?valuationText(currentValuations()[valuationClass(item,affixGoals())]):'請先新增目標詞綴。'
+ $('marketSaleValue').textContent=affixGoals().length?valuationText(currentValuation(item)):'請先新增目標詞綴。'
  $('marketList').replaceChildren(...rows.map(row=>{
   const line=document.createElement('li'),remove=document.createElement('button')
   line.textContent=row.item.base+' · 物等 '+row.item.level+' · '+(row.item.mods.map(m=>m.text).join('、')||'無詞綴')+' · 掛價 '+row.amount+' '+row.currency+
@@ -128,16 +135,16 @@ $('swapRun').onclick=safe(async()=>{
  const recipe=plan&&(plan.recipe||instillGoalPlan({...create(item.base,item.level),rarity:2},goals,need,context.actual).recipe)
  if(plan&&!recipe)return note('滴注缺少行情，無法計算換購後重新滴注的費用。')
  const instill=plan?{cost:recipe.cost,done:plan.done}:null
- const values=currentValuations(),value=values[valuationClass(item,affixGoals())],manual=optionalDivineInput('swapCurrentSale')
+ const value=currentValuation(item),manual=optionalDivineInput('swapCurrentSale')
  const sale=manual!=null?manual*prices[6]:value?.price??null
- const quotes=valuationPrices(values),ownClass=valuationClass(item,affixGoals())
+ const quotes={},ownClass=valuationClass(item,affixGoals())
  // 手動售價代表使用者對這類裝備的判斷，補救後仍屬同類的失敗品也採用相同售價。
  if(manual!=null&&ownClass)quotes[ownClass]=sale
  const found=purchaseCandidates(readListings(),item,wanted,wantedCount,marketRates(),Date.now(),4,locked)
  const base=optionalDivineInput('swapBasePrice'),sources=found.rows
  if(base!=null&&!locked.length)sources.push({id:'base',label:'白底重做 · '+item.base,item:create(item.base,item.level),price:base*prices[6],finished:false})
  const scope=item
- const result=await runPlanning('swap',{...planningPayload(context),goals:wanted,need:wantedCount,item,sources,instill,currentSale:sale,valuations:quotes},'正在比較補救與換購…')
+ const result=await runPlanning('swap',{...planningPayload(context),goals:wanted,need:wantedCount,item,sources,instill,currentSale:sale,valuations:valuationQuery(quotes)},'正在比較補救與換購…')
  if(!result||plannerMode!=='route'||current()!==scope)return
  swapResult={result,sale,skipped:found.skipped,instill,valuation:manual!=null?'手動輸入 '+formatDivineCost(manual):valuationText(value)}
  renderSwap()

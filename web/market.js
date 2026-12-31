@@ -63,39 +63,113 @@ function listingPrice(listing,rates){
  const rate=listing.currency==='崇高石'?1:rates[listing.currency]
  return rate>0?listing.amount*rate:null
 }
+// 特殊基底的詞池、詞綴數量或附加能力不同，只與同名基底比價。
+function marketBaseKey(base){
+ const slug=baseMap[base]
+ const special=typeof specialBases!=='undefined'&&specialBases.has(base)||baseCapacityAdjustment(base,'prefix')||baseCapacityAdjustment(base,'suffix')||
+  typeof equipmentCatalog!=='undefined'&&equipmentCatalog[slug]?.basePools?.[base]
+ return special?slug+'|'+base:slug
+}
+const goalHits=(item,goals)=>goals.filter(g=>matches(item,g)||item.mods.some(m=>m.hit===true&&m.key===g.key)).map(g=>g.key).sort()
 // 相同部位詞池、稀有度與已達標目標組合才互相比價。汙染、聖化及待處理標記不混用。
 function valuationClass(item,goals){
- const hits=goals.filter(g=>matches(item,g)||item.mods.some(m=>m.hit===true&&m.key===g.key)).map(g=>g.key).sort()
  if(item.corrupted||item.sanctified||item.block||item.mods.some(m=>m.failedReveal||m.forgemark))return null
- return JSON.stringify([baseMap[item.base],item.rarity,hits,item.mods.filter(m=>m.fractured).map(m=>m.key).sort(),typeof instillsOf==='function'&&instillsOf(item).length])
+ return JSON.stringify([marketBaseKey(item.base),item.rarity,goalHits(item,goals),item.mods.filter(m=>m.fractured).map(m=>m.key).sort(),typeof instillsOf==='function'&&instillsOf(item).length])
+}
+const marketTierCache=new Map(),marketLevelCache=new Map()
+function marketTier(item,mod){
+ const key=item.base+'|'+mod.id+'|'+mod.key+'|'+mod.tier
+ if(!marketTierCache.has(key)){
+  const rows=allFamilies(item).filter(f=>f.key===mod.key),family=rows.find(f=>f.id===mod.id)||rows[0]
+  marketTierCache.set(key,family?.tiers.find(t=>t.displayTier===mod.tier)||null)
+ }
+ return marketTierCache.get(key)
+}
+// 物等以可出現的詞綴階級數比較，未跨過任何門檻時視為相同。
+function unlockedTiers(item){
+ const key=item.base+'|'+item.level
+ if(!marketLevelCache.has(key))marketLevelCache.set(key,naturalFamilies(item).reduce((sum,f)=>sum+f.tiers.filter(t=>t.ilvlReq<=item.level).length,0))
+ return marketLevelCache.get(key)
+}
+// 正數代表 a 較好，null 代表無法比較。同階差距不到該階範圍四分之一時視為相同。
+function compareMod(itemA,a,itemB,b){
+ if(!(a.tier>0&&b.tier>0))return a.values?.length&&JSON.stringify(a.values)===JSON.stringify(b.values)?0:null
+ if(a.tier!==b.tier)return b.tier-a.tier
+ const bounds=ranges(marketTier(itemA,a)||{}).map((range,n)=>[range,n]).filter(([[lo,hi]])=>hi>lo)
+ if(!bounds.length)return 0
+ // 規劃中的虛擬裝備沒有實際骰值。
+ if(!a.values?.length||!b.values?.length)return null
+ const place=mod=>bounds.reduce((sum,[[lo,hi],n])=>sum+((mod.values[n]??lo)-lo)/(hi-lo),0)/bounds.length
+ const difference=place(a)-place(b)
+ return Math.abs(difference)<=.25+1e-9?0:difference
+}
+// 掛單相對於目標裝備的差異。better、worse 可判斷高低，unknown 無法由裝備內容判斷差價。
+function listingDifference(other,item,goals){
+ const result={better:new Set(),worse:new Set(),unknown:new Set()}
+ const add=(label,value)=>{if(value)(value>0?result.better:result.worse).add(label);else if(value==null)result.unknown.add(label)}
+ if(other.base!==item.base)result.unknown.add('基底')
+ else add('物品等級',unlockedTiers(other)-unlockedTiers(item))
+ if(other.base!==item.base&&other.level!==item.level)result.unknown.add('物品等級')
+ const hits=new Set(goalHits(item,goals)),mods=i=>[...i.mods].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0)
+ const target=i=>mods(i).filter(m=>hits.has(m.key)),rest=i=>mods(i).filter(m=>!hits.has(m.key))
+ const compare=(label,left,right)=>{
+  if(left.length!==right.length||left.some((m,n)=>m.key!==right[n].key))return result.unknown.add(label)
+  left.forEach((m,n)=>add(label,compareMod(other,m,item,right[n])))
+ }
+ compare('目標詞綴數值',target(other),target(item));compare('非目標詞綴',rest(other),rest(item))
+ const a=qualityState(other),b=qualityState(item)
+ add('品質',a.amount&&b.amount&&(a.tag||null)!==(b.tag||null)?null:a.amount-b.amount)
+ const sockets=i=>JSON.stringify((socketSlots(i)||['?']).map(slot=>slot&&(slot.name||slot)))
+ if(sockets(other)!==sockets(item))result.unknown.add('插槽與鑲嵌')
+ return result
 }
 function quantile(sorted,q){
  const at=(sorted.length-1)*q,low=Math.floor(at)
  return sorted[low]+(sorted[Math.min(low+1,sorted.length-1)]-sorted[low])*(at-low)
 }
-// 每位賣家只取最低價。未填賣家的掛單無法證明來自不同人，合計只算一位。售價以市場最低掛價估計：同類裝備買得到的價格，不應低於假設能賣出的價格。
-// 樣本不足時回報樣本，但不產生估價。
-function valueListings(listings,rates,now,discount=1){
- const sellers=new Map(),distinct=distinctListings(listings),result={samples:0,duplicate:listings.length-distinct.length,unnamed:0,stale:0,unpriced:0,sellers:0,price:null,low:null,median:null,newest:null,oldest:null,levels:null}
- distinct.forEach(listing=>{
-  if(!listingFresh(listing,now)){result.stale++;return}
+// 去除重複、過期與缺匯率的掛單。
+function usableListings(listings,rates,now){
+ const distinct=distinctListings(listings),result={rows:[],duplicate:listings.length-distinct.length,stale:0,unpriced:0}
+ for(const listing of distinct){
   const price=listingPrice(listing,rates)
-  if(price==null){result.unpriced++;return}
-  result.samples++
-  result.newest=Math.max(result.newest??0,listing.listedAt);result.oldest=Math.min(result.oldest??Infinity,listing.listedAt)
-  result.levels=result.levels?[Math.min(result.levels[0],listing.item.level),Math.max(result.levels[1],listing.item.level)]:[listing.item.level,listing.item.level]
-  const seller=listingSeller(listing)
-  if(!seller)result.unnamed++
-  if(!sellers.has(seller)||sellers.get(seller)>price)sellers.set(seller,price)
- })
- const prices=[...sellers.values()].sort((a,b)=>a-b)
- result.sellers=prices.length
- if(!prices.length)return result
- result.low=prices[0];result.median=quantile(prices,.5)
- if(prices.length>=MARKET_MIN_SELLERS)result.price=result.low*discount
+  if(!listingFresh(listing,now))result.stale++
+  else if(price==null)result.unpriced++
+  else result.rows.push({listing,item:listing.item,price})
+ }
  return result
 }
-function marketValuations(listings,goals,rates,now,discount=1){
+// 每位賣家只取最低價。未填賣家的掛單無法證明來自不同人，合計只算一位。
+function sellerPrices(rows){
+ const sellers=new Map()
+ for(const {listing,price} of rows){
+  const seller=listingSeller(listing)
+  if(!sellers.has(seller)||sellers.get(seller)>price)sellers.set(seller,price)
+ }
+ return [...sellers.values()].sort((a,b)=>a-b)
+}
+// 售價以市場最低掛價估計：同類裝備買得到的價格，不應低於假設能賣出的價格。樣本不足時回報樣本，但不產生估價。
+function valueRows({rows,...skipped},discount=1){
+ const prices=sellerPrices(rows),times=rows.map(r=>r.listing.listedAt),levels=rows.map(r=>r.item.level),some=rows.length>0
+ return {...skipped,samples:rows.length,unnamed:rows.filter(r=>!listingSeller(r.listing)).length,sellers:prices.length,
+  price:prices.length>=MARKET_MIN_SELLERS?prices[0]*discount:null,low:some?prices[0]:null,median:some?quantile(prices,.5):null,
+  newest:some?Math.max(...times):null,oldest:some?Math.min(...times):null,levels:some?[Math.min(...levels),Math.max(...levels)]:null,differences:[]}
+}
+function valueListings(listings,rates,now,discount=1){return valueRows(usableListings(listings,rates,now),discount)}
+// 依裝備挑選可比掛單，不推算任何加減價：
+// 1. 條件相同或更好的掛單足夠時只採用這些，其中至少一筆相同。
+// 2. 不足時採用全部同類掛單的最低價，並列出沒有調整的差異。
+// 3. 全部掛單都比較好時只知道售價上限，不估價。
+function valueItem(group,item,goals,discount=1){
+ const rows=group.rows.map(row=>({...row,...listingDifference(row.item,item,goals)}))
+ const fair=rows.filter(r=>!r.worse.size&&!r.unknown.size),same=fair.some(r=>!r.better.size)
+ const labels=list=>[...new Set(list.flatMap(r=>[...r.better,...r.worse,...r.unknown]))]
+ if(same&&sellerPrices(fair).length>=MARKET_MIN_SELLERS)
+  return {...valueRows({...group,rows:fair},discount),basis:'same',excluded:rows.length-fair.length,differences:labels(fair)}
+ const value={...valueRows(group,discount),basis:'mixed',differences:labels(rows)}
+ if(rows.length&&fair.length===rows.length&&!same)return {...value,basis:'upper',price:null}
+ return value
+}
+function groupListings(listings,goals,rates,now){
  const groups=new Map()
  for(const listing of listings){
   const key=valuationClass(listing.item,goals)
@@ -103,7 +177,26 @@ function marketValuations(listings,goals,rates,now,discount=1){
   if(!groups.has(key))groups.set(key,[])
   groups.get(key).push(listing)
  }
- return Object.fromEntries([...groups].map(([key,rows])=>[key,valueListings(rows,rates,now,discount)]))
+ return new Map([...groups].map(([key,rows])=>[key,usableListings(rows,rates,now)]))
+}
+function valueOwnItem(listings,item,goals,rates,now,discount=1){
+ const key=valuationClass(item,goals),group=key&&groupListings(listings,goals,rates,now).get(key)
+ return group?valueItem(group,item,goals,discount):null
+}
+// 規劃時逐一估計各失敗狀態。manual 為使用者對某一類裝備的手動售價，優先於掛單。沒有任何可用估價時傳回 null。
+function marketValuer(query){
+ if(!query)return null
+ const {listings=[],goals,rates={},now=0,discount=1,manual={}}=query
+ const groups=new Map([...groupListings(listings,goals,rates,now)].filter(([,g])=>sellerPrices(g.rows).length>=MARKET_MIN_SELLERS))
+ if(!groups.size&&!Object.keys(manual).length)return null
+ const known=new WeakMap()
+ return item=>{
+  if(known.has(item))return known.get(item)
+  const key=valuationClass(item,goals),group=groups.get(key)
+  const price=key==null?null:Object.hasOwn(manual,key)?manual[key]:group?valueItem(group,item,goals,discount).price:null
+  known.set(item,price)
+  return price
+ }
 }
 
 // 換購候選：同部位詞池、可繼續製作或已是成品的掛單。相同狀態只留最便宜者。
