@@ -85,13 +85,13 @@ const now=1e12,rates={'神聖石':800}
 const listing=(item,amount,seller,extra={})=>({id:seller+amount,item,amount,currency:'神聖石',seller,listedAt:now-36e5,source:'貼上掛單',...extra})
 const rows=[listing(half,1,'甲'),listing(half,9,'甲'),listing(half,2,'乙'),listing(half,3,'丙'),listing(done,20,'丁'),
  listing(half,.01,'舊',{listedAt:now-MARKET_MAX_AGE-1}),listing(half,1,'缺',{currency:'混沌石'})]
-const values=marketValuations(rows,goals,rates,now),group=values[valuationClass(half,goals)]
+const value=(item,discount)=>valueOwnItem(rows,item,goals,rates,now,discount),group=value(half)
 assert.deepEqual([group.sellers,group.stale,group.unpriced],[3,1,1])
 close(group.price,800);close(group.median,1600);close(group.low,800)
-close(marketValuations(rows,goals,rates,now,.8)[valuationClass(half,goals)].price,.8*800)
+close(value(half,.8).price,.8*800)
 // 樣本不足只列出價格，不產生估價。
-assert.equal(values[valuationClass(done,goals)].price,null)
-assert.equal(values[valuationClass(done,goals)].low,16000)
+assert.equal(value(done).price,null)
+assert.equal(value(done).low,16000)
 assert.equal(valuationClass({...half,corrupted:true},goals),null)
 assert.notEqual(valuationClass(half,goals),valuationClass(miss,goals))
 assert.notEqual(valuationClass(half,goals),valuationClass({...half,mods:[mod(prefix,{fractured:true})]},goals))
@@ -126,6 +126,49 @@ close(sample.low,4000)
 assert.equal(purchaseCandidates([same(),same()],blank,goals,2,rates,now).skipped.duplicate,1)
 const named=parseListings(text('+150 最大生命','2 divine')+'\n賣家: 小明',null,now)
 assert.deepEqual([named[0].seller,named[0].item.mods.length],['小明',1])
+
+// 估價精度：條件較差或無法比較的掛單不能直接當作這件裝備的售價。
+{
+ const slug='Boots_str',normal='鐵鍛脛甲',boots=(level=82,base=normal,extra=[])=>({...create(base,level),rarity:2,extra})
+ const life=naturalFamilies(boots()).find(f=>/最大生命/.test(f.title)&&f.tiers.length>5),move=naturalFamilies(boots()).find(f=>/移動速度/.test(f.title))
+ const junk=naturalFamilies(boots()).filter(f=>f.side==='suffix').slice(0,2),tier=n=>life.tiers.find(t=>t.displayTier===n),top=ranges(tier(1))[0]
+ const affix=(f,t,at=1)=>{const v=ranges(t).map(([lo,hi])=>Math.round(lo+(hi-lo)*at));return {id:f.id,key:f.key,side:f.side,value:v[0],values:v,tier:t.displayTier,text:f.title}}
+ const best=affix(life,tier(1)),goal=[goalOf(life)]
+ const own=(items,item,extra={})=>valueOwnItem(items.map(([other,amount],n)=>listing(other,amount,'賣家'+n)),item,goal,rates,now)
+ const item={...boots(),mods:[best]},repeat=(other,amounts)=>amounts.map(amount=>[other,amount])
+ // 同階數值與較低階：三筆較差的便宜掛單不拉低這件的估價。
+ const low={...boots(),mods:[affix(life,tier(5))]},weak={...boots(),mods:[affix(life,tier(1),0)]}
+ let r=own([...repeat(low,[1,1,1]),...repeat(weak,[2,2]),...repeat(item,[10,11,12])],item)
+ assert.equal(r.basis,'same');close(r.price,8000);assert.equal(r.excluded,5)
+ // 反過來，較好的掛單只能當作上限。
+ r=own(repeat(item,[10,11,12]),low)
+ assert.equal(r.price,null);assert.equal(r.basis,'upper');close(r.low,8000);assert.deepEqual(r.differences,['目標詞綴數值'])
+ assert.equal(own(repeat(item,[10,11,12]),weak).basis,'upper')
+ // 非目標詞綴不同時不推算差價，只說明沒有調整。
+ const other=n=>({...boots(),mods:[best,affix(junk[n],junk[n].tiers[0])]})
+ r=own([...repeat(other(0),[5]),...repeat(item,[10,11])],other(1))
+ close(r.price,4000);assert.equal(r.basis,'mixed');assert.deepEqual(r.differences,['非目標詞綴'])
+ // 物品等級與品質。未跨過詞綴門檻的物等視為相同。
+ const lowLevel={...boots(20),mods:[best]},quality={...boots(82,normal,['品質：+20%']),mods:[best]}
+ r=own([...repeat(lowLevel,[1,1,1]),...repeat(item,[10,11,12])],item);close(r.price,8000)
+ assert.deepEqual(own(repeat(lowLevel,[1,1,1]),item).differences,['物品等級'])
+ r=own([...repeat(item,[1,1,1]),...repeat(quality,[10,11,12])],quality);close(r.price,8000)
+ assert.deepEqual(own(repeat(item,[1,1,1]),quality).differences,['品質'])
+ // 特殊基底不與普通基底混用，不同普通基底會標示。
+ const special=[...specialBases].find(base=>baseMap[base]===slug),plain=BASES[slug].find(base=>base!==normal&&!specialBases.has(base))
+ assert(special&&plain)
+ assert.equal(own(repeat(item,[1,1,1]),{...item,base:special}),null)
+ assert(own(repeat(item,[1,1,1]),{...item,base:plain}).differences.includes('基底'))
+ // 規劃中的虛擬狀態沒有骰值，不宣稱數值相同。
+ const planned={...boots(),mods:[{...best,values:undefined}]}
+ assert.deepEqual(own(repeat(item,[10,11,12]),planned).differences,top[1]>top[0]?['目標詞綴數值']:[])
+ // 背景規劃與介面使用相同估價，手動售價優先。
+ const query={listings:repeat(item,[10,11,12]).map(([other,amount],n)=>listing(other,amount,'賣家'+n)),goals:goal,rates,now}
+ close(marketValuer(query)(item),8000);assert.equal(marketValuer(query)(low),null)
+ assert.equal(marketValuer({...query,manual:{[valuationClass(low,goal)]:5}})(low),5)
+ assert.equal(marketValuer({...query,listings:query.listings.slice(1)}),null);assert.equal(marketValuer(null),null)
+}
+console.log('PASS listing appraisal by tier, value, level, base, quality and other affixes')
 
 // 操作次數上限：低命中率的方案不列入建議。
 const cheapBase=compareSwap({item:half,goals,need:2,prices:one,sources:[source(3)],maxOperations:.5/p})
