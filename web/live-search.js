@@ -6,6 +6,7 @@
 //   searchHighlight(text,terms)   轉成安全的 HTML，符合的字包在 <mark>
 //   filterItems(elements,terms)   隱藏不符合的元素並標亮，回傳符合數量
 //   searchSelect(select)          將下拉選單改成可打字搜尋的清單，原 select 的 value 與 change 照常使用
+//                                 option.dataset.search 可放不顯示的別名
 
 // 長度不變，標亮時才能對回原文位置。
 const foldSearch=text=>String(text).replace(/[\s\S]/g,c=>{
@@ -115,12 +116,12 @@ function searchSelect(select,input=document.createElement('input')){
  }
  function draw(){
   const terms=searchTerms(input),rows=[]
-  const match=[...select.options].some(option=>searchMatches(option.textContent,terms))?searchMatches:looseMatches
+  const wording=option=>option.textContent+' '+(option.dataset.search||''),match=[...select.options].some(option=>searchMatches(wording(option),terms))?searchMatches:looseMatches
   let group=null
   active=-1
   ;[...select.options].forEach((option,index)=>{
    const text=option.textContent
-   if(!match(text,terms))return
+   if(!match(wording(option),terms))return
    const heading=option.parentElement.label
    if(heading&&heading!==group)rows.push('<h3>'+searchHighlight(heading,[])+'</h3>')
    group=heading
