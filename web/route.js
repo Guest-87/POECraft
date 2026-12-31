@@ -43,9 +43,11 @@ function resetRepair(){
 function resetRouteView(){
  routeCandidates=[];selectedRoute=0;routeExclusions=[];routeTruncated=false;routeRebuild=null;routeContext=null;routeImpractical=null;routeSockets=[]
  const box=$('routeSteps')
- box.replaceChildren()
+ box.replaceChildren();$('routeItem').replaceChildren()
  if(plannerMode==='route'&&historyItems.length){
-  box.innerHTML='<p class="route-hint">新增目標詞綴後，按「產生製作路線」。關閉通貨預算時，即使缺少行情也可規劃。</p>'+routeItemCard(current(),'起始裝備')
+  // 起始裝備固定在頁面最上方，結果只留在按鈕下方。
+  $('routeItem').innerHTML=routeItemCard(current(),'起始裝備')
+  box.innerHTML='<p class="route-hint">新增目標詞綴後，按「產生製作路線」。關閉通貨預算時，即使缺少行情也可規劃。</p>'
  }
 }
 
@@ -152,9 +154,9 @@ async function showRoutePlan(){
  if(socketPoolWarning(i)){box.textContent=socketPoolWarning(i);return}
  if(i.block||i.fractureHit===false){box.innerHTML='<p class="warn">'+esc(i.block||'破裂未命中，請先處理裝備。')+'</p>';return}
  const context=planningContext()
- if(!goals.length||context.limit==null){box.innerHTML='<p class="warn">'+(!goals.length?'請先新增目標詞綴。':'預算開關已開啟，請設定預算及所選通貨匯率。')+'</p>'+routeItemCard(i,'起始裝備');return}
- if(achieved(i,goals,need)){box.innerHTML='<p class="ok">目前裝備已符合目標。</p>'+routeItemCard(i,'已達標裝備');return}
- if(context.needsBase){askBasePrice(box);box.insertAdjacentHTML('beforeend',routeItemCard(i,'起始裝備'));return}
+ if(!goals.length||context.limit==null){box.innerHTML='<p class="warn">'+(!goals.length?'請先新增目標詞綴。':'預算開關已開啟，請設定預算及所選通貨匯率。')+'</p>';return}
+ if(achieved(i,goals,need)){box.innerHTML='<p class="ok">目前裝備已符合目標。</p>';return}
+ if(context.needsBase){askBasePrice(box);return}
  routeContext=context;routeRebuild=context.rebuild
  const computed=await runPlanning('route',planningPayload(context),'正在背景搜尋製作路線…')
  if(!computed||routeContext!==context||plannerMode!=='route')return
@@ -184,9 +186,9 @@ async function showRoutePlan(){
  }
  select(result.paths,routeRebuild,context.priced?'成本優先':'用量優先')
  if(!routeCandidates.length){
-  if(routeImpractical){box.innerHTML='<p class="warn">'+esc(routeImpracticalText())+'可降低目標、改用物等較高的底材，或在「價格設定」提高上限。</p>'+routeItemCard(i,'起始裝備');return}
+  if(routeImpractical){box.innerHTML='<p class="warn">'+esc(routeImpracticalText())+'可降低目標、改用物等較高的底材，或在「價格設定」提高上限。</p>';return}
   const blocked=repairBlockReason(i,goals,need)
-  box.innerHTML='<p class="warn">'+esc(blocked||result.reason||(routeMissing.length&&skipUnpriced?'無法計算：不使用缺價通貨時，沒有能達標的路線。':'目前搜尋未找到能達成全部指定目標的路線。'))+'</p>'+(blocked?'':routeMissingHtml(i,routeMissing))+requiredCraftsHtml(i)+routeItemCard(i,'起始裝備')+
+  box.innerHTML='<p class="warn">'+esc(blocked||result.reason||(routeMissing.length&&skipUnpriced?'無法計算：不使用缺價通貨時，沒有能達標的路線。':'目前搜尋未找到能達成全部指定目標的路線。'))+'</p>'+(blocked?'':routeMissingHtml(i,routeMissing))+requiredCraftsHtml(i)+
    (routeTruncated?'<p>候選狀態搜尋已達上限。</p>':'')
   bindMissingPrice(box,()=>$('calc').onclick())
   return
