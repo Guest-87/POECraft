@@ -37,11 +37,8 @@ for(const faction of Object.keys(factionOmens)){
 const other=ribPool(ring,null,false,false,'otherworldly')
 assert(other.length&&other.every(r=>r.f.otherworldly))
 assert(ribPool(ring,null).every(r=>!r.f.otherworldly))
-const map={...create('換界石（階級 15）',82),rarity:2}
-assert.equal(boneFor(map),'保存良好的脊椎')
-assert(supportsReveal(map)&&ribPool(map,null).length)
-assert(!forgeMarks(map,null).length)
-assert(create('換界石（階級 16）',82).block)
+assert(create('換界石（階級 15）',82).block)
+assert(!supportsReveal({...create('換界石（階級 15）',82),rarity:2,block:''}))
 const corrupt=putrefaction(ring,6,()=>.5)
 assert(corrupt.corrupted&&corrupt.mods.length===6&&corrupt.mods.every(m=>m.desecrated))
 assert(!actions(corrupt).length)

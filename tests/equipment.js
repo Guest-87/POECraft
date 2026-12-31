@@ -111,7 +111,10 @@ console.log('PASS fractured quality essence and six full-item desecration remova
 const grasp=create('貪婪鎧甲',82)
 assert.equal(baseMap[grasp.base],'Body_Armours_Grasping_Mail')
 assert.equal(baseMap['符鍛貪婪鎧甲'],'Body_Armours_Grasping_Mail')
-assert(outcomes(grasp,0).some(r=>r.f.id==='IncreasedSpellDamage'||r.f.title.includes('法術傷害')))
+// 戒指詞綴可出現；法術傷害只屬創世之樹，所有戒指的一般詞池同樣不含。
+assert(outcomes(grasp,0).some(r=>r.f.id==='IncreasedAccuracy'))
+assert(!outcomes(grasp,0).some(r=>r.f.title.includes('法術傷害')))
+assert(!outcomes(create('金環',82),0).some(r=>r.f.title.includes('法術傷害')))
 let alloyBoot={...create('鐵鍛脛甲',82),rarity:2}
 alloyBoot=roll(alloyBoot,3,outcomes(alloyBoot,3).filter(r=>r.f.side==='prefix'),()=>0)
 const alloy=essenceRulesFor(alloyBoot).find(r=>r.name==='秘能合金')
@@ -137,4 +140,4 @@ assert.equal(actions(staged).length,0)
 const forged=reforgePending(staged,[],()=>0)
 assert.equal(forged.mods.filter(m=>m.fractured).length,3)
 assert.equal(pendingForgeMarks(forged).length,0)
-console.log('PASS alloy crafting, Grasping Mail exclusive spell affixes, Abyss mark replacement and three-stage forge')
+console.log('PASS alloy crafting, Grasping Mail ring affixes without Genesis Tree families, Abyss mark replacement and three-stage forge')
