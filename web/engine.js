@@ -17,6 +17,9 @@ function label(f){
  if(f.id==='ReducedAilmentDuration')return (/Chill/.test(f.name)?'冰緩':/Freeze/.test(f.name)?'冰凍':'感電')+'持續時間降低'
  return labels[f.id]||f.name+'（待核對）'
 }
+// 所有階級清單共用：T1 在最前面。特殊符文的詞綴表是由低階往高階排，不能照資料順序列出。
+const tierOrder=(a,b)=>(a.displayTier||0)-(b.displayTier||0)
+const orderedTiers=family=>[...(family?.tiers||[])].sort(tierOrder)
 function ranges(t){return !t.valueRange?.length?[]:Array.isArray(t.valueRange[0])?t.valueRange:[t.valueRange]}
 function describe(f,values){
  const pct=/[%]/.test(f.tiers[0].statText)

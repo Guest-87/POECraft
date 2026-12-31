@@ -51,6 +51,23 @@ with sync_playwright() as pw:
  assert view('Amulets')['title'].startswith('滴注') and view('Ruby')['title'].startswith('液態情感')
  assert p.is_hidden('#baseSocketLabel')
  flask=view('Life_Flasks')['tiles'];assert not {'#2','#3','#5','煉金石','機會石'}&set(flask) and {'#1','#4'}<=set(flask)
+ # 目標、自製基底與機率清單的階級一律由 T1 開始，「不限階級」在最上面。
+ tiers=p.evaluate('''()=>{const bad=[];let n=0
+  const check=(name,list)=>{n++;if(list.some((t,k)=>k&&t<=list[k-1])||list[0]!==1)bad.push(name+' '+list)}
+  for(const slug of ['Gloves_str','Boots_str','Helmets_str','Body_Armours_str','Rings','Wands']){
+   loadItem(create(BASES[slug].find(b=>baseMap[b]===slug&&!create(b,82).block),82))
+   for(const option of $('family').options){$('family').value=option.value;$('family').dispatchEvent(new Event('change',{bubbles:true}))
+    const list=[...$('tier').options];if(list[0].text!=='不限階級')bad.push(option.text)
+    if(list.length>1)check(option.text,list.slice(1).map(o=>+o.value))}}
+  let glove={...create(BASES.Gloves_str[0],82),rarity:2};glove=withSocketSlots(glove,[{id:'Kolrs_Hunt',...SOCKETABLES.items.Kolrs_Hunt,...SOCKETABLES.pools.Gloves_str.Kolrs_Hunt}])
+  const own=new Map();for(const {family,tier} of customBaseChoices(glove))own.set(family.key,[...(own.get(family.key)||[]),tier.displayTier])
+  for(const [key,list] of own)check(key,list)
+  loadItem(glove);document.querySelector('#tools [data-action="3"]').click()
+  const odds=[...document.querySelectorAll('#odds details')].map(d=>[...d.querySelectorAll('.line span')].map(e=>+e.textContent.match(/^T(\\d+)/)[1]))
+  for(const list of odds)check('機率',list)
+  loadItem(create(BASES.Rings[0],1));const low=[...$('tier').options].at(1).text
+  return {n,bad,odds:odds.length,low}}''')
+ assert not tiers['bad'] and tiers['n']>300 and tiers['odds']>20 and '需物等' in tiers['low'],tiers
  # 戒指已有插槽時才顯示插槽列與萃取石。
  assert 'socket' in view('Rings',"()=>({sockets:[null]})")['rows']
  corrupted="()=>({corrupted:true,block:'已汙染',extra:['已汙染']})"
